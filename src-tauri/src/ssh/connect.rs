@@ -1,0 +1,681 @@
+//! Connection setup: address resolution, TCP connect, SSH handshake, host-key verification and
+//! authentication. Everything here runs on a blocking thread and is bounded by timeouts.
+use super::{code, Closer, ConnectOutcome};
+use crate::error::{AppError, AppResult, ErrorKind};
+use crate::events::Events;
+use crate::hosts::Host;
+use crate::knownhosts::{
+    self, fingerprint_sha256, HostKey, KnownHosts, KnownKey, Verdict, LEGACY_PROBE_TYPES,
+};
+use serde::Deserialize;
+use serde_json::json;
+use ssh2::{HashType, HostKeyType, MethodType, Session};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Copy)]
+pub struct Timeouts {
+    /// Per resolved address.
+    pub tcp_connect: Duration,
+    /// Over all addresses of a host.
+    pub tcp_total: Duration,
+    /// Name resolution.
+    pub resolve: Duration,
+    /// libssh2 timeout (ms) during the handshake and authentication.
+    pub handshake_ms: u32,
+    /// libssh2 timeout (ms) for blocking calls once the session is up (SFTP, channel opens).
+    pub operation_ms: u32,
+    /// SSH keepalive interval in seconds.
+    pub keepalive_secs: u32,
+    /// Artificial pause after every transferred chunk; tests use it to keep a transfer running.
+    #[cfg(test)]
+    pub chunk_delay: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            tcp_connect: Duration::from_secs(10),
+            tcp_total: Duration::from_secs(30),
+            resolve: Duration::from_secs(10),
+            handshake_ms: 30_000,
+            operation_ms: 30_000,
+            keepalive_secs: 15,
+            #[cfg(test)]
+            chunk_delay: Duration::ZERO,
+        }
+    }
+}
+
+/// The host key the user confirmed in the UI. It is only honoured if the server presents exactly
+/// this key, so a key swapped between the prompt and the retry is caught.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AcceptedKey {
+    pub fingerprint: String,
+    /// The user agreed to replace a different key on record.
+    #[serde(default)]
+    pub replace: bool,
+}
+
+pub struct ConnectParams {
+    pub host: Host,
+    pub secret: Option<String>,
+    pub cols: u32,
+    pub rows: u32,
+    pub accept: Option<AcceptedKey>,
+    pub timeouts: Timeouts,
+}
+
+/// How to influence which host-key algorithm the server uses.
+#[derive(Clone, Copy)]
+enum HostKeyChoice<'a> {
+    Default,
+    /// Offer these first, then everything else libssh2 supports.
+    Prefer(&'a [&'a str]),
+    /// Offer only these; the handshake fails if the server has no such key.
+    Only(&'a [&'a str]),
+}
+
+struct Link {
+    session: Session,
+    tcp: TcpStream,
+    key: HostKey,
+}
+
+pub(super) fn key_type_name(t: HostKeyType) -> &'static str {
+    match t {
+        HostKeyType::Rsa => "ssh-rsa",
+        HostKeyType::Dss => "ssh-dss",
+        HostKeyType::Ecdsa256 => "ecdsa-sha2-nistp256",
+        HostKeyType::Ecdsa384 => "ecdsa-sha2-nistp384",
+        HostKeyType::Ecdsa521 => "ecdsa-sha2-nistp521",
+        HostKeyType::Ed25519 => "ssh-ed25519",
+        HostKeyType::Unknown => "unknown",
+    }
+}
+
+fn connect_failed(message: impl Into<String>) -> AppError {
+    AppError::new(ErrorKind::ConnectFailed, message)
+}
+
+/// Resolves `host` (IPv4/IPv6 literal with or without brackets, or a name) to all of its addresses.
+fn resolve(host: &str, port: u16, timeout: Duration) -> AppResult<Vec<SocketAddr>> {
+    let name = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
+    if let Ok(ip) = name.parse::<IpAddr>() {
+        return Ok(vec![SocketAddr::new(ip, port)]);
+    }
+    let (tx, rx) = mpsc::channel();
+    let lookup = name.clone();
+    std::thread::spawn(move || {
+        let result = (lookup.as_str(), port)
+            .to_socket_addrs()
+            .map(|it| it.collect::<Vec<_>>());
+        let _ = tx.send(result);
+    });
+    match rx.recv_timeout(timeout) {
+        Ok(Ok(addrs)) if !addrs.is_empty() => Ok(addrs),
+        Ok(Ok(_)) => Err(connect_failed(format!("No address found for {name}"))),
+        Ok(Err(e)) => Err(connect_failed(format!("Could not resolve {name}: {e}"))),
+        Err(_) => Err(AppError::new(
+            ErrorKind::Timeout,
+            format!("Resolving {name} timed out"),
+        )),
+    }
+}
+
+fn configure_socket(tcp: &TcpStream) {
+    let _ = tcp.set_nodelay(true);
+    // OS-level keepalive so a silently vanished peer is noticed even while the SSH layer is idle.
+    let keepalive = socket2::TcpKeepalive::new()
+        .with_time(Duration::from_secs(20))
+        .with_interval(Duration::from_secs(10))
+        .with_retries(3);
+    let _ = socket2::SockRef::from(tcp).set_tcp_keepalive(&keepalive);
+}
+
+/// Tries every address in turn within the overall budget.
+fn tcp_connect(addrs: &[SocketAddr], label: &str, t: Timeouts) -> AppResult<TcpStream> {
+    let deadline = Instant::now() + t.tcp_total;
+    let mut last: Option<std::io::Error> = None;
+    for addr in addrs {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match TcpStream::connect_timeout(addr, t.tcp_connect.min(remaining)) {
+            Ok(tcp) => {
+                configure_socket(&tcp);
+                return Ok(tcp);
+            }
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(match last {
+        Some(e) if e.kind() == std::io::ErrorKind::TimedOut => AppError::new(
+            ErrorKind::Timeout,
+            format!("Connecting to {label} timed out"),
+        ),
+        Some(e) => connect_failed(format!("Could not connect to {label}: {e}")),
+        None => connect_failed(format!("Could not connect to {label}")),
+    })
+}
+
+fn apply_host_key_choice(session: &Session, choice: HostKeyChoice<'_>) {
+    let ordered: Vec<&str> = match choice {
+        HostKeyChoice::Default => return,
+        HostKeyChoice::Only(algs) => algs.to_vec(),
+        HostKeyChoice::Prefer(first) => {
+            let supported = session
+                .supported_algs(MethodType::HostKey)
+                .unwrap_or_default();
+            let mut ordered: Vec<&str> = first
+                .iter()
+                .copied()
+                .filter(|a| supported.iter().any(|s| s == a))
+                .collect();
+            ordered.extend(supported.iter().copied().filter(|s| !first.contains(s)));
+            ordered
+        }
+    };
+    if !ordered.is_empty() {
+        let _ = session.method_pref(MethodType::HostKey, &ordered.join(","));
+    }
+}
+
+fn handshake_error(e: &ssh2::Error) -> AppError {
+    use ssh2::ErrorCode::Session;
+    match e.code() {
+        Session(code::TIMEOUT | code::SOCKET_TIMEOUT) => AppError::new(
+            ErrorKind::Timeout,
+            "The server did not complete the SSH handshake in time",
+        ),
+        _ => connect_failed(format!("SSH handshake failed: {}", e.message())),
+    }
+}
+
+impl Link {
+    fn open(
+        addrs: &[SocketAddr],
+        label: &str,
+        timeouts: Timeouts,
+        choice: HostKeyChoice<'_>,
+    ) -> AppResult<Link> {
+        let tcp = tcp_connect(addrs, label, timeouts)?;
+        let mut session = Session::new()
+            .map_err(|e| AppError::other(format!("Could not create an SSH session: {e}")))?;
+        session.set_timeout(timeouts.handshake_ms);
+        apply_host_key_choice(&session, choice);
+        session.set_tcp_stream(
+            tcp.try_clone()
+                .map_err(|e| connect_failed(format!("Could not set up the connection: {e}")))?,
+        );
+        session.handshake().map_err(|e| handshake_error(&e))?;
+
+        let (_, key_type) = session
+            .host_key()
+            .ok_or_else(|| connect_failed("The server did not present a host key"))?;
+        let digest = session
+            .host_key_hash(HashType::Sha256)
+            .ok_or_else(|| connect_failed("Could not compute the host key fingerprint"))?;
+        let key = HostKey {
+            key_type: key_type_name(key_type).to_string(),
+            fingerprint: fingerprint_sha256(digest),
+        };
+        Ok(Link { session, tcp, key })
+    }
+}
+
+fn unknown_key_error(host: &Host, key: &HostKey) -> AppError {
+    AppError::new(
+        ErrorKind::HostKeyUnknown,
+        format!(
+            "The authenticity of {}:{} cannot be established. Its {} key fingerprint is {}.",
+            host.host, host.port, key.key_type, key.fingerprint
+        ),
+    )
+    .with_details(json!({
+        "host": host.host,
+        "port": host.port,
+        "key_type": key.key_type,
+        "fingerprint": key.fingerprint,
+    }))
+}
+
+fn changed_key_error(host: &Host, key: &HostKey, old: &KnownKey) -> AppError {
+    AppError::new(
+        ErrorKind::HostKeyChanged,
+        format!(
+            "The host key of {}:{} has changed. It may have been reinstalled, or someone may be \
+             intercepting the connection. Connection refused.",
+            host.host, host.port
+        ),
+    )
+    .with_details(json!({
+        "host": host.host,
+        "port": host.port,
+        "key_type": key.key_type,
+        "fingerprint": key.fingerprint,
+        "known_key_type": old.key_type,
+        "known_fingerprint": old.fingerprint,
+    }))
+}
+
+fn user_accepted(accept: Option<&AcceptedKey>, key: &HostKey, replacing: bool) -> bool {
+    accept.is_some_and(|a| a.fingerprint == key.fingerprint && (a.replace || !replacing))
+}
+
+/// Looks for the key type a legacy record (written before key types were stored) was made with:
+/// by default the server may now offer another type than back then, which is not an attack.
+fn probe_legacy(
+    first: &Link,
+    old: &KnownKey,
+    addrs: &[SocketAddr],
+    label: &str,
+    timeouts: Timeouts,
+) -> Option<Link> {
+    for key_type in LEGACY_PROBE_TYPES {
+        if key_type == first.key.key_type {
+            continue;
+        }
+        let Some(algs) = knownhosts::pinned_algorithms(key_type) else {
+            continue;
+        };
+        if let Ok(link) = Link::open(addrs, label, timeouts, HostKeyChoice::Only(algs)) {
+            if link.key.fingerprint == old.fingerprint {
+                return Some(link);
+            }
+        }
+    }
+    None
+}
+
+fn verify_host_key(
+    link: Link,
+    host: &Host,
+    known: &KnownHosts,
+    accept: Option<&AcceptedKey>,
+    addrs: &[SocketAddr],
+    label: &str,
+    timeouts: Timeouts,
+) -> AppResult<Link> {
+    let (name, port) = (host.host.as_str(), host.port);
+    match known.check(name, port, &link.key) {
+        Verdict::Match => Ok(link),
+        Verdict::MatchLegacy => {
+            // Same key as before; just add the key type to the record.
+            let _ = known.record(name, port, &link.key);
+            Ok(link)
+        }
+        Verdict::Unknown => {
+            if user_accepted(accept, &link.key, false) {
+                known.record(name, port, &link.key)?;
+                Ok(link)
+            } else {
+                Err(unknown_key_error(host, &link.key))
+            }
+        }
+        Verdict::Changed { known: old } => {
+            if old.key_type.is_none() {
+                if let Some(found) = probe_legacy(&link, &old, addrs, label, timeouts) {
+                    let _ = known.record(name, port, &found.key);
+                    return Ok(found);
+                }
+            }
+            if user_accepted(accept, &link.key, true) {
+                known.record(name, port, &link.key)?;
+                Ok(link)
+            } else {
+                Err(changed_key_error(host, &link.key, &old))
+            }
+        }
+    }
+}
+
+fn auth_error(e: &ssh2::Error, key_auth: bool) -> AppError {
+    use ssh2::ErrorCode::Session;
+    match e.code() {
+        Session(code::AUTHENTICATION_FAILED) => AppError::new(
+            ErrorKind::AuthFailed,
+            if key_auth {
+                "The server did not accept this private key for that user name"
+            } else {
+                "Authentication failed: wrong user name or password"
+            },
+        ),
+        Session(code::PUBLICKEY_UNVERIFIED) => AppError::new(
+            ErrorKind::AuthFailed,
+            "The server did not accept this private key for that user name",
+        ),
+        Session(code::PASSWORD_EXPIRED) => AppError::new(
+            ErrorKind::AuthFailed,
+            "The password has expired; change it on the server first",
+        ),
+        Session(code::FILE | code::KEYFILE_AUTH_FAILED) if key_auth => AppError::new(
+            ErrorKind::AuthFailed,
+            "The private key could not be used. If it is encrypted, the passphrase is missing or \
+             wrong; otherwise the file is not a supported private key.",
+        ),
+        Session(code::TIMEOUT | code::SOCKET_TIMEOUT) => AppError::new(
+            ErrorKind::Timeout,
+            "The server did not answer the authentication request in time",
+        ),
+        Session(code::SOCKET_SEND | code::SOCKET_DISCONNECT | code::SOCKET_RECV) => {
+            connect_failed("The server closed the connection during authentication")
+        }
+        _ => AppError::new(
+            ErrorKind::AuthFailed,
+            format!("Authentication failed: {}", e.message()),
+        ),
+    }
+}
+
+/// Expands a leading `~` like a shell would, so keys typed as `~/.ssh/id_ed25519` work.
+fn expand_home(path: &str) -> std::path::PathBuf {
+    let rest = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"));
+    match (rest, dirs::home_dir()) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => std::path::PathBuf::from(path),
+    }
+}
+
+fn authenticate(session: &Session, host: &Host, secret: Option<&str>) -> AppResult<()> {
+    if host.uses_key() {
+        let key = host
+            .key_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorKind::KeyFile,
+                    "No private key file is configured for this host",
+                )
+            })?;
+        let key_path = expand_home(key);
+        if !key_path.is_file() {
+            return Err(AppError::new(
+                ErrorKind::KeyFile,
+                format!("Private key file not found: {}", key_path.display()),
+            ));
+        }
+        session
+            .userauth_pubkey_file(&host.username, None, &key_path, secret)
+            .map_err(|e| auth_error(&e, true))?;
+    } else {
+        let password = secret.ok_or_else(|| {
+            AppError::new(
+                ErrorKind::PasswordRequired,
+                "A password is required to connect to this host",
+            )
+        })?;
+        session
+            .userauth_password(&host.username, password)
+            .map_err(|e| auth_error(&e, false))?;
+    }
+    if !session.authenticated() {
+        return Err(AppError::new(
+            ErrorKind::AuthFailed,
+            "Authentication failed: wrong user name, password or key",
+        ));
+    }
+    Ok(())
+}
+
+pub fn connect(
+    events: Events,
+    known: std::sync::Arc<KnownHosts>,
+    params: ConnectParams,
+) -> AppResult<ConnectOutcome> {
+    let started = Instant::now();
+    let ConnectParams {
+        host,
+        secret,
+        cols,
+        rows,
+        accept,
+        timeouts,
+    } = params;
+    let label = format!("{}:{}", host.host, host.port);
+    let addrs = resolve(&host.host, host.port, timeouts.resolve)?;
+
+    // Offer the key type on record first so the server presents the same kind of key again.
+    let recorded = known.lookup(&host.host, host.port);
+    let pinned = recorded
+        .as_ref()
+        .and_then(|k| k.key_type.as_deref())
+        .and_then(knownhosts::pinned_algorithms);
+    let choice = pinned.map_or(HostKeyChoice::Default, HostKeyChoice::Prefer);
+    let link = Link::open(&addrs, &label, timeouts, choice)?;
+    let link = verify_host_key(
+        link,
+        &host,
+        &known,
+        accept.as_ref(),
+        &addrs,
+        &label,
+        timeouts,
+    )?;
+    let Link { session, tcp, .. } = link;
+
+    authenticate(&session, &host, secret.as_deref())?;
+
+    session.set_timeout(timeouts.operation_ms);
+    // libssh2's own keepalive timer is deliberately left off: while it is armed, every blocking
+    // wait is cut short at the next keepalive instead of lasting for the whole session timeout
+    // (see `Worker::keepalive`, which sends the keepalives itself).
+    let mut channel = session.channel_session().map_err(|e| {
+        connect_failed(format!("Could not open a session channel: {}", e.message()))
+    })?;
+    channel
+        .request_pty("xterm-256color", None, Some((cols, rows, 0, 0)))
+        .map_err(|e| {
+            connect_failed(format!(
+                "The server refused the terminal request: {}",
+                e.message()
+            ))
+        })?;
+    channel.shell().map_err(|e| {
+        connect_failed(format!(
+            "The server refused to start a shell: {}",
+            e.message()
+        ))
+    })?;
+    session.set_blocking(false);
+
+    let sid = uuid::Uuid::new_v4().to_string();
+    let (tx, rx) = mpsc::channel();
+    let closer = Closer::new(tcp);
+    let worker = super::worker::Worker::new(
+        events,
+        sid.clone(),
+        session,
+        channel,
+        rx,
+        closer.clone(),
+        timeouts,
+    );
+    std::thread::Builder::new()
+        .name(format!("ssh-{}", &sid[..8]))
+        .spawn(move || worker.run())
+        .map_err(|e| AppError::other(format!("Could not start the connection thread: {e}")))?;
+
+    Ok(ConnectOutcome {
+        session_id: sid,
+        latency_ms: started.elapsed().as_millis() as u64,
+        tx,
+        closer,
+    })
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_ip_literals_without_dns() {
+        let t = Duration::from_secs(1);
+        assert_eq!(
+            resolve("127.0.0.1", 22, t).unwrap(),
+            vec!["127.0.0.1:22".parse().unwrap()]
+        );
+        assert_eq!(
+            resolve("::1", 2222, t).unwrap(),
+            vec!["[::1]:2222".parse().unwrap()]
+        );
+        assert_eq!(
+            resolve("[::1]", 22, t).unwrap(),
+            vec!["[::1]:22".parse().unwrap()]
+        );
+        assert_eq!(
+            resolve("2001:db8::7", 22, t).unwrap(),
+            vec!["[2001:db8::7]:22".parse().unwrap()]
+        );
+    }
+
+    #[test]
+    fn resolves_names_to_every_address() {
+        let addrs = resolve("localhost", 22, Duration::from_secs(5)).unwrap();
+        assert!(!addrs.is_empty());
+        assert!(addrs.iter().all(|a| a.port() == 22 && a.ip().is_loopback()));
+    }
+
+    #[test]
+    fn unresolvable_names_are_reported() {
+        let err = resolve("no-such-host.invalid", 22, Duration::from_secs(10)).unwrap_err();
+        assert!(matches!(
+            err.kind,
+            ErrorKind::ConnectFailed | ErrorKind::Timeout
+        ));
+    }
+
+    #[test]
+    fn tcp_connect_tries_the_next_address() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let open = listener.local_addr().unwrap();
+        // A closed port on the loopback fails immediately; the second address works.
+        let closed = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap()
+        };
+        let tcp = tcp_connect(&[closed, open], "test", Timeouts::default()).unwrap();
+        assert_eq!(tcp.peer_addr().unwrap(), open);
+    }
+
+    #[test]
+    fn tcp_connect_reports_failure_when_nothing_listens() {
+        let closed = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap()
+        };
+        let err = tcp_connect(&[closed], "test:1", Timeouts::default()).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ConnectFailed);
+        assert!(err.message.contains("test:1"));
+    }
+
+    #[test]
+    fn accepted_key_must_match_the_presented_key() {
+        let key = HostKey {
+            key_type: "ssh-ed25519".into(),
+            fingerprint: "SHA256:abc".into(),
+        };
+        let ok = AcceptedKey {
+            fingerprint: "SHA256:abc".into(),
+            replace: false,
+        };
+        let replace = AcceptedKey {
+            replace: true,
+            ..ok.clone()
+        };
+        let other = AcceptedKey {
+            fingerprint: "SHA256:zzz".into(),
+            replace: true,
+        };
+        assert!(user_accepted(Some(&ok), &key, false));
+        assert!(
+            !user_accepted(Some(&ok), &key, true),
+            "replacing needs an explicit replace"
+        );
+        assert!(user_accepted(Some(&replace), &key, true));
+        assert!(!user_accepted(Some(&other), &key, false));
+        assert!(!user_accepted(None, &key, false));
+    }
+
+    #[test]
+    fn host_key_errors_carry_structured_details() {
+        let host = Host {
+            id: "1".into(),
+            name: "n".into(),
+            group: "g".into(),
+            host: "example.com".into(),
+            port: 2222,
+            username: "u".into(),
+            auth: "password".into(),
+            key_path: None,
+            save_password: false,
+        };
+        let key = HostKey {
+            key_type: "ssh-ed25519".into(),
+            fingerprint: "SHA256:new".into(),
+        };
+        let e = unknown_key_error(&host, &key);
+        assert_eq!(e.kind, ErrorKind::HostKeyUnknown);
+        let d = e.details.unwrap();
+        assert_eq!(d["host"], "example.com");
+        assert_eq!(d["port"], 2222);
+        assert_eq!(d["fingerprint"], "SHA256:new");
+
+        let old = KnownKey {
+            key_type: Some("ssh-rsa".into()),
+            fingerprint: "SHA256:old".into(),
+        };
+        let e = changed_key_error(&host, &key, &old);
+        assert_eq!(e.kind, ErrorKind::HostKeyChanged);
+        let d = e.details.unwrap();
+        assert_eq!(d["known_fingerprint"], "SHA256:old");
+        assert_eq!(d["known_key_type"], "ssh-rsa");
+        assert_eq!(d["key_type"], "ssh-ed25519");
+    }
+
+    #[test]
+    fn key_paths_expand_a_leading_tilde() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(
+            expand_home("~/.ssh/id_ed25519"),
+            home.join(".ssh/id_ed25519")
+        );
+        assert_eq!(expand_home("~\\keys\\id"), home.join("keys\\id"));
+        assert_eq!(
+            expand_home("/abs/key"),
+            std::path::PathBuf::from("/abs/key")
+        );
+        assert_eq!(
+            expand_home("~other/key"),
+            std::path::PathBuf::from("~other/key")
+        );
+        assert_eq!(expand_home("rel/key"), std::path::PathBuf::from("rel/key"));
+    }
+
+    #[test]
+    fn modern_host_and_user_key_algorithms_are_available() {
+        // Verifies the crypto backend libssh2 was built with: the WinCNG backend lacks both.
+        let session = Session::new().unwrap();
+        let algs = session.supported_algs(MethodType::HostKey).unwrap();
+        assert!(algs.contains(&"ssh-ed25519"), "{algs:?}");
+        assert!(algs.contains(&"ecdsa-sha2-nistp256"), "{algs:?}");
+    }
+
+    #[test]
+    fn key_type_names_match_openssh() {
+        assert_eq!(key_type_name(HostKeyType::Ed25519), "ssh-ed25519");
+        assert_eq!(key_type_name(HostKeyType::Rsa), "ssh-rsa");
+        assert_eq!(key_type_name(HostKeyType::Ecdsa384), "ecdsa-sha2-nistp384");
+        for t in LEGACY_PROBE_TYPES {
+            assert!(knownhosts::pinned_algorithms(t).is_some());
+        }
+    }
+}

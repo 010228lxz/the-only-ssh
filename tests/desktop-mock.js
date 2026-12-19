@@ -1,0 +1,73 @@
+// Only loaded by the Playwright harness. No SSH server or local credentials are used.
+import { mockIPC, mockWindows } from "/mocks.js";
+
+mockWindows("main");
+const hosts = ["Web server", "Build server", "Analytics"].map((name, i) => ({
+  id: String(i), name, group: "Default", host: ["192.0.2.24", "192.0.2.36", "192.0.2.52"][i],
+  username: "alex", port: 22, auth: "key", save_password: false,
+}));
+const directory = "/srv/atlas";
+const listing = {
+  "/": ["etc", "home", "opt", "srv", "usr", "var"],
+  "/srv": ["atlas", "backups", "shared"],
+  [directory]: ["assets", "config", "logs", "public", "scripts", "app.py", "deploy.sh", "README.md"],
+};
+window.calls = [];
+window.emit = (event, payload) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event, payload });
+mockIPC((cmd, args) => {
+  window.calls.push({ cmd, ...args });
+  switch (cmd) {
+    case "list_hosts": return hosts;
+    case "plugin:app|version": return window.version;
+    case "connect_host": return { session_id: "demo", host_id: "0", title: hosts[0].name, latency_ms: 18 };
+    case "plugin:dialog|save": return "/local/app.py";
+    case "sftp_stat": return args.paths.map((path) => path.endsWith("/exists.txt") ? { is_dir: false } : null);
+    case "sftp_list": {
+      const path = args.path === "." ? directory : args.path;
+      const entries = (listing[path] ?? []).map((name, i) => ({
+        name, path: (path === "/" ? "" : path) + "/" + name, is_dir: !name.includes("."),
+        is_symlink: false, link_unresolved: false, size: [4096, 4096, 4096, 4096, 4096, 12586, 2135, 5613][i],
+        mtime: Date.UTC(2026, 5, 18 - i, 14, 28 + i * 2) / 1000, uid: 1000, gid: 1000,
+        perm: !name.includes(".") || name.endsWith(".sh") ? 0o755 : 0o644,
+      }));
+      return { path, entries, skipped: 0 };
+    }
+    case "monitor_start": {
+      const gb = 1024 ** 3;
+      for (let i = 0; i < 60; i++) {
+        const stats = {
+          hostname: "web-01", os: "Ubuntu 24.04 LTS", kernel: "6.8.0", ip: hosts[0].host,
+          cpu: i === 59 ? 27 : 24 + 8 * Math.sin(i / 4) + 9 * Math.cos(i * 1.7) + (i % 13 === 0 ? 26 : 0),
+          mem_used: 6.3 * gb, mem_total: 16 * gb, swap_used: 0.15 * gb, swap_total: 2 * gb,
+          rx_rate: (2 + Math.sin(i / 2) + Math.cos(i * 2.1)) * 1024 ** 2,
+          tx_rate: (2 + Math.cos(i / 5) + Math.sin(i * 1.3)) * 1024 ** 2,
+          disk_used: 49 * gb, disk_total: 120 * gb, load1: 0.85, load5: 0.62, load15: 0.71, uptime: 472060,
+          procs: ["python3", "postgres", "nginx", "redis-server", "sshd"].map((name, j) => ({
+            name, pid: 2200 + j, cpu: [16.4, 8.1, 4.5, 1.2, 0.2][j], mem: [6.1, 9.4, 1.3, 3.5, 0.1][j],
+          })),
+          dirs: ["/var", "/usr", "/srv", "/home", "/opt"].map((name, j) => ({
+            name, used: [21, 12, 8, 5, 2][j] * gb, total: 120 * gb, avail: 71 * gb,
+          })),
+        };
+        window.emit("monitor:stats", { session_id: "demo", stats });
+      }
+      const prompt = "\x1b[1;32malex@web-01\x1b[0m:\x1b[1;34m/srv/atlas\x1b[0m$ ";
+      const text = [
+        "Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0 x86_64)", "",
+        prompt + "uptime",
+        " 14:32:08 up 5 days, 11:07,  1 user,  load average: 0.85, 0.62, 0.71", "",
+        prompt + "systemctl status atlas --no-pager",
+        "\x1b[32m●\x1b[0m atlas.service - Atlas web application",
+        "     Loaded: loaded (/etc/systemd/system/atlas.service; enabled)",
+        "     Active: \x1b[32mactive (running)\x1b[0m since Thu 2026-06-18 14:28:07 UTC; 4min ago",
+        "   Main PID: 2200 (python3)",
+        "      Tasks: 8", "     Memory: 976.2M", "",
+        prompt + "curl -s localhost:8000/health",
+        '{"status":"ok","version":"2.8.1","database":"connected"}', "", prompt,
+      ].join("\r\n");
+      const data = btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(""));
+      window.emit("term:data", { session_id: "demo", data });
+      break;
+    }
+  }
+}, { shouldMockEvents: true });

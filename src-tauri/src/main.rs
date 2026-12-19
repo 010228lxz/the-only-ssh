@@ -1,0 +1,456 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod error;
+mod events;
+mod fsutil;
+mod hosts;
+mod knownhosts;
+mod monitor;
+mod ssh;
+mod sshconfig;
+mod updater;
+
+use error::{AppError, AppResult, ErrorKind};
+use events::Events;
+use hosts::{Host, HostStore};
+use knownhosts::KnownHosts;
+use serde::Serialize;
+use serde_json::{json, Value};
+use ssh::{
+    AcceptedKey, Cmd, ConflictPolicy, ConnectParams, ListResult, RemoteStat, SessionHandle,
+    Timeouts,
+};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::oneshot;
+
+/// Forwards worker and updater events to the webview.
+impl events::EventSink for AppHandle {
+    fn emit_json(&self, event: &str, payload: Value) {
+        use tauri::Emitter;
+        let _ = self.emit(event, payload);
+    }
+}
+
+struct AppState {
+    sessions: Mutex<HashMap<String, SessionHandle>>,
+    hosts: HostStore,
+    known: Arc<KnownHosts>,
+    update: updater::UpdateState,
+}
+
+impl AppState {
+    fn new() -> Self {
+        let dir = hosts::config_dir();
+        Self {
+            sessions: Mutex::new(HashMap::new()),
+            hosts: HostStore::new(dir.clone(), Arc::new(hosts::OsKeychain)),
+            known: Arc::new(KnownHosts::new(&dir)),
+            update: updater::UpdateState::default(),
+        }
+    }
+
+    fn sessions(&self) -> std::sync::MutexGuard<'_, HashMap<String, SessionHandle>> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn tx_for(state: &State<'_, AppState>, sid: &str) -> AppResult<std::sync::mpsc::Sender<Cmd>> {
+    state
+        .sessions()
+        .get(sid)
+        .map(|h| h.tx.clone())
+        .ok_or_else(AppError::session_closed)
+}
+
+/// Sends a command that answers through a oneshot channel and waits for the answer.
+async fn request<T>(
+    state: &State<'_, AppState>,
+    sid: &str,
+    limit: Duration,
+    make: impl FnOnce(oneshot::Sender<AppResult<T>>) -> Cmd,
+) -> AppResult<T> {
+    let tx = tx_for(state, sid)?;
+    let (reply_tx, reply_rx) = oneshot::channel();
+    tx.send(make(reply_tx))
+        .map_err(|_| AppError::session_closed())?;
+    match tokio::time::timeout(limit, reply_rx).await {
+        Err(_) => Err(AppError::new(
+            ErrorKind::Timeout,
+            "The server did not answer in time",
+        )),
+        Ok(Err(_)) => Err(AppError::session_closed()),
+        Ok(Ok(result)) => result,
+    }
+}
+
+fn send(state: &State<'_, AppState>, sid: &str, cmd: Cmd) -> AppResult<()> {
+    tx_for(state, sid)?
+        .send(cmd)
+        .map_err(|_| AppError::session_closed())
+}
+
+#[tauri::command]
+async fn list_hosts(state: State<'_, AppState>) -> AppResult<Vec<Host>> {
+    state.hosts.load()
+}
+
+#[tauri::command]
+async fn read_ssh_config() -> AppResult<sshconfig::SshConfigResult> {
+    Ok(sshconfig::read_ssh_config())
+}
+
+#[tauri::command]
+async fn read_ssh_config_raw() -> AppResult<sshconfig::RawConfig> {
+    sshconfig::read_raw()
+}
+
+/// Returns the path of the backup made before overwriting, if any.
+#[tauri::command]
+async fn write_ssh_config_raw(content: String) -> AppResult<Option<String>> {
+    sshconfig::write_raw(&content)
+}
+
+#[tauri::command]
+async fn transfer_cancel(state: State<'_, AppState>, task_id: String) -> AppResult<()> {
+    let sessions = state.sessions();
+    if sessions.is_empty() {
+        return Err(AppError::new(
+            ErrorKind::NotFound,
+            "There is no active session",
+        ));
+    }
+    // Broadcast to every session worker; the ones that do not own the task ignore it.
+    for h in sessions.values() {
+        let _ = h.tx.send(Cmd::Cancel {
+            task_id: task_id.clone(),
+        });
+    }
+    Ok(())
+}
+
+/// Saves the host list entry. A password is deliberately not accepted here: it is stored in the
+/// system credential store by `connect_host`, and only after the server has accepted it.
+#[tauri::command]
+async fn save_host(state: State<'_, AppState>, host: Host) -> AppResult<Host> {
+    state.hosts.save(host, None)
+}
+
+#[tauri::command]
+async fn delete_host(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    state.hosts.delete(&id)?;
+    // Close the sessions of that host.
+    let mut sessions = state.sessions();
+    let sids: Vec<String> = sessions
+        .iter()
+        .filter(|(_, h)| h.host_id == id)
+        .map(|(k, _)| k.clone())
+        .collect();
+    for sid in sids {
+        if let Some(h) = sessions.remove(&sid) {
+            h.close();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn connect_host(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host_id: String,
+    password: Option<String>,
+    cols: u32,
+    rows: u32,
+    accept: Option<AcceptedKey>,
+) -> AppResult<Value> {
+    let host = state
+        .hosts
+        .get(&host_id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "This host no longer exists"))?;
+    let provided = password.filter(|p| !p.is_empty());
+    let secret = provided.clone().or_else(|| state.hosts.secret(&host.id));
+    let events: Events = Arc::new(app);
+    let known = state.known.clone();
+    let params = ConnectParams {
+        host: host.clone(),
+        secret,
+        cols,
+        rows,
+        accept,
+        timeouts: Timeouts::default(),
+    };
+    let outcome = tokio::task::spawn_blocking(move || ssh::connect(events, known, params))
+        .await
+        .map_err(|e| AppError::other(e.to_string()))??;
+    // A password is only remembered once it has been accepted by the server.
+    if let Some(p) = &provided {
+        if host.save_password {
+            let _ = state.hosts.remember_secret(&host.id, p);
+        }
+    }
+    state.sessions().insert(
+        outcome.session_id.clone(),
+        SessionHandle::new(outcome.tx, outcome.closer, host.id.clone()),
+    );
+    Ok(json!({
+        "session_id": outcome.session_id,
+        "title": host.name,
+        "host_id": host.id,
+        "latency_ms": outcome.latency_ms,
+    }))
+}
+
+#[tauri::command]
+async fn term_write(state: State<'_, AppState>, session_id: String, data: String) -> AppResult<()> {
+    send(&state, &session_id, Cmd::Input(data.into_bytes()))
+}
+
+#[tauri::command]
+async fn term_resize(
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u32,
+    rows: u32,
+) -> AppResult<()> {
+    send(&state, &session_id, Cmd::Resize(cols, rows))
+}
+
+#[tauri::command]
+async fn disconnect(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
+    let handle = state.sessions().remove(&session_id);
+    if let Some(h) = handle {
+        h.close();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn monitor_start(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
+    send(&state, &session_id, Cmd::MonitorStart)
+}
+
+#[tauri::command]
+async fn monitor_stop(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
+    send(&state, &session_id, Cmd::MonitorStop)
+}
+
+/// The worker bounds every request itself; this is only a backstop for the UI.
+const SFTP_REPLY_LIMIT: Duration = Duration::from_secs(90);
+
+#[tauri::command]
+async fn sftp_list(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: String,
+) -> AppResult<ListResult> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::List {
+        path,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sftp_stat(
+    state: State<'_, AppState>,
+    session_id: String,
+    paths: Vec<String>,
+) -> AppResult<Vec<Option<RemoteStat>>> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::Stat {
+        paths,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sftp_mkdir(state: State<'_, AppState>, session_id: String, path: String) -> AppResult<()> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::Mkdir {
+        path,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sftp_remove(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: String,
+    is_dir: bool,
+) -> AppResult<()> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::Remove {
+        path,
+        is_dir,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sftp_download(
+    state: State<'_, AppState>,
+    session_id: String,
+    remote: String,
+    local: String,
+    policy: Option<ConflictPolicy>,
+) -> AppResult<String> {
+    let task_id = uuid::Uuid::new_v4().to_string();
+    send(
+        &state,
+        &session_id,
+        Cmd::Download {
+            remote,
+            local,
+            task_id: task_id.clone(),
+            policy: policy.unwrap_or_default(),
+        },
+    )?;
+    Ok(task_id)
+}
+
+#[tauri::command]
+async fn sftp_upload(
+    state: State<'_, AppState>,
+    session_id: String,
+    local: String,
+    remote: String,
+    policy: Option<ConflictPolicy>,
+) -> AppResult<String> {
+    let task_id = uuid::Uuid::new_v4().to_string();
+    send(
+        &state,
+        &session_id,
+        Cmd::Upload {
+            local,
+            remote,
+            task_id: task_id.clone(),
+            policy: policy.unwrap_or_default(),
+        },
+    )?;
+    Ok(task_id)
+}
+
+#[derive(Serialize)]
+struct LocalPathInfo {
+    path: String,
+    exists: bool,
+    is_dir: bool,
+}
+
+/// Joins `dir` and `name` with the platform's path rules and reports whether the result already
+/// exists. `name` comes from a remote listing, so it must be a single, safe path component.
+#[tauri::command]
+async fn local_path_info(dir: String, name: String) -> AppResult<LocalPathInfo> {
+    if let Err(why) = ssh::check_local_component(&name) {
+        return Err(AppError::new(
+            ErrorKind::InvalidInput,
+            format!("\"{name}\" cannot be used as a local file name ({why})"),
+        ));
+    }
+    let path = Path::new(&dir).join(&name);
+    let meta = std::fs::symlink_metadata(&path).ok();
+    Ok(LocalPathInfo {
+        path: path.to_string_lossy().to_string(),
+        exists: meta.is_some(),
+        is_dir: path.is_dir(),
+    })
+}
+
+#[tauri::command]
+async fn check_update(state: State<'_, AppState>) -> AppResult<updater::UpdateInfo> {
+    updater::check(&state.update).await
+}
+
+#[tauri::command]
+async fn download_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    dir: Option<String>,
+) -> AppResult<updater::DownloadedInfo> {
+    let events: Events = Arc::new(app);
+    updater::download(&state.update, events, dir).await
+}
+
+#[tauri::command]
+async fn install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    dir: Option<String>,
+) -> AppResult<()> {
+    let outcome = updater::install(&state.update, dir)?;
+    if outcome.exit_app {
+        app.exit(0);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_release_page(state: State<'_, AppState>) -> AppResult<()> {
+    updater::open_release_page(&state.update)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState::new())
+        .setup(|app| {
+            #[cfg(windows)]
+            {
+                if let Some(win) = app.get_webview_window("main") {
+                    // Prefer acrylic; fall back to Tabbed (Mica Alt) where it is unsupported
+                    // (Windows 11 22H2+), and to the CSS backdrop if neither works.
+                    let color = Some((246u8, 246u8, 248u8, 150u8));
+                    if window_vibrancy::apply_acrylic(&win, color).is_err() {
+                        let _ = window_vibrancy::apply_tabbed(&win, Some(false));
+                    }
+                }
+            }
+            #[cfg(target_os = "macos")]
+            {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = window_vibrancy::apply_vibrancy(
+                        &win,
+                        window_vibrancy::NSVisualEffectMaterial::UnderWindowBackground,
+                        None,
+                        Some(10.0),
+                    );
+                }
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
+            let _ = app;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_hosts,
+            read_ssh_config,
+            read_ssh_config_raw,
+            write_ssh_config_raw,
+            transfer_cancel,
+            save_host,
+            delete_host,
+            connect_host,
+            term_write,
+            term_resize,
+            disconnect,
+            sftp_list,
+            sftp_stat,
+            sftp_mkdir,
+            sftp_remove,
+            sftp_download,
+            sftp_upload,
+            local_path_info,
+            monitor_start,
+            monitor_stop,
+            check_update,
+            download_update,
+            install_update,
+            open_release_page,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

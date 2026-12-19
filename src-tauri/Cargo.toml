@@ -1,0 +1,46 @@
+[package]
+name = "linuxssh"
+version = "0.4.6"
+description = "A clean, macOS-style SSH client for Windows and macOS"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+window-vibrancy = "0.6"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+dirs = "5"
+tokio = { version = "1", features = ["sync", "time", "fs", "io-util"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
+sha2 = "0.11"
+socket2 = { version = "0.6", features = ["all"] }
+tempfile = "3"
+openssl = "0.10"
+semver = "1"
+
+[profile.dev]
+opt-level = 1
+
+# libssh2's WinCNG backend has no ed25519 or ECDSA support (see LIBSSH2_ED25519 /
+# LIBSSH2_ECDSA in libssh2's wincng.h), so Windows uses the same statically linked,
+# vendored OpenSSL backend as macOS. Building it needs Perl and NMake (a Windows host).
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+ssh2 = { version = "0.9", features = ["vendored-openssl", "openssl-on-win32"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+ssh2 = { version = "0.9", features = ["vendored-openssl"] }
+
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+ssh2 = "0.9"
+
+[profile.release]
+lto = true
+strip = true

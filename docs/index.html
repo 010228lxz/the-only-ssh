@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LinuxSSH — SSH, made to feel like an Apple app</title>
+<meta name="description" content="LinuxSSH: an open-source, macOS-style SSH client for Windows and macOS. Terminal on top, files below, agentless real-time monitoring, a complete dark theme and in-app settings. Tauri 2 + Rust + React.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230a84ff'/%3E%3Cstop offset='1' stop-color='%2364d2ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 22l10 10-10 10' stroke='white' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M34 42h12' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f7f6f3; --card: #fdfcfa; --text: #1d1d1f; --text-2: #6e6e73; --text-3: #aeaeb2;
+    --accent: #0a84ff; --green: #30d158; --amber: #ff9f0a; --purple: #bf5af2; --cyan: #64d2ff; --red: #ff453a;
+    --line: rgba(0,0,0,0.07); --radius: 18px;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.08);
+    --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .reveal { opacity: 1 !important; transform: none !important; transition: none !important; } }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro SC", "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; line-height: 1.6;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  a { color: inherit; text-decoration: none; }
+  img { display: block; max-width: 100%; }
+
+  /* ===== Navigation ===== */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(247,246,243,0.82); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--line); transition: box-shadow 0.3s var(--ease);
+  }
+  nav.scrolled { box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+  .nav-in { display: flex; align-items: center; gap: 10px; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: -0.2px; }
+  .brand svg { width: 26px; height: 26px; border-radius: 7px; }
+  .nav-links { display: flex; gap: 26px; margin-left: auto; font-size: 13px; color: var(--text-2); }
+  .nav-links a:hover { color: var(--text); }
+  .nav-gh {
+    margin-left: 22px; font-size: 12.5px; font-weight: 600; color: #fff; background: var(--text);
+    padding: 6px 14px; border-radius: 999px; transition: opacity 0.2s;
+  }
+  .nav-gh:hover { opacity: 0.82; }
+  @media (max-width: 720px) { .nav-links { display: none; } .nav-gh { margin-left: auto; } }
+
+  /* ===== Hero ===== */
+  .hero { padding: 88px 0 40px; text-align: center; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--accent);
+    background: rgba(10,132,255,0.1); padding: 5px 13px; border-radius: 999px; margin-bottom: 22px;
+  }
+  .pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  h1 { font-size: clamp(38px, 6.4vw, 64px); font-weight: 800; letter-spacing: -1.5px; line-height: 1.12; }
+  h1 em { font-style: normal; background: linear-gradient(100deg, var(--accent), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { max-width: 620px; margin: 20px auto 0; font-size: 16.5px; color: var(--text-2); }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 32px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600;
+    padding: 11px 22px; border-radius: 999px; transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), opacity 0.2s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(10,132,255,0.32); }
+  .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .btn-note { margin-top: 14px; font-size: 12px; color: var(--text-3); }
+  .shot-hero { margin: 52px auto 0; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); }
+
+  /* ===== Shared section styles ===== */
+  section { padding: 72px 0; }
+  .sec-head { text-align: center; margin-bottom: 44px; }
+  .sec-head h2 { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; letter-spacing: -0.8px; }
+  .sec-head p { margin-top: 10px; color: var(--text-2); font-size: 15px; }
+
+  /* ===== Feature grid ===== */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  .feat {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 24px 22px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
+  }
+  .feat:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+  .feat .ic { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+  .feat h3 { font-size: 15.5px; font-weight: 700; margin-bottom: 7px; }
+  .feat p { font-size: 13px; color: var(--text-2); line-height: 1.7; }
+  .ic-blue { background: rgba(10,132,255,0.12); color: var(--accent); }
+  .ic-green { background: rgba(48,209,88,0.14); color: #248a3d; }
+  .ic-amber { background: rgba(255,159,10,0.15); color: #c93400; }
+  .ic-purple { background: rgba(191,90,242,0.13); color: var(--purple); }
+  .ic-cyan { background: rgba(100,210,255,0.16); color: #0071a4; }
+  .ic-red { background: rgba(255,69,58,0.12); color: var(--red); }
+
+  /* ===== Preview ===== */
+  .duo { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 800px) { .duo { grid-template-columns: 1fr; } }
+  .frame { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--card); }
+  .frame figcaption { font-size: 12px; color: var(--text-3); padding: 10px 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; }
+  .theme-note { margin-top: 18px; text-align: center; font-size: 13px; color: var(--text-2); }
+  .theme-note b { color: var(--text); }
+
+  /* ===== Download ===== */
+  .dl-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow);
+    padding: 44px 36px; text-align: center;
+  }
+  .dl-ver { font-size: 13px; font-weight: 700; color: var(--green); background: rgba(48,209,88,0.12); display: inline-block; padding: 4px 12px; border-radius: 999px; margin-bottom: 14px; }
+  .dl-card h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.6px; }
+  .dl-card .sub { margin-top: 8px; font-size: 14px; }
+  .dl-meta { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; margin-top: 26px; font-size: 12.5px; color: var(--text-3); }
+  .dl-meta span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ===== Tech stack / footer ===== */
+  .stack { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .stack span { font-size: 12.5px; font-weight: 600; color: var(--text-2); background: var(--card); border: 1px solid var(--line); padding: 7px 15px; border-radius: 999px; }
+  footer { border-top: 1px solid var(--line); padding: 30px 0 40px; margin-top: 20px; }
+  .foot-in { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-3); }
+  .foot-in a:hover { color: var(--text); }
+  .foot-in .right { margin-left: auto; }
+
+  /* ===== Release timeline ===== */
+  .tl { position: relative; max-width: 720px; margin: 0 auto; padding-left: 6px; }
+  .tl::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 2px; background: var(--line); border-radius: 1px; }
+  .tl-item { position: relative; padding: 0 0 30px 30px; }
+  .tl-item:last-child { padding-bottom: 0; }
+  .tl-item::before {
+    content: ""; position: absolute; left: 0; top: 7px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--card); border: 3px solid var(--text-3);
+  }
+  .tl-item.latest::before { border-color: var(--green); box-shadow: 0 0 0 4px rgba(48,209,88,0.15); }
+  .tl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .tl-ver { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; }
+  .tl-date { font-size: 12px; color: var(--text-3); }
+  .tl-badge { font-size: 11px; font-weight: 700; color: #248a3d; background: rgba(48,209,88,0.14); padding: 2px 9px; border-radius: 999px; }
+  .tl-item ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-2); line-height: 1.85; }
+  .tl-item ul a { color: var(--accent); }
+  .tl-item ul a:hover { text-decoration: underline; }
+  .tl-more { text-align: center; margin-top: 36px; }
+
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s var(--ease), transform 0.6s var(--ease); }
+  .reveal.on { opacity: 1; transform: none; }
+</style>
+<noscript><style>.reveal { opacity: 1; transform: none; }</style></noscript>
+</head>
+<body>
+
+<!-- ===== Navigation ===== -->
+<nav id="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset="1" stop-color="#64d2ff"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg)"/><path d="M18 22l10 10-10 10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 42h12" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+      <span>LinuxSSH</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features"><span>Features</span></a>
+      <a href="#preview"><span>Preview</span></a>
+      <a href="#changelog"><span>Changelog</span></a>
+      <a href="#download"><span>Download</span></a>
+    </div>
+    <a class="nav-gh" href="https://github.com/majorOUC/LinuxSSH" target="_blank" rel="noopener"><span>GitHub</span></a>
+  </div>
+</nav>
+
+<!-- ===== Hero ===== -->
+<header class="hero wrap" id="top">
+  <div class="pill"><i></i><span>v0.4.6 is out · Free and open source</span></div>
+  <h1>SSH, made to feel like<br><em>an Apple app.</em></h1>
+  <p class="sub">An open-source SSH client for Windows and macOS: the classic split view with the terminal on top and your files below, agentless real-time monitoring and a complete dark theme. A Rust core keeps the Windows installer at just over 4 MB.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_x64-setup.exe"><span>Windows installer</span></a>
+    <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_aarch64.dmg"><span>macOS (Apple silicon)</span></a>
+    <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/linuxssh.exe"><span>Windows portable build</span></a>
+  </div>
+  <div class="btn-note"><span>Windows 10/11 x64 · macOS 11+ (Apple silicon / Intel) · In-place upgrades keep your connections and credentials</span></div>
+  <figure class="shot-hero reveal">
+    <img src="assets/main-light.png" alt="LinuxSSH main window in the light theme: monitor sidebar on the left, terminal on top and file manager below">
+  </figure>
+</header>
+
+<!-- ===== Features ===== -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>Everything you'd expect, only better looking</h2>
+      <p>Matches FinalShell's core capabilities, wrapped in a restrained Apple-style design</p>
+    </div>
+    <div class="grid">
+      <div class="feat reveal">
+        <div class="ic ic-blue"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4 6l2.5 2L4 10M8.5 10H12"/></svg></div>
+        <h3>Multi-tab terminal</h3>
+        <p>Switch sessions from the tab bar and open another terminal on the same host in one click. xterm-256color, a steady cursor, reconnect after a dropped connection, and a full set of copy and paste shortcuts (Cmd+C / Cmd+V on macOS).</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic ic-green"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M8 2v8M5 7l3 3 3-3"/><path d="M2.5 12.5h11"/></svg></div>
+        <h3>Files and transfers</h3>
+        <p>SFTP browsing, drag-and-drop upload, and recursive folder upload and download. A directory-tree sidebar on the left for quick navigation, resizable by dragging. Live transfer speed, task cancellation and a progress history, and the terminal stays smooth during transfers.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic ic-amber"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5A5.5 5.5 0 0 1 13.5 8" strokeWidth="2.4"/></svg></div>
+        <h3>Agentless monitoring</h3>
+        <p>Connection IP, a ring-style CPU gauge and trend lines; top 5 processes by instantaneous CPU; space used by every folder in the root directory, plus free disk space, at a glance; always-on per-host sampling that refreshes every 2 seconds.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic ic-purple"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4"/></svg></div>
+        <h3>Settings</h3>
+        <p>Follow the system appearance or choose Light or Dark. Manage saved connections and check GitHub for releases. This source build requires a trusted maintainer signature and a matching SHA-256 checksum for in-app updates. Windows runs the verified installer and macOS opens the disk image.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic ic-red"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></div>
+        <h3>Credential security</h3>
+        <p>Passwords go into Windows Credential Manager / the macOS Keychain and are never stored as plain text. The first connection to a server asks you to confirm its key fingerprint, and a changed fingerprint blocks the connection until you compare the old and new keys and explicitly replace the saved one.</p>
+      </div>
+      <div class="feat reveal">
+        <div class="ic ic-cyan"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 2.5h6l2.5 2.5v8.5H5z"/><path d="M7 6h4M7 8.5h4M7 11h2.5"/></svg></div>
+        <h3>ssh config integration</h3>
+        <p>New connections read ~/.ssh/config automatically: fill the form from a single entry or import everything at once (Include is supported). A visual editor lets you change the file directly.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Preview ===== -->
+<section id="preview">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>Light and dark, both done right</h2>
+      <p>The theme follows your system automatically, or you can lock it in Settings</p>
+    </div>
+    <div class="duo">
+      <figure class="frame reveal">
+        <img src="assets/main-dark.png" alt="LinuxSSH main window in the dark theme: monitor sidebar, terminal and file manager">
+        <figcaption><span>Dark theme</span><span>Every component restyled</span></figcaption>
+      </figure>
+      <figure class="frame reveal">
+        <img src="assets/settings.png" alt="Settings dialog: appearance, connection management and update check">
+        <figcaption><span>Settings</span><span>New in v0.4</span></figcaption>
+      </figure>
+    </div>
+    <p class="theme-note reveal"><span>Previews are rendered from the real frontend code with demo data. <b>The terminal keeps its immersive dark palette in both themes.</b></span></p>
+  </div>
+</section>
+
+<!-- ===== Changelog ===== -->
+<section id="changelog">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2>Changelog</h2>
+      <p>Every release and what changed in it</p>
+    </div>
+    <div class="tl">
+      <div class="tl-item latest reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.6</span><span class="tl-badge">Latest</span><span class="tl-date">2026-12-15</span></div>
+        <ul>
+          <li><span>Recursive folder upload: scans the local tree to total the size, creates remote directories level by level and shows aggregated progress as a single task; symlinks are skipped, uploads can be cancelled, and the terminal stays responsive during transfers</span></li>
+          <li><span>New "Upload folder" toolbar button; drag a folder onto the panel to upload it recursively; fixed uploads that stalled at 0% and failed because a directory was read as a file</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.5</span><span class="tl-date">2026-12-14</span></div>
+        <ul>
+          <li><span>Selectable update download directory: the installer is downloaded to a folder you choose and kept there, never deleted automatically; the choice is remembered on this machine and can be reset</span></li>
+          <li><span>Selectable install directory: silent updates install to the chosen directory, following the current install location by default; when you switch directories, the old version is uninstalled from its original location and shortcuts are updated to point to the new one</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.4</span><span class="tl-date">2026-12-14</span></div>
+        <ul>
+          <li><span>macOS debut: dmg and portable builds for both Apple silicon and Intel; frosted window, Cmd+C / Cmd+V, and passwords stored in the Keychain</span></li>
+          <li><span>OpenSSL is statically linked into the Mac builds, so nothing depends on Homebrew or the local environment; both architectures are built automatically on the official GitHub Actions runners</span></li>
+          <li><span>Fixed the in-app update check failing with "Failed to fetch": it now goes through a native Rust channel (system proxy / user agent / timeout) and is no longer subject to WebView network policies</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.3</span><span class="tl-date">2026-12-13</span></div>
+        <ul>
+          <li><span>Drag the directory-tree divider to resize it (150–420px); the width is remembered</span></li>
+          <li><span>Complete in-app update flow: check over the Rust channel, download with an in-app progress bar, silently uninstall the old version and install the new one, then restart automatically; connections and credentials are fully preserved and no browser is involved</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.2</span><span class="tl-date">2026-12-13</span></div>
+        <ul>
+          <li><span>New directory-tree sidebar in the file manager: lazy loading, automatic expansion of the parent and sibling directories, click to jump, collapsible with the state remembered</span></li>
+          <li><span>The back button is now a left arrow placed right next to the path; fixed the table header (Name) not sticking to the top while scrolling</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.1</span><span class="tl-date">2026-12-12</span></div>
+        <ul>
+          <li><span>Enhanced monitor sidebar: a connection IP row, and the top 5 processes now use instantaneous CPU (the same measure as top / FinalShell)</span></li>
+          <li><span>New directory usage section: space used by each folder under the root directory + free space on its disk, with cyan usage bars; values of 1T or more are shown in T automatically</span></li>
+          <li><span>Directory scanning now runs in the background, which fixes the monitor loading indefinitely on machines with large directories</span></li>
+          <li><span>The "Size" label is now "Used", and hovering shows the disk-level total, so the numbers can no longer be misread</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.0</span><span class="tl-date">2026-12-12</span></div>
+        <ul>
+          <li><span>Settings: three appearance modes (Follow system / Light / Dark), renaming connections and deleting them with a confirmation step, and in-app update checks with three-state feedback</span></li>
+          <li><span>A complete dark theme covering every component; a ring-style CPU gauge; a spacious, large-type System info layout</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.3.2</span><span class="tl-date">2026-12-11</span></div>
+        <ul>
+          <li><span>Terminals are now tabs in the top bar: a status dot, sequence numbers when you open several sessions on the same host, and a "+" menu to create or switch connections</span></li>
+          <li><span>Connections with the same host+port+user are de-duplicated automatically; fixed the transfer speed not showing and pasted content appearing twice</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.3.0</span><span class="tl-date">2026-12-11</span></div>
+        <ul>
+          <li><span>Visual ssh config editor (automatic backup on save); cancellable transfers; exponentially smoothed live speed</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.2.0</span><span class="tl-date">2026-12-11</span></div>
+        <ul>
+          <li><span>Recursive folder download: aggregated progress for the whole tree, symlinks skipped</span></li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.1.0</span><span class="tl-date">2026-12-11</span></div>
+        <ul>
+          <li><span>First public release: terminal + SFTP file management + agentless server monitoring</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="tl-more reveal">
+      <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases" target="_blank" rel="noopener"><span>All releases and the full changelog →</span></a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Download ===== -->
+<section id="download">
+  <div class="wrap">
+    <div class="dl-card reveal">
+      <div class="dl-ver"><span>Latest stable release v0.4.6</span></div>
+      <h2>Start managing your servers today</h2>
+      <p class="sub">Recursive folder upload · Selectable update and install directories · macOS for Apple silicon and Intel · Silent in-app updates on Windows</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_x64-setup.exe"><span>Windows installer (4.5 MB)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/linuxssh.exe"><span>Windows portable (13 MB)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_aarch64.dmg"><span>macOS Apple silicon (8.9 MB)</span></a>
+        <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_x64.dmg"><span>macOS Intel (8.8 MB)</span></a>
+      </div>
+      <div class="dl-meta">
+        <span><span>Windows 10/11 x64 · macOS 11+</span></span>
+        <span><span>WebView2 is installed automatically if missing</span></span>
+        <span><span>Unsigned: choose "Run anyway" in SmartScreen / right-click → Open on macOS</span></span>
+        <span><span>MIT licensed</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Tech stack ===== -->
+<section style="padding-top: 8px;">
+  <div class="wrap">
+    <div class="stack reveal">
+      <span>Tauri 2</span><span>Rust · ssh2</span><span>React 18</span><span>xterm.js</span><span>Zustand</span><span>WebView2 / WKWebView</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Footer ===== -->
+<footer>
+  <div class="wrap foot-in">
+    <span>LinuxSSH · Open-source SSH client</span>
+    <a href="https://github.com/majorOUC/LinuxSSH" target="_blank" rel="noopener"><span>Repository</span></a>
+    <a href="https://github.com/majorOUC/LinuxSSH/releases" target="_blank" rel="noopener"><span>All releases</span></a>
+    <a href="https://github.com/majorOUC/LinuxSSH/releases/tag/v0.4.6" target="_blank" rel="noopener"><span>v0.4.6 release notes</span></a>
+    <span class="right">MIT License · Maintained by majorOUC</span>
+  </div>
+</footer>
+
+<script>
+  // Shadow under the nav bar once the page scrolls
+  var nav = document.getElementById("nav");
+  addEventListener("scroll", function () {
+    nav.classList.toggle("scrolled", scrollY > 8);
+  }, { passive: true });
+  // Entrance animation (respects reduced-motion)
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("on"); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+</script>
+</body>
+</html>

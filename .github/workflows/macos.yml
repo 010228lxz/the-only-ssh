@@ -1,0 +1,60 @@
+name: macOS Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  LINUXSSH_UPDATE_PUBLIC_KEY: ${{ vars.LINUXSSH_UPDATE_PUBLIC_KEY }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+          - target: x86_64-apple-darwin
+            arch: x64
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build Tauri (dmg + app)
+        run: npm run tauri build -- --target ${{ matrix.target }} --bundles dmg,app
+      - name: Verify a signed local update and open the staged disk image
+        if: matrix.arch == 'arm64'
+        run: |
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          node tests/native-update.mjs "$bundle"/dmg/*.dmg
+          for _ in {1..45}; do
+            if test -x /Volumes/LinuxSSH/LinuxSSH.app/Contents/MacOS/linuxssh; then
+              trap 'hdiutil detach /Volumes/LinuxSSH' EXIT
+              cmp /Volumes/LinuxSSH/LinuxSSH.app/Contents/MacOS/linuxssh "$bundle/macos/LinuxSSH.app/Contents/MacOS/linuxssh"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::The updater did not mount the disk image"
+          exit 1
+      - name: Zip .app bundle
+        run: |
+          cd src-tauri/target/${{ matrix.target }}/release/bundle/macos
+          ditto -c -k --sequesterRsrc --keepParent LinuxSSH.app LinuxSSH-macOS-${{ matrix.arch }}.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinuxSSH-macOS-${{ matrix.arch }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.zip
