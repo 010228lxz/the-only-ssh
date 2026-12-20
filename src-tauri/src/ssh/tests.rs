@@ -509,7 +509,7 @@ fn leftovers(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
-        .filter(|n| n.starts_with(".linuxssh-"))
+        .filter(|n| n.starts_with(".the-only-ssh-"))
         .collect()
 }
 
@@ -1534,12 +1534,12 @@ fn folders_can_be_removed_and_symlinks_are_unlinked_not_followed() {
 
 // ---- Manual checks against a real Linux server ----
 
-/// Connects to the server named by `LINUXSSH_TEST_REMOTE=host:port:user:private_key_file`, like
+/// Connects to the server named by `THE_ONLY_SSH_TEST_REMOTE=host:port:user:private_key_file`, like
 /// the UI would: the key the server presents is confirmed on first contact. `None` (with a
 /// message) when the variable is not set.
 fn remote_client() -> Option<(tempfile::TempDir, Client)> {
-    let Ok(spec) = std::env::var("LINUXSSH_TEST_REMOTE") else {
-        eprintln!("LINUXSSH_TEST_REMOTE is not set");
+    let Ok(spec) = std::env::var("THE_ONLY_SSH_TEST_REMOTE") else {
+        eprintln!("THE_ONLY_SSH_TEST_REMOTE is not set");
         return None;
     };
     let parts: Vec<&str> = spec.splitn(4, ':').collect();
@@ -1574,9 +1574,9 @@ fn remote_client() -> Option<(tempfile::TempDir, Client)> {
 /// Uploads and downloads must work whatever SSH server software is on the other side. Some
 /// (Dropbear, for instance) advertise a channel window smaller than one SFTP packet:
 ///
-/// `LINUXSSH_TEST_REMOTE=127.0.0.1:2223:demo:/path/to/private_key cargo test remote_transfers -- --ignored --nocapture`
+/// `THE_ONLY_SSH_TEST_REMOTE=127.0.0.1:2223:demo:/path/to/private_key cargo test remote_transfers -- --ignored --nocapture`
 #[test]
-#[ignore = "needs a Linux sshd: set LINUXSSH_TEST_REMOTE=host:port:user:private_key_file"]
+#[ignore = "needs a Linux sshd: set THE_ONLY_SSH_TEST_REMOTE=host:port:user:private_key_file"]
 fn remote_transfers_round_trip_whatever_the_server_software() {
     let Some((_known_dir, c)) = remote_client() else {
         return;
@@ -1588,7 +1588,7 @@ fn remote_transfers_round_trip_whatever_the_server_software() {
     let local = root.join("payload.bin");
     fs::write(&local, &data).unwrap();
     let home = PathBuf::from(c.list(Path::new(".")).unwrap().path);
-    let remote = home.join(format!("linuxssh-test-{}.bin", std::process::id()));
+    let remote = home.join(format!("the-only-ssh-test-{}.bin", std::process::id()));
 
     let task = c.upload(&local, &remote, ConflictPolicy::Fail);
     let done = c.finish(&task);
@@ -1619,7 +1619,7 @@ fn remote_transfers_round_trip_whatever_the_server_software() {
     })
     .unwrap();
     // Nothing of these transfers is left behind (other leftovers may stem from earlier runs).
-    let leftover = |task: &str| format!(".linuxssh-{}.part", &task[..8]);
+    let leftover = |task: &str| format!(".the-only-ssh-{}.part", &task[..8]);
     let names: Vec<String> = c
         .list(&home)
         .unwrap()
@@ -1637,9 +1637,9 @@ fn remote_transfers_round_trip_whatever_the_server_software() {
 /// Linux `sshd` (for example a container). The account's login shell may be anything (bash, zsh,
 /// fish, tcsh, nushell...); the monitor must work regardless:
 ///
-/// `LINUXSSH_TEST_REMOTE=127.0.0.1:2222:demo:/path/to/private_key cargo test remote_monitor -- --ignored --nocapture`
+/// `THE_ONLY_SSH_TEST_REMOTE=127.0.0.1:2222:demo:/path/to/private_key cargo test remote_monitor -- --ignored --nocapture`
 #[test]
-#[ignore = "needs a Linux sshd: set LINUXSSH_TEST_REMOTE=host:port:user:private_key_file"]
+#[ignore = "needs a Linux sshd: set THE_ONLY_SSH_TEST_REMOTE=host:port:user:private_key_file"]
 fn remote_monitor_delivers_samples_whatever_the_login_shell() {
     let Some((_known_dir, c)) = remote_client() else {
         return;
@@ -1701,5 +1701,96 @@ fn remote_monitor_delivers_samples_whatever_the_login_shell() {
     std::thread::sleep(Duration::from_secs(5));
     let after = c.events.log.lock().unwrap().len();
     assert_eq!(before, after, "samples kept arriving after MonitorStop");
+    c.close_and_wait();
+}
+
+#[test]
+fn inspector_and_resume_roundtrip() {
+    use super::FileAction;
+    use std::os::unix::fs::PermissionsExt;
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let (_wd, root) = work_dir();
+    let file = root.join("hello.txt");
+    let path = file.to_str().unwrap().to_owned();
+    fs::write(&file, "hello").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+    let run = |action| c.ask(|reply| Cmd::File { action, reply });
+    let read = || {
+        run(FileAction::Read {
+            path: path.clone(),
+            tail: false,
+        })
+        .unwrap()
+    };
+    let data = read();
+    assert_eq!(data["content"], "hello");
+    let save = |rev: &Value| {
+        run(FileAction::Save {
+            path: path.clone(),
+            content: "edited".into(),
+            revision: rev.as_str().unwrap().into(),
+        })
+    };
+    fs::write(&file, "other").unwrap();
+    assert!(save(&data["revision"]).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "other");
+    let result = save(&read()["revision"]).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "edited");
+    assert_eq!(result["revision"], read()["revision"]);
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    run(FileAction::Attributes {
+        path: path.clone(),
+        mode: 0o600,
+        uid: None,
+        gid: None,
+    })
+    .unwrap();
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let link = root.join("link.txt");
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    assert!(run(FileAction::Read {
+        path: link.to_string_lossy().into(),
+        tail: false
+    })
+    .is_err());
+    let partial = root.join("partial.txt");
+    fs::write(&partial, "wrong").unwrap();
+    assert!(c.finish(&c.download(&file, &partial, ConflictPolicy::Resume))["error"].is_string());
+    assert_eq!(fs::read_to_string(&partial).unwrap(), "wrong");
+    let data = "abcdef".repeat(210_000);
+    fs::write(&file, &data).unwrap();
+    let sample = read();
+    assert_eq!(sample["truncated"], true);
+    assert!(sample["revision"].is_null());
+    let tail = run(FileAction::Read {
+        path: path.clone(),
+        tail: true,
+    })
+    .unwrap();
+    assert_eq!(tail["content"].as_str().unwrap().len(), 65536);
+    fs::write(&partial, &data[..222_222]).unwrap();
+    let progress = c.finish(&c.download(&file, &partial, ConflictPolicy::Resume));
+    assert_eq!(progress["error"], Value::Null, "{progress}");
+    assert_eq!(fs::read_to_string(&partial).unwrap(), data);
+    assert!(run(FileAction::Move {
+        path: path.clone(),
+        to: partial.to_string_lossy().into()
+    })
+    .is_err());
+    run(FileAction::Move {
+        path,
+        to: root.join("moved").to_string_lossy().into(),
+    })
+    .unwrap();
+    assert!(!file.exists());
+    assert!(root.join("moved").exists());
     c.close_and_wait();
 }

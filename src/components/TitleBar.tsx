@@ -4,13 +4,50 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStore } from "../store";
 import * as api from "../api";
 import { fmtSize, sessionTitle } from "../util";
-import logo from "../assets/logo.png";
+import { leaves } from "../layout";
+import Popover, { below, type Anchor, usePresence } from "./Popover";
+import {
+  Folder,
+  PanelBottom,
+  Maximize2,
+  EyeOff,
+  ChevronDown,
+  ArrowDownUp,
+  Columns2,
+  FileCode,
+  PanelLeft,
+  Plus,
+  Search,
+  Settings,
+  X,
+} from "lucide-react";
+import { isMac } from "../util";
 
 const win = getCurrentWindow();
 const TX_W = 320;
 
-export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfig: () => void; onOpenSettings: () => void }) {
-  const { sessions, activeId, setActive, closeSession, openDialog, hosts, connect, transfers, clearTransfers } = useStore();
+export default function TitleBar({
+  onOpenConfig,
+  onOpenSettings,
+}: {
+  onOpenConfig: () => void;
+  onOpenSettings: () => void;
+}) {
+  const { sessions, activeId, setActive, closeSession, openDialog, hosts, connect, transfers, clearTransfers } =
+    useStore();
+  const { tabs, toggleSidebar, openTool, setFilesMode, view } = useStore();
+  const [filesMenu, setFilesMenu] = useState<Anchor | null>(null);
+  const lastFocused = useRef<string[]>([]);
+  const tabRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (activeId) {
+      lastFocused.current = [
+        activeId,
+        ...lastFocused.current.filter((id) => id !== activeId && sessions.some((s) => s.id === id)),
+      ];
+    }
+    tabRef.current?.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeId, view]);
   const [addOpen, setAddOpen] = useState(false);
   const [addPos, setAddPos] = useState({ top: 0, left: 0 });
   const [txOpen, setTxOpen] = useState(false);
@@ -21,6 +58,8 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
   const txPanelRef = useRef<HTMLDivElement>(null);
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const txActive = transfers.filter((t) => !t.done).length;
+  const showAdd = usePresence(addOpen);
+  const showTx = usePresence(txOpen);
   const txDone = transfers.some((t) => t.done);
 
   const toggleAdd = () => {
@@ -92,43 +131,83 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
   return (
     <div className="titlebar" data-tauri-drag-region>
       <div className="tb-brand" data-tauri-drag-region>
-        <img className="app-logo-img" src={logo} alt="" />
-        <span className="app-name">LinuxSSH</span>
-      </div>
-
-      <div className="tb-tabs">
-        {sessions.length === 0 && <span className="tb-tabs-empty">Not connected</span>}
-        {sessions.map((s) => (
-          <div
-            key={s.id}
-            className={`tb-tab ${s.id === activeId ? "active" : ""}`}
-            title={sessionTitle(sessions, s)}
-            onClick={() => setActive(s.id)}
-          >
-            <span className={`dot ${s.connected ? "on" : ""}`} />
-            <span className="tb-tab-name">{sessionTitle(sessions, s)}</span>
-            <button
-              className="tb-tab-close"
-              title="Close terminal"
-              onClick={(e) => {
-                e.stopPropagation();
-                closeSession(s.id);
-              }}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+        {active && (
+          <button className="tb-switch-btn" title="Toggle sidebar" onClick={toggleSidebar}>
+            <PanelLeft size={18} />
+          </button>
+        )}
         <div className="tb-tab-add-wrap" ref={addRef}>
-          <button className="tb-tab-add" title="New terminal" onClick={toggleAdd}>
-            +
+          <button aria-expanded={addOpen} className="tb-tab-add" title="New terminal" onClick={toggleAdd}>
+            <Plus size={18} />
           </button>
         </div>
       </div>
 
-      {addOpen &&
+      <div className="tb-tabs" ref={tabRef}>
+        {tabs.map((t) => {
+          const ids = leaves(t);
+          const selected = view !== "sftp" && !!activeId && ids.includes(activeId);
+          const focused = selected ? activeId : (lastFocused.current.find((id) => ids.includes(id)) ?? ids[0]);
+          const s = sessions.find((x) => x.id === focused)!;
+          return (
+            <div
+              key={ids[0]}
+              className={`tb-tab ${selected ? "active" : ""}`}
+              title={sessionTitle(sessions, s)}
+              onClick={() => setActive(s.id)}
+            >
+              <span className={`dot ${s.connected ? "on" : ""}`} />
+              <span className="tb-tab-name">
+                {sessionTitle(sessions, s)}
+                {ids.some((id) => sessions.find((x) => x.id === id)?.editing) ? " •" : ""}
+              </span>
+              {ids.length > 1 && <small title="Panes">{ids.length}</small>}
+              <button
+                className="tb-tab-close"
+                title={ids.length > 1 ? "Close focused pane" : "Close terminal"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeSession(s.id);
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          );
+        })}
+        {sessions
+          .filter((s) => s.fileMode === "tab")
+          .map((s) => (
+            <div
+              key={"files-" + s.id}
+              className={`tb-tab ${view === "sftp" && s.id === activeId ? "active" : ""}`}
+              title={"SFTP · " + sessionTitle(sessions, s)}
+              onClick={() => setActive(s.id, "sftp")}
+            >
+              <Folder size={15} />
+              <span className="tb-tab-name">SFTP · {sessionTitle(sessions, s)}</span>
+              <button
+                className="tb-tab-close"
+                title="Close SFTP tab"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFilesMode("hidden", s.id);
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+      </div>
+
+      {showAdd &&
         createPortal(
-          <div className="tb-menu" ref={addMenuRef} style={{ top: addPos.top, left: addPos.left, width: 260 }}>
+          <div
+            className="tb-menu"
+            aria-hidden={!addOpen}
+            ref={addMenuRef}
+            style={{ top: addPos.top, left: addPos.left, width: 260 }}
+          >
             {active && (
               <div
                 className="tb-menu-item tb-menu-add"
@@ -166,49 +245,88 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
             >
               <span className="plus">+</span> New connection…
             </div>
+            <button
+              className="tb-menu-item config-shortcut"
+              title="Edit local SSH config"
+              onClick={() => {
+                setAddOpen(false);
+                onOpenConfig();
+              }}
+            >
+              <FileCode size={15} />
+              Edit SSH Config
+            </button>
           </div>,
-          document.body
+          document.body,
         )}
 
       <div className="tb-fill" data-tauri-drag-region />
 
-      <div className="tb-switch">
-        <button className="tb-switch-btn" title="Settings" onClick={onOpenSettings}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <path d="M2 4.5h6.4M12.6 4.5H14M2 11.5h2.4M8.6 11.5H14" />
-            <circle cx="10.5" cy="4.5" r="1.7" />
-            <circle cx="6.5" cy="11.5" r="1.7" />
-          </svg>
+      {active && (
+        <button
+          className="tb-switch-btn"
+          title="Split terminal"
+          onClick={() => openTool({ kind: "palette", query: "Split " })}
+        >
+          <Columns2 size={18} />
         </button>
-      </div>
-
-      <div className="tb-switch">
-        <button className="tb-switch-btn" title="Edit local SSH config" onClick={onOpenConfig}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <path d="M4 1.5h5.5L12.5 4.5v10h-8.5z" />
-            <path d="M9.5 1.5v3h3" />
-            <path d="M6.2 8l-1.6 1.5L6.2 11M9.8 8l1.6 1.5L9.8 11" />
-          </svg>
-        </button>
-      </div>
-
+      )}
+      {active && (
+        <>
+          <button
+            className="tb-switch-btn file-switch"
+            title="SFTP view"
+            aria-expanded={!!filesMenu}
+            onClick={(e) => setFilesMenu(below(e.currentTarget))}
+          >
+            <Folder size={16} />
+            SFTP
+            <ChevronDown size={13} />
+          </button>
+          <Popover at={filesMenu} close={() => setFilesMenu(null)}>
+            <button onClick={() => setFilesMode("dock")}>
+              <PanelBottom />
+              Dock Below Terminal
+            </button>
+            <button onClick={() => setFilesMode("tab")}>
+              <Maximize2 />
+              Open in SFTP Tab
+            </button>
+            <button onClick={() => setFilesMode("hidden")}>
+              <EyeOff />
+              Hide SFTP
+            </button>
+          </Popover>
+        </>
+      )}
+      <button
+        className="tb-switch-btn"
+        title={isMac() ? "Command palette (⌘K)" : "Command palette (Ctrl+Shift+K)"}
+        onClick={() => openTool({ kind: "palette" })}
+      >
+        <Search size={18} />
+      </button>
       <div className="tb-switch" ref={txBtnRef}>
         <button className="tb-switch-btn tb-tx-btn" title="Transfers" onClick={toggleTx}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <path d="M5 13V3M2 6l3-3 3 3" />
-            <path d="M11 3v10M8 10l3 3 3-3" />
-          </svg>
+          <ArrowDownUp size={18} />
           {txActive > 0 && <span className="tb-badge">{txActive}</span>}
         </button>
       </div>
 
-      {txOpen &&
+      {showTx &&
         createPortal(
-          <div className="tx-menu" ref={txPanelRef} style={{ top: txPos.top, left: txPos.left, width: TX_W }}>
+          <div
+            className="tx-menu"
+            aria-hidden={!txOpen}
+            ref={txPanelRef}
+            style={{ top: txPos.top, left: txPos.left, width: TX_W }}
+          >
             <div className="tx-head">
               <span>Transfers</span>
               {txDone && (
-                <button className="btn-mini" onClick={clearTransfers}>Clear completed</button>
+                <button className="btn-mini" onClick={clearTransfers}>
+                  Clear completed
+                </button>
               )}
             </div>
             <div className="tx-list">
@@ -217,11 +335,11 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
                 const pct = t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0;
                 return (
                   <div className="tx-item" key={t.taskId}>
-                    <span className={`tx-kind ${t.kind}`}>
-                      {t.kind === "upload" ? "↑" : "↓"}
-                    </span>
+                    <span className={`tx-kind ${t.kind}`}>{t.kind === "upload" ? "↑" : "↓"}</span>
                     <div className="tx-body">
-                      <div className="tx-name" title={t.name}>{t.name}</div>
+                      <div className="tx-name" title={t.name}>
+                        {t.name}
+                      </div>
                       {!t.done && (
                         <div className="tx-bar">
                           <div className="tx-bar-fill" style={{ width: t.total ? `${pct}%` : "30%" }} />
@@ -229,21 +347,25 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
                       )}
                       <div className="tx-meta">
                         <span>
-                          {fmtSize(t.transferred)}{t.total ? ` / ${fmtSize(t.total)}` : ""}
+                          {fmtSize(t.transferred)}
+                          {t.total ? ` / ${fmtSize(t.total)}` : ""}
                         </span>
                         {t.done ? (
                           t.error ? (
                             t.errorKind === "cancelled" ? (
                               <span className="tx-cancelled">Cancelled</span>
                             ) : (
-                              <span className="tx-err" title={t.error}>Failed</span>
+                              <span className="tx-err" title={t.error}>
+                                Failed
+                              </span>
                             )
                           ) : (
                             <span className="tx-ok">
                               Completed
                               {!!t.skippedTotal && (
                                 <span className="tx-skip" title={(t.skipped ?? []).join("\n")}>
-                                  {" "}· {t.skippedTotal} skipped
+                                  {" "}
+                                  · {t.skippedTotal} skipped
                                 </span>
                               )}
                             </span>
@@ -265,7 +387,16 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
                         title="Cancel transfer"
                         onClick={() => api.transferCancel(t.taskId).catch(() => {})}
                       >
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 3l10 10M13 3L3 13" /></svg>
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        >
+                          <path d="M3 3l10 10M13 3L3 13" />
+                        </svg>
                       </button>
                     )}
                   </div>
@@ -273,20 +404,40 @@ export default function TitleBar({ onOpenConfig, onOpenSettings }: { onOpenConfi
               })}
             </div>
           </div>,
-          document.body
+          document.body,
         )}
 
-      <div className="tb-controls">
-        <button className="tb-btn" title="Minimize" onClick={() => win.minimize()}>
-          <svg width="10" height="10" viewBox="0 0 10 10"><line x1="1" y1="5" x2="9" y2="5" stroke="currentColor" strokeWidth="1.2" /></svg>
-        </button>
-        <button className="tb-btn" title="Maximize" onClick={() => win.toggleMaximize()}>
-          <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
-        </button>
-        <button className="tb-btn tb-close" title="Close" onClick={() => win.close()}>
-          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5 L8.5 8.5 M8.5 1.5 L1.5 8.5" stroke="currentColor" strokeWidth="1.2" /></svg>
-        </button>
-      </div>
+      <button className="tb-switch-btn" title="Settings" onClick={onOpenSettings}>
+        <Settings size={19} />
+      </button>
+      {!isMac() && (
+        <div className="tb-controls">
+          <button className="tb-btn" title="Minimize" onClick={() => win.minimize()}>
+            <svg width="10" height="10" viewBox="0 0 10 10">
+              <line x1="1" y1="5" x2="9" y2="5" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </button>
+          <button className="tb-btn" title="Maximize" onClick={() => win.toggleMaximize()}>
+            <svg width="10" height="10" viewBox="0 0 10 10">
+              <rect
+                x="1.5"
+                y="1.5"
+                width="7"
+                height="7"
+                rx="1.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.2"
+              />
+            </svg>
+          </button>
+          <button className="tb-btn tb-close" title="Close" onClick={() => win.close()}>
+            <svg width="10" height="10" viewBox="0 0 10 10">
+              <path d="M1.5 1.5 L8.5 8.5 M8.5 1.5 L1.5 8.5" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

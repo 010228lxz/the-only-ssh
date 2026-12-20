@@ -14,6 +14,8 @@ pub const DEFAULT_GROUP: &str = "Default";
 /// Group name written by releases that had a Chinese UI. Spelled with escapes so that the
 /// source stays free of CJK characters; it is mapped to [`DEFAULT_GROUP`] whenever hosts are loaded.
 const LEGACY_DEFAULT_GROUP: &str = "\u{9ed8}\u{8ba4}\u{5206}\u{7ec4}";
+// Retain the existing storage directory and keychain service so a rename
+// does not strand saved connections, trusted host keys or credentials.
 #[cfg(any(windows, target_os = "macos"))]
 const SERVICE: &str = "LinuxSSH";
 const FILE_NAME: &str = "hosts.json";

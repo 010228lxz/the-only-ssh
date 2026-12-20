@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::time::Instant;
 
-pub const MARKER: &str = "<<<LINUXSSH>>>";
+pub const MARKER: &str = "<<<THE_ONLY_SSH>>>";
 
 /// Upper bound for buffered output that has not been split into blocks yet
 const MAX_BUF: usize = 1024 * 1024;
@@ -23,7 +23,7 @@ const MAX_BUF: usize = 1024 * 1024;
 /// printf escapes and `\$`. That is why the PID of the background scan is read with
 /// `eval "s=\$$b"` where `b` holds a printf-made `!`, instead of spelling `$!`.
 pub const MON_SCRIPT: &str = concat!(
-    r#"i=0; s=; b=$(printf "\041"); while :; do echo "<<<LINUXSSH>>>"; "#,
+    r#"i=0; s=; b=$(printf "\041"); while :; do echo "<<<THE_ONLY_SSH>>>"; "#,
     r#"head -1 /proc/stat; "#,
     r#"grep -E "^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SwapTotal|SwapFree):" /proc/meminfo; "#,
     r#"cat /proc/net/dev; "#,

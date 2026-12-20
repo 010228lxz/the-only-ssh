@@ -8,6 +8,7 @@ mod knownhosts;
 mod monitor;
 mod ssh;
 mod sshconfig;
+mod staging;
 mod updater;
 
 use error::{AppError, AppResult, ErrorKind};
@@ -242,6 +243,19 @@ async fn monitor_stop(state: State<'_, AppState>, session_id: String) -> AppResu
 const SFTP_REPLY_LIMIT: Duration = Duration::from_secs(90);
 
 #[tauri::command]
+async fn file_action(
+    state: State<'_, AppState>,
+    session_id: String,
+    action: ssh::FileAction,
+) -> AppResult<Value> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::File {
+        action,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
 async fn sftp_list(
     state: State<'_, AppState>,
     session_id: String,
@@ -321,6 +335,9 @@ async fn sftp_upload(
     remote: String,
     policy: Option<ConflictPolicy>,
 ) -> AppResult<String> {
+    if policy == Some(ConflictPolicy::Resume) {
+        return Err("Only downloads can be resumed".into());
+    }
     let task_id = uuid::Uuid::new_v4().to_string();
     send(
         &state,
@@ -398,6 +415,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())
+        .manage(staging::Scratch::default())
         .setup(|app| {
             #[cfg(windows)]
             {
@@ -437,6 +455,8 @@ fn main() {
             term_write,
             term_resize,
             disconnect,
+            file_action,
+            staging::local_files,
             sftp_list,
             sftp_stat,
             sftp_mkdir,

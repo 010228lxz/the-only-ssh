@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  LINUXSSH_UPDATE_PUBLIC_KEY: ${{ vars.LINUXSSH_UPDATE_PUBLIC_KEY }}
+  THE_ONLY_SSH_UPDATE_PUBLIC_KEY: ${{ vars.THE_ONLY_SSH_UPDATE_PUBLIC_KEY }}
 
 jobs:
   build:
@@ -26,13 +26,19 @@ jobs:
       # which also exercises the installer hook src-tauri/windows/hooks.nsh
       - name: Build Tauri (NSIS installer)
         run: npm run tauri build -- --bundles nsis
+      - name: Normalize installer name for signed release URLs
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path src-tauri/target/release/bundle/nsis -Filter '*.exe' |
+            Where-Object { $_.Name.Contains(' ') } |
+            Rename-Item -NewName { $_.Name.Replace(' ', '') }
       - name: Install, verify WebView2, update to a new folder and verify relaunch
         shell: pwsh
         run: ./tests/windows-update.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LinuxSSH-Windows-x64
+          name: TheOnlySSH-Windows-x64
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/linuxssh.exe
+            src-tauri/target/release/the-only-ssh.exe

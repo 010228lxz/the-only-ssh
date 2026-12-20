@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 mod connect;
+mod files;
+pub use files::FileAction;
 mod transfer;
 mod worker;
 
@@ -242,11 +244,19 @@ pub enum ConflictPolicy {
     #[default]
     Fail,
     Overwrite,
+    /// Continue a local partial file explicitly selected by the user.
+    Resume,
+    /// Fail without offering a retry against a temporary staging path.
+    Strict,
     /// Leave existing files alone (folder merges).
     Skip,
 }
 
 pub enum Cmd {
+    File {
+        action: FileAction,
+        reply: oneshot::Sender<AppResult<serde_json::Value>>,
+    },
     Input(Vec<u8>),
     Resize(u32, u32),
     List {

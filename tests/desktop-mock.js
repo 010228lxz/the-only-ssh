@@ -4,39 +4,95 @@ import { mockIPC, mockWindows } from "/mocks.js";
 mockWindows("main");
 const hosts = ["Web server", "Build server", "Analytics"].map((name, i) => ({
   id: String(i), name, group: "Default", host: ["192.0.2.24", "192.0.2.36", "192.0.2.52"][i],
-  username: "alex", port: 22, auth: "key", save_password: false,
+  username: "alex", port: 22, auth: "key", key_path: "~/.ssh/id_ed25519", save_password: false,
 }));
 const directory = "/srv/atlas";
 const listing = {
   "/": ["etc", "home", "opt", "srv", "usr", "var"],
   "/srv": ["atlas", "backups", "shared"],
-  [directory]: ["assets", "config", "logs", "public", "scripts", "app.py", "deploy.sh", "README.md"],
+  [directory]: ["assets", "config", "logs", "public", "app.py", "deploy.sh", "README.md"],
 };
+let sequence = 0;
+const connections = new Map();
 window.calls = [];
+window.failures = [];
 window.emit = (event, payload) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event, payload });
 mockIPC((cmd, args) => {
   window.calls.push({ cmd, ...args });
   switch (cmd) {
     case "list_hosts": return hosts;
     case "plugin:app|version": return window.version;
-    case "connect_host": return { session_id: "demo", host_id: "0", title: hosts[0].name, latency_ms: 18 };
+    case "read_ssh_config": return {
+      entries: hosts.map(h => ({
+        alias: h.name, host_name: h.host, port: h.port, user: h.username, identity_file: h.key_path,
+      })), warnings: [],
+    };
+    case "save_host": {
+      const saved = { ...args.host, id: args.host.id || String(hosts.length) };
+      hosts[Number(saved.id)] = saved;
+      return saved;
+    }
+    case "connect_host": {
+      if (window.failures.length) throw window.failures.shift();
+      const host = hosts.find(h => h.id === args.hostId);
+      const sid = sequence++ === 0 ? "demo" : "demo" + sequence;
+      connections.set(sid, host);
+      const result = { session_id: sid, host_id: host.id, title: host.name, latency_ms: 18 };
+      if (window.delayConnection) {
+        window.delayConnection = false;
+        return new Promise(resolve => {
+          window.resumeConnection = () => { resolve(result); return sid; };
+        });
+      }
+      return result;
+    }
     case "plugin:dialog|save": return "/local/app.py";
+    case "file_action": {
+      const a=args.action;
+      if(a.kind==="read") return {content:window.draft ?? 'from flask import Flask\n\napp = Flask(__name__)\n\n@app.get("/health")\ndef health():\n    return {"status": "ok"}\n',revision:"1"};
+      if(a.kind==="save") {
+        if(window.conflict)throw {kind:"other",message:"The remote file changed."};
+        window.draft=a.content;
+        return {revision:"2"};
+      }
+      return null;
+    }
+    case "local_files": {
+      const a=args.action;
+      if(a.kind==="prepare") return {id:"scratch",paths:a.names.map(v=>"/tmp/scratch/"+v)};
+      if(a.kind==="compare") return [{name:"local.txt",size:1,is_dir:false,is_symlink:false,mtime:0}];
+      if(a.kind==="launch") window.external=a.content;
+      if(a.kind==="poll") return window.external;
+      if(a.kind==="zip" || a.kind==="extract") return "/tmp/scratch/result";
+      return null;
+    }
+    case "plugin:dialog|open": return "/example";
+    case "sftp_download":
+    case "sftp_upload": {
+      if(args.policy!=="strict") return cmd;
+      const task_id=cmd+window.calls.length;
+      const payload={task_id,name:"example",kind:cmd.substring(5),done:true,error:null,skipped_total:0,total:10,transferred:10};
+      queueMicrotask(()=>window.emit("transfer:progress",payload));
+      return task_id;
+    }
     case "sftp_stat": return args.paths.map((path) => path.endsWith("/exists.txt") ? { is_dir: false } : null);
     case "sftp_list": {
       const path = args.path === "." ? directory : args.path;
       const entries = (listing[path] ?? []).map((name, i) => ({
         name, path: (path === "/" ? "" : path) + "/" + name, is_dir: !name.includes("."),
-        is_symlink: false, link_unresolved: false, size: [4096, 4096, 4096, 4096, 4096, 12586, 2135, 5613][i],
+        is_symlink: false, link_unresolved: false, size: [4096, 4096, 4096, 4096, 744, 683, 1219][i],
         mtime: Date.UTC(2026, 5, 18 - i, 14, 28 + i * 2) / 1000, uid: 1000, gid: 1000,
         perm: !name.includes(".") || name.endsWith(".sh") ? 0o755 : 0o644,
       }));
       return { path, entries, skipped: 0 };
     }
     case "monitor_start": {
+      const host = connections.get(args.sessionId);
+      const hostname = ["web-01", "build-01", "analytics"][host.id] ?? "web-01";
       const gb = 1024 ** 3;
       for (let i = 0; i < 60; i++) {
         const stats = {
-          hostname: "web-01", os: "Ubuntu 24.04 LTS", kernel: "6.8.0", ip: hosts[0].host,
+          hostname, os: "Ubuntu 24.04 LTS", kernel: "6.8.0", ip: host.host,
           cpu: i === 59 ? 27 : 24 + 8 * Math.sin(i / 4) + 9 * Math.cos(i * 1.7) + (i % 13 === 0 ? 26 : 0),
           mem_used: 6.3 * gb, mem_total: 16 * gb, swap_used: 0.15 * gb, swap_total: 2 * gb,
           rx_rate: (2 + Math.sin(i / 2) + Math.cos(i * 2.1)) * 1024 ** 2,
@@ -49,24 +105,22 @@ mockIPC((cmd, args) => {
             name, used: [21, 12, 8, 5, 2][j] * gb, total: 120 * gb, avail: 71 * gb,
           })),
         };
-        window.emit("monitor:stats", { session_id: "demo", stats });
+        window.emit("monitor:stats", { session_id: args.sessionId, stats });
       }
       const prompt = "\x1b[1;32malex@web-01\x1b[0m:\x1b[1;34m/srv/atlas\x1b[0m$ ";
       const text = [
-        "Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0 x86_64)", "",
+        "\x1b]7;file://web-01/srv/atlas\x07Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0 x86_64)", "",
         prompt + "uptime",
         " 14:32:08 up 5 days, 11:07,  1 user,  load average: 0.85, 0.62, 0.71", "",
-        prompt + "systemctl status atlas --no-pager",
-        "\x1b[32m●\x1b[0m atlas.service - Atlas web application",
-        "     Loaded: loaded (/etc/systemd/system/atlas.service; enabled)",
-        "     Active: \x1b[32mactive (running)\x1b[0m since Thu 2026-06-18 14:28:07 UTC; 4min ago",
-        "   Main PID: 2200 (python3)",
-        "      Tasks: 8", "     Memory: 976.2M", "",
+        prompt + "systemctl is-active atlas",
+        "\x1b[32mactive\x1b[0m", "",
+        prompt + "ls",
+        "app.py   assets   config   deploy.sh   logs   public   README.md", "",
         prompt + "curl -s localhost:8000/health",
         '{"status":"ok","version":"2.8.1","database":"connected"}', "", prompt,
-      ].join("\r\n");
+      ].join("\r\n").replaceAll("web-01", hostname);
       const data = btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(""));
-      window.emit("term:data", { session_id: "demo", data });
+      window.emit("term:data", { session_id: args.sessionId, data });
       break;
     }
   }

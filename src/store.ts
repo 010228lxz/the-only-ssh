@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import * as api from "./api";
-import { errorMessage, toAppError } from "./errors";
+import { errorMessage, toAppError, type AppError } from "./errors";
 import { discardPending, normalizeGroup } from "./util";
 import type {
   AcceptedKey,
@@ -13,7 +13,18 @@ import type {
   TransferInput,
 } from "./types";
 
+import { addPane, leaves, readSnippets, readWorkspaces, updateTabs,
+  type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
+
+export type Tool =
+  | { kind: "palette"; query?: string }
+  | { kind: "snippet"; edit?: Snippet }
+  | { kind: "insert"; snippet: Snippet; sid: string }
+  | { kind: "workspace"; edit?: Workspace };
+
 export interface FilesState {
+  back?: string[];
+  forward?: string[];
   path: string;
   entries: FileEntry[];
   loading: boolean;
@@ -23,8 +34,7 @@ export interface FilesState {
 export interface DialogState {
   mode: "new" | "edit" | "auth";
   host: Host | null;
-  /** The dead session that a successful connection replaces (reconnect in place). */
-  replaceId?: string;
+  options?: ConnectOptions;
 }
 
 /** A host key the user has to decide about before the connection continues. */
@@ -38,7 +48,7 @@ export interface HostKeyPrompt {
   knownKeyType: string | null;
   knownFingerprint: string | null;
   password?: string;
-  replaceId?: string;
+  options: ConnectOptions;
 }
 
 export interface ConnectOptions {
@@ -46,6 +56,10 @@ export interface ConnectOptions {
   reuse?: boolean;
   replaceId?: string;
   accept?: AcceptedKey;
+  split?: Split;
+  path?: string;
+  cwd?: string;
+  restoring?: boolean;
 }
 
 export interface MonitorState {
@@ -72,6 +86,25 @@ export const emptyMonitor = (): MonitorState => ({
 });
 
 interface Store {
+  tabs: Pane[];
+  tool: Tool | null;
+  sidebar: boolean;
+  sideMode: "monitor" | "hosts" | "snippets" | "workspaces";
+  finding: boolean;
+  reveal: string | null;
+  connectionError: { hostId: string; error: AppError; options: ConnectOptions } | null;
+  snippets: Snippet[];
+  workspaces: Workspace[];
+  restoring: { workspace: Workspace; opened: string[] } | null;
+  openTool(tool: Tool | null): void;
+  toggleSidebar(): void;
+  splitPane(axis: Axis, hostId?: string): void;
+  resizePane(branch: Branch, ratio: number): void;
+  detachPane(sid: string): void;
+  restore(workspace: Workspace): void;
+  restoreNext(sid?: string): void;
+  saveLibrary(key: "snippets", items: Snippet[]): boolean;
+  saveLibrary(key: "workspaces", items: Workspace[]): boolean;
   hosts: Host[];
   hostsError: string | null;
   sessions: SessionInfo[];
@@ -86,7 +119,9 @@ interface Store {
   split: number;
   sidebarWidth: number;
   monCollapsed: boolean;
-  view: "terminal" | "monitor";
+  view: "terminal" | "monitor" | "sftp";
+  setFilesMode(mode: import("./types").FileMode, sid?: string): void;
+  patchSession(sid: string, patch: Partial<Pick<SessionInfo,"fileSplit"|"follow"|"editing"|"showHidden">>): void;
   // Monitor data is keyed by hostId: tabs of the same host share it and switching tabs does not reset it
   monitor: Record<string, MonitorState>;
 
@@ -94,13 +129,14 @@ interface Store {
   saveHost(h: Host): Promise<Host>;
   deleteHost(id: string): Promise<void>;
   connect(hostId: string, password?: string, opts?: ConnectOptions): Promise<boolean>;
+  stopWaiting(): void;
   reconnect(sid: string): Promise<boolean>;
   confirmHostKey(replace: boolean): Promise<void>;
   cancelHostKey(): void;
   closeSession(sid: string): Promise<void>;
-  setActive(sid: string): void;
+  setActive(sid: string, view?: Store["view"]): void;
   markClosed(sid: string, reason?: CloseReason, message?: string | null): void;
-  listFiles(sid: string, path: string): Promise<void>;
+  listFiles(sid: string, path: string, direction?: "back" | "forward"): Promise<void>;
   upsertTransfer(t: TransferInput): void;
   clearTransfers(): void;
   openDialog(d: DialogState): void;
@@ -134,6 +170,81 @@ function closedText(title: string, reason: CloseReason, message: string | null):
 }
 
 export const useStore = create<Store>((set, get) => ({
+  tabs: [],
+  tool: null,
+  sidebar: localStorage.getItem("linuxssh.sidebar") !== "0",
+  sideMode: "monitor",
+  finding: false,
+  reveal: null,
+  connectionError: null,
+  snippets: readSnippets(),
+  workspaces: readWorkspaces(),
+  restoring: null,
+  openTool(tool) {
+    set({ tool, finding: false });
+  },
+  toggleSidebar() {
+    const sidebar = !get().sidebar;
+    localStorage.setItem("linuxssh.sidebar", sidebar ? "1" : "0");
+    set({ sidebar });
+  },
+  splitPane(axis, hostId) {
+    const { sessions, activeId, connect } = get();
+    const current = sessions.find(s => s.id === activeId);
+    if (!current) return;
+    void connect(hostId ?? current.hostId, undefined, {
+      reuse: false, split: { from: current.id, axis },
+    });
+  },
+  resizePane(branch, ratio) {
+    set(s => ({ tabs: updateTabs(s.tabs, branch, { ...branch, ratio: Math.max(.1, Math.min(.9, ratio)) }) }));
+  },
+  detachPane(sid) {
+    set(s => ({ tabs: [...updateTabs(s.tabs, sid, null), sid], activeId: sid }));
+  },
+  restore(workspace) {
+    if (get().restoring || get().connecting.length) return;
+    if (workspace.panes.some(p => !get().hosts.some(h => h.id === p.hostId))) {
+      get().showToast("A host in this workspace has been deleted. Save a new layout to replace it.");
+      return;
+    }
+    set({ restoring: { workspace, opened: [] }, tool: null, view: "terminal" });
+    get().restoreNext();
+  },
+  // Only advance after a successful connection, including any host-key and
+  // credential prompts. Existing tabs are never closed by workspace restore.
+  restoreNext(sid) {
+    const state = get().restoring;
+    if (!state) return;
+    const { workspace } = state;
+    const opened = sid ? [...state.opened, sid] : state.opened;
+    const pane = workspace.panes[opened.length];
+    if (!pane) {
+      set(s => ({ restoring: null, activeId: opened[workspace.active], sidebar: workspace.sidebar,
+        view: workspace.fileFocus && workspace.panes[workspace.active].mode === "tab" ? "sftp" : "terminal",
+        sessions: s.sessions.map(item => {
+          const saved = workspace.panes[opened.indexOf(item.id)];
+          return saved ? { ...item, fileSplit: saved.fileSplit ?? workspace.fileSplit, fileMode: saved.mode, follow: saved.follow } : item;
+        }),
+      }));
+      return;
+    }
+    set({ restoring: { workspace, opened } });
+    void get().connect(pane.hostId, undefined, {
+      reuse: false, restoring: true, path: pane.path, cwd: pane.cwd,
+      split: pane.split && { ...pane.split, from: opened[pane.split.from] },
+    });
+  },
+  saveLibrary(key, items) {
+    try {
+      localStorage.setItem("linuxssh." + key, JSON.stringify(items));
+      set({ [key]: items });
+      return true;
+    } catch {
+      get().showToast("Could not save to local storage. Check available space.");
+      return false;
+    }
+  },
   hosts: [],
   hostsError: null,
   sessions: [],
@@ -145,7 +256,7 @@ export const useStore = create<Store>((set, get) => ({
   connecting: [],
   toast: null,
   split: 52,
-  sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 256,
+  sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 248,
   monCollapsed: false,
   view: "terminal",
   monitor: {},
@@ -178,6 +289,7 @@ export const useStore = create<Store>((set, get) => ({
   async deleteHost(id) {
     // Disconnect the host's online sessions first so no SSH channel or monitor is left behind
     const sess = get().sessions.filter((x) => x.hostId === id);
+    if (sess.some(s => s.editing)) throw new Error("Close the open file editor before deleting this host");
     await Promise.all(sess.map((x) => api.disconnect(x.id).catch(() => {})));
     await api.deleteHost(id);
     sess.forEach((x) => discardPending(x.id));
@@ -188,6 +300,8 @@ export const useStore = create<Store>((set, get) => ({
       const monitor = { ...s.monitor };
       delete monitor[id];
       return {
+        view: sess.some(x => x.id === s.activeId) ? "terminal" : s.view,
+        tabs: sess.reduce((tabs, item) => updateTabs(tabs, item.id, null), s.tabs),
         hosts: s.hosts.filter((h) => h.id !== id),
         sessions,
         files,
@@ -201,19 +315,29 @@ export const useStore = create<Store>((set, get) => ({
 
   async connect(hostId, password, opts = {}) {
     const { reuse = true, replaceId, accept } = opts;
+    const previous = get().sessions.find(s => s.id === replaceId);
+    if (previous?.editing) {
+      get().showToast("Copy your edits and close the editor before reconnecting");
+      return false;
+    }
+    if (get().restoring && !opts.restoring) return false;
     const existing = get().sessions.find((x) => x.hostId === hostId && x.connected);
     if (reuse && !replaceId && existing && !password) {
-      set({ activeId: existing.id, dialog: null });
+      get().setActive(existing.id);
+      set({ dialog: null, connectionError: null });
       return true;
     }
     const host = get().hosts.find((h) => h.id === hostId);
-    // A repeated request for the same target (double click, repeated Enter) must not open a second session
+    // Only one connection can own a host-key or credential sheet at a time.
     const key = replaceId ?? `host:${hostId}`;
-    if (get().connecting.includes(key)) return false;
-    set((s) => ({ connecting: [...s.connecting, key] }));
+    if (get().connecting.length) return false;
+    const attempt = [key];
+    set({ connecting: attempt, connectionError: null });
+    const path = opts.path || (replaceId && get().files[replaceId]?.path) || ".";
+    let connectedId: string | undefined;
     try {
       const r = await api.connectHost(hostId, password, 80, 24, accept);
-      if (replaceId && !get().sessions.some((x) => x.id === replaceId)) {
+      if (get().connecting !== attempt || (replaceId && !get().sessions.some((x) => x.id === replaceId))) {
         // The tab was closed while the connection was being made: do not bring it back
         discardPending(r.session_id);
         earlyClosed.delete(r.session_id);
@@ -226,6 +350,8 @@ export const useStore = create<Store>((set, get) => ({
         title: r.title,
         latency: r.latency_ms,
         connected: true,
+        restoreCwd: opts.cwd,
+        fileMode: previous?.fileMode, fileSplit: previous?.fileSplit, follow: previous?.follow,
       };
       set((s) => {
         const at = replaceId ? s.sessions.findIndex((x) => x.id === replaceId) : -1;
@@ -233,8 +359,9 @@ export const useStore = create<Store>((set, get) => ({
           at >= 0 ? s.sessions.map((x, i) => (i === at ? session : x)) : [...s.sessions, session];
         const files = { ...s.files };
         if (replaceId) delete files[replaceId];
-        files[session.id] = { path: ".", entries: [], loading: true, error: null };
-        return { sessions, activeId: session.id, dialog: null, files };
+        files[session.id] = { path, entries: [], loading: true, error: null };
+        return { sessions, tabs: addPane(s.tabs, session.id, opts.split, replaceId),
+          activeId: session.id, dialog: null, files, view: "terminal", finding: false, reveal: null };
       });
       if (replaceId) {
         discardPending(replaceId);
@@ -252,11 +379,15 @@ export const useStore = create<Store>((set, get) => ({
           },
         }));
       } else {
-        get().listFiles(session.id, ".");
+        get().listFiles(session.id, path);
       }
+      connectedId = session.id;
       return true;
     } catch (e) {
+      if (get().connecting !== attempt) return false;
       const err = toAppError(e);
+      // Trust is granted only for one exact verification attempt.
+      const options = { ...opts, accept: undefined };
       const d = err.details ?? {};
       switch (err.kind) {
         case "host_key_unknown":
@@ -273,24 +404,36 @@ export const useStore = create<Store>((set, get) => ({
               knownKeyType: d.known_key_type ? String(d.known_key_type) : null,
               knownFingerprint: d.known_fingerprint ? String(d.known_fingerprint) : null,
               password,
-              replaceId,
+              options,
             },
           });
           break;
         case "password_required":
-          if (host) set({ dialog: { mode: "auth", host, replaceId } });
-          break;
         case "auth_failed":
-          get().showToast(err.message);
-          if (host) set({ dialog: { mode: "auth", host, replaceId } });
+          if (host) {
+            set({ dialog: { mode: "auth", host, options },
+              connectionError: err.kind === "auth_failed" ? { hostId, error: err, options } : null });
+            break;
+          }
+          // A host may have been removed during the attempt.
+          set({ connectionError: { hostId, error: err, options } });
           break;
         default:
-          get().showToast(err.message);
+          set({ connectionError: { hostId, error: err, options } });
       }
       return false;
     } finally {
-      set((s) => ({ connecting: s.connecting.filter((k) => k !== key) }));
+      if (get().connecting === attempt) {
+        set({ connecting: [] });
+        if (opts.restoring && connectedId) get().restoreNext(connectedId);
+      }
     }
+  },
+
+  stopWaiting() {
+    // The blocking SSH call can finish after dismissal. Its result will be
+    // disconnected above and cannot consume a subsequent attempt's prompt.
+    set({ connecting: [], restoring: null, connectionError: null, dialog: null });
   },
 
   reconnect(sid) {
@@ -304,22 +447,31 @@ export const useStore = create<Store>((set, get) => ({
     if (!p) return;
     set({ hostKey: null });
     await get().connect(p.hostId, p.password, {
+      ...p.options,
       reuse: false,
-      replaceId: p.replaceId,
       accept: { fingerprint: p.fingerprint, replace },
     });
   },
 
   cancelHostKey() {
-    set({ hostKey: null });
+    set({ hostKey: null, restoring: null });
   },
 
   async closeSession(sid) {
+    const editing=get().sessions.find(s => s.id === sid && s.editing);
+    if (editing) {
+      get().setActive(sid);
+      get().setFilesMode(editing.fileMode==="tab"?"tab":"dock");
+      get().showToast("Save or discard your file edits before closing this terminal");
+      return;
+    }
     await api.disconnect(sid).catch(() => {});
     discardPending(sid);
     earlyClosed.delete(sid);
     set((s) => {
       const sess = s.sessions.find((x) => x.id === sid);
+      const sameTab = s.tabs.map(leaves).find(ids => ids.includes(sid));
+      const sibling = sameTab?.find(id => id !== sid);
       const sessions = s.sessions.filter((x) => x.id !== sid);
       const files = { ...s.files };
       delete files[sid];
@@ -329,13 +481,25 @@ export const useStore = create<Store>((set, get) => ({
         sessions,
         files,
         monitor,
-        activeId: s.activeId === sid ? (sessions[sessions.length - 1]?.id ?? null) : s.activeId,
+        tabs: updateTabs(s.tabs, sid, null),
+        activeId: s.activeId === sid ? (sibling ?? sessions[sessions.length - 1]?.id ?? null) : s.activeId,
+        finding: s.finding && s.activeId !== sid,
+        view: s.activeId === sid ? "terminal" : s.view,
       };
     });
   },
 
-  setActive(sid) {
-    set({ activeId: sid });
+  patchSession(sid, patch) {
+    set(s => ({ sessions: s.sessions.map(x => x.id === sid ? { ...x, ...patch } : x) }));
+  },
+  setFilesMode(mode, sid = get().activeId ?? "") {
+    set(s => ({
+      sessions: s.sessions.map(x => x.id === sid ? { ...x, fileMode: mode } : x),
+      ...(sid === s.activeId ? { view: mode === "tab" ? "sftp" : "terminal", finding: false } : {}),
+    }));
+  },
+  setActive(sid, view = "terminal") {
+    set({ activeId: sid, finding: false, view, reveal: null });
   },
 
   markClosed(sid, reason = "connection_lost", message = null) {
@@ -353,17 +517,27 @@ export const useStore = create<Store>((set, get) => ({
     if (reason !== "user") get().showToast(closedText(sess.title, reason, message));
   },
 
-  async listFiles(sid, path) {
+  async listFiles(sid, path, direction) {
+    const previous = get().files[sid];
+    if (!previous) return;
     set((s) => ({
       files: {
         ...s.files,
         [sid]: { ...(s.files[sid] ?? { path: ".", entries: [] }), loading: true, error: null },
       },
     }));
+    const request = get().files[sid];
     try {
       const r = await api.sftpList(sid, path);
+      if (get().files[sid] !== request) return;
+      let { back = [], forward = [] } = previous;
+      if (!previous.loading && !previous.error && previous.path !== r.path) {
+        back = direction === "back" ? back.slice(0, -1) : [...back.slice(-99), previous.path];
+        forward = direction === "back" ? [...forward, previous.path]
+          : direction === "forward" ? forward.slice(0, -1) : [];
+      }
       set((s) => ({
-        files: { ...s.files, [sid]: { path: r.path, entries: r.entries, loading: false, error: null } },
+        files: { ...s.files, [sid]: { path: r.path, entries: r.entries, loading: false, error: null, back, forward } },
       }));
       if (r.skipped > 0) {
         get().showToast(
@@ -371,6 +545,12 @@ export const useStore = create<Store>((set, get) => ({
         );
       }
     } catch (e) {
+      if (get().files[sid] !== request) return;
+      if (!previous.loading && !previous.error) {
+        set(s => ({ files: { ...s.files, [sid]: previous } }));
+        get().showToast(errorMessage(e));
+        return;
+      }
       set((s) => ({
         files: {
           ...s.files,
@@ -412,10 +592,10 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   openDialog(d) {
-    set({ dialog: d });
+    set({ dialog: d, connectionError: null, finding: false, tool: null });
   },
   closeDialog() {
-    set({ dialog: null });
+    set({ dialog: null, connectionError: null, restoring: null });
   },
 
   showToast(msg) {
@@ -425,7 +605,8 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   setSplit(v) {
-    set({ split: Math.min(80, Math.max(25, v)) });
+    const id = get().activeId;
+    if (id) get().patchSession(id, { fileSplit: Math.min(80, Math.max(25, v)) });
   },
 
   setSidebarWidth(v) {
@@ -439,7 +620,7 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   setView(v) {
-    set({ view: v });
+    set({ view: v, finding: false });
   },
 
   ingestStats(sid, stats) {

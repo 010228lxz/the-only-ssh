@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState } from "react";
+import { useStore } from "../store";
+import { usePresence } from "./Popover";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { baseName } from "../util";
 import type { FileEntry } from "../types";
 
+function Children({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const visible = usePresence(open);
+  return visible ? <div className="collapsible tree-children" aria-hidden={!open}
+    ref={node => node?.toggleAttribute("inert", !open)}><div>{children}</div></div> : null;
+}
+
 type Node = { open: boolean; loading: boolean; error: string | null; kids: FileEntry[] | null };
 
 const TreeFolder = () => (
   <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-    <path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h5.9c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z" fill="#64a8ff" opacity="0.85" />
+    <path
+      d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h5.9c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z"
+      fill="#64a8ff"
+      opacity="0.85"
+    />
   </svg>
 );
 
@@ -18,14 +30,17 @@ export default function FileTree({
   currentPath,
   onNavigate,
   width,
+  hidden = false,
 }: {
   sid: string;
   currentPath: string;
   onNavigate: (p: string) => void;
   width: number;
+  hidden?: boolean;
 }) {
   const [nodes, setNodes] = useState<Record<string, Node>>({});
   const ref = useRef(nodes);
+  const listing = useStore(s => s.files[sid]);
   useEffect(() => {
     ref.current = nodes;
   }, [nodes]);
@@ -63,6 +78,13 @@ export default function FileTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sid]);
 
+  // Refresh the current folder after mutations without resetting other expanded branches.
+  useEffect(() => {
+    if (!listing || listing.loading || listing.error) return;
+    const kids = listing.entries.filter(e => e.is_dir).sort((a, b) => a.name.localeCompare(b.name));
+    patch(listing.path, { kids, error: null, loading: false });
+  }, [listing]);
+
   // Current path changed: expand its ancestors so the parent folder stays visible
   useEffect(() => {
     const parts = currentPath.split("/").filter(Boolean);
@@ -92,6 +114,7 @@ export default function FileTree({
         <div
           className={`ft-row ${p === currentPath ? "current" : ""}`}
           style={{ paddingLeft: pad }}
+          data-folder={p}
           title={p}
           onClick={() => onNavigate(p)}
         >
@@ -107,25 +130,31 @@ export default function FileTree({
               <path d="M6 3.5l5 4.5-5 4.5" />
             </svg>
           </button>
-          <span className="ft-ico"><TreeFolder /></span>
+          <span className="ft-ico">
+            <TreeFolder />
+          </span>
           <span className="ft-name">{p === "/" ? "/" : baseName(p)}</span>
         </div>
-        {n?.open && (
-          <div>
-            {n.loading && !n.kids && (
-              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>Loading…</div>
-            )}
-            {n.error && (
+        <Children open={!!n?.open}>
+            {n?.loading && !n.kids && (
               <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>
-                <button className="btn-mini" onClick={() => load(p)}>Retry</button>
+                Loading…
               </div>
             )}
-            {n.kids && n.kids.length === 0 && (
-              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>No subfolders</div>
+            {n?.error && (
+              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>
+                <button className="btn-mini" onClick={() => load(p)}>
+                  Retry
+                </button>
+              </div>
             )}
-            {n.kids?.map((k) => renderNode(k.path, depth + 1))}
-          </div>
-        )}
+            {n?.kids && n.kids.length === 0 && (
+              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>
+                No subfolders
+              </div>
+            )}
+            {n?.kids?.filter((k) => hidden || !k.name.startsWith(".")).map((k) => renderNode(k.path, depth + 1))}
+        </Children>
       </div>
     );
   };

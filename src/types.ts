@@ -14,12 +14,19 @@ export interface Host {
 
 export type CloseReason = "user" | "remote_closed" | "connection_lost" | "internal_error";
 
+export type FileMode = "hidden" | "dock" | "tab";
 export interface SessionInfo {
+  fileMode?: FileMode;
+  fileSplit?: number;
+  follow?: boolean;
+  showHidden?: boolean;
+  editing?: boolean;
   id: string;
   hostId: string;
   title: string;
   latency: number;
   connected: boolean;
+  restoreCwd?: string;
   closedReason?: CloseReason;
   closedMessage?: string | null;
 }

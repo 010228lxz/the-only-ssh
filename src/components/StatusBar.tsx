@@ -15,7 +15,7 @@ export default function StatusBar() {
         <span className={`dot ${active?.connected ? "on" : ""}`} />
         {active ? (
           active.connected ? (
-            <span>Connected · {active.latency}ms</span>
+            <span>Connected · {active.latency} ms</span>
           ) : (
             <span>Disconnected</span>
           )

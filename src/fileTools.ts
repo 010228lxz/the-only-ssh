@@ -1,0 +1,131 @@
+import { invoke } from "@tauri-apps/api/core";
+import { create } from "zustand";
+import { useStore } from "./store";
+import { joinRemote } from "./util";
+import * as api from "./api";
+import type { FileEntry } from "./types";
+
+type Remote = { path: string } & (
+  | { kind: "read"; tail?: boolean }
+  | { kind: "save"; revision: string; content: string }
+  | { kind: "move"; to: string }
+  | { kind: "attributes"; mode: number; uid?: number; gid?: number }
+);
+export type Stage = { id: string; paths: string[] };
+export type ReadResult = { content?: string; image?: string; revision?: string; truncated?: boolean };
+export const fileAction = <T = void>(sessionId: string, action: Remote) =>
+  invoke<T>("file_action", { sessionId, action });
+export const localFiles = <T = void>(
+  action:
+    | { kind: "prepare"; names: string[] }
+    | { kind: "release" | "extract" | "zip"; id: string }
+    | { kind: "launch"; id: string; editor: string; extension: string; content: string }
+    | { kind: "poll"; id: string; extension: string }
+    | { kind: "compare"; dir: string },
+) => invoke<T>("local_files", { action });
+
+export const validName = (s: string) => !!s && s !== "." && s !== ".." && !/[/\x00-\x1f\x7f]/.test(s);
+export type Selection = { sid: string; entries: FileEntry[] };
+type Library = {
+  clipboard?: Selection;
+  editDefault: boolean;
+  setEditDefault: (editDefault: boolean) => void;
+  favorites: Record<string, string[]>;
+  toggle: (hostId: string, path: string) => void;
+};
+function saved(): Record<string, string[]> {
+  try {
+    const raw: Record<string, string[]> = JSON.parse(localStorage.getItem("linuxssh.favorites") ?? "{}");
+    return Object.fromEntries(
+      Object.entries(raw).filter(([, v]) => Array.isArray(v) && v.every((p) => typeof p === "string")),
+    );
+  } catch {
+    return {};
+  }
+}
+export const useFileLibrary = create<Library>((set, get) => ({
+  favorites: saved(),
+  editDefault: localStorage.getItem("linuxssh.editDefault") === "1",
+  setEditDefault(editDefault) {
+    localStorage.setItem("linuxssh.editDefault", editDefault ? "1" : "0");
+    set({ editDefault });
+  },
+  toggle(hostId, path) {
+    const current = get().favorites[hostId] ?? [];
+    const favorites = {
+      ...get().favorites,
+      [hostId]: current.includes(path) ? current.filter((p) => p !== path) : [...current, path],
+    };
+    localStorage.setItem("linuxssh.favorites", JSON.stringify(favorites));
+    set({ favorites });
+  },
+}));
+
+// The worker can finish a small transfer before the task id arrives via IPC.
+async function finish(task: Promise<string>) {
+  const id = await task;
+  await new Promise<void>((resolve, reject) => {
+    const check = () => {
+      const t = useStore.getState().transfers.find((t) => t.taskId === id);
+      if (!t?.done) return;
+      unsubscribe();
+      if (t.error || t.skippedTotal) reject(new Error(t.error || "Some files were skipped"));
+      else resolve();
+    };
+    const unsubscribe = useStore.subscribe(check);
+    check();
+  });
+}
+
+export async function stageFiles(
+  source: Selection,
+  destination: string,
+  folder: string,
+  op: "copy" | "duplicate" | "zip" | "extract",
+) {
+  const items = source.entries;
+  if (!items.length || items.some((f) => f.is_symlink || !validName(f.name)))
+    throw new Error("Select regular files or folders");
+  const names = items.map((f) => f.name);
+  const base = names.length === 1 ? names[0] : "Archive";
+  const targets =
+    op === "zip"
+      ? [base + ".zip"]
+      : op === "extract"
+        ? [base.replace(/\.zip$/i, "") || "Extracted"]
+        : names.map((name) => (op === "duplicate" ? name.replace(/(\.[^.]+)?$/, " copy$1") : name));
+  if (!targets.every(validName)) throw new Error("Invalid destination");
+  const paths = targets.map((name) => joinRemote(folder, name));
+  if ((await api.sftpStat(destination, paths)).some(Boolean))
+    throw new Error("An item with this name already exists in the destination");
+  const { id, paths: local } = await localFiles<Stage>({ kind: "prepare", names });
+  try {
+    for (const [i, f] of items.entries()) {
+      await finish(api.sftpDownload(source.sid, f.path, local[i], "strict"));
+    }
+    const output = op === "zip" || op === "extract" ? [await localFiles<string>({ kind: op, id })] : local;
+    for (const [i, path] of output.entries()) {
+      await finish(api.sftpUpload(destination, path, paths[i], "strict"));
+    }
+  } finally {
+    await localFiles({ kind: "release", id });
+  }
+}
+
+type Comparable = Pick<FileEntry, "name" | "is_symlink" | "is_dir" | "mtime" | "size">;
+export async function compareDirectory(dir: string, remote: FileEntry[]) {
+  const local = new Map((await localFiles<Comparable[]>({ kind: "compare", dir })).map((f) => [f.name, f]));
+  const diff: [string, string][] = [];
+  for (const f of remote) {
+    const other = local.get(f.name);
+    local.delete(f.name);
+    if (!other) diff.push([f.name, "Remote only"]);
+    else if (f.is_dir !== other.is_dir || f.is_symlink !== other.is_symlink) diff.push([f.name, "Different kind"]);
+    else if (f.is_symlink) diff.push([f.name, "Link · unchecked"]);
+    else if (!f.is_dir && f.size !== other.size) diff.push([f.name, "Different size"]);
+    else if (!f.is_dir && f.mtime !== other.mtime)
+      diff.push([f.name, f.mtime > other.mtime ? "Remote newer" : "Local newer"]);
+  }
+  for (const name of local.keys()) diff.push([name, "Local only"]);
+  return diff;
+}

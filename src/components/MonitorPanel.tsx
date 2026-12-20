@@ -102,7 +102,7 @@ export default function MonitorPanel() {
             <select
               className="mon-select"
               value={active.id}
-              onChange={(e) => setActive(e.target.value)}
+              onChange={(e) => setActive(e.target.value, "monitor")}
             >
               {sessions.map((s) => (
                 <option key={s.id} value={s.id}>{s.title}</option>

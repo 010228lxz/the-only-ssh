@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
+import { Eye, EyeOff, FolderOpen } from "lucide-react";
+import logo from "../assets/logo.png";
+import { ConnectionError } from "./ConnectionError";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { DEFAULT_GROUP, hostFromConfig, hostIdentity } from "../util";
@@ -20,6 +23,7 @@ const EMPTY: Host = {
 
 export default function ConnectDialog() {
   const { dialog, closeDialog, saveHost, connect, hosts, showToast } = useStore();
+  const waiting = useStore(s => s.connecting.length > 0);
   const [form, setForm] = useState<Host>(EMPTY);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,7 +32,8 @@ export default function ConnectDialog() {
   const [error, setError] = useState<string | null>(null);
   const [cfgEntries, setCfgEntries] = useState<SshConfigEntry[]>([]);
   const [cfgWarnings, setCfgWarnings] = useState<SshConfigWarning[]>([]);
-  const [cfgOpen, setCfgOpen] = useState(true);
+  const [cfgOpen, setCfgOpen] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
 
   useEffect(() => {
     if (dialog?.mode === "new") {
@@ -42,7 +47,7 @@ export default function ConnectDialog() {
           setCfgEntries([]);
           setCfgWarnings([]);
         });
-      setCfgOpen(true);
+      setCfgOpen(false);
     } else {
       setCfgEntries([]);
       setCfgWarnings([]);
@@ -56,13 +61,14 @@ export default function ConnectDialog() {
       setForm(EMPTY);
     }
     setPassword("");
+    setShowSecret(false);
     setError(null);
     setBusy(false);
   }, [dialog]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeDialog();
+      if (!submitting.current && e.key === "Escape") closeDialog();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -77,8 +83,11 @@ export default function ConnectDialog() {
   const isImported = (e: SshConfigEntry) => known.has(hostIdentity(hostFromConfig(e, "")));
 
   const pickConfig = (e: SshConfigEntry) => {
+    setCfgOpen(false);
+    setPassword("");
     setForm((f) => ({
       ...f,
+      id: "",
       name: e.alias,
       host: e.host_name,
       port: e.port,
@@ -119,7 +128,7 @@ export default function ConnectDialog() {
   };
 
   const submit = async () => {
-    if (submitting.current) return;
+    if (submitting.current || busy) return;
     submitting.current = true;
     try {
       await submitForm();
@@ -130,15 +139,15 @@ export default function ConnectDialog() {
 
   const submitForm = async () => {
     setError(null);
+    useStore.setState({ connectionError: null });
     if (authMode) {
       if (!password) {
         setError(form.auth === "key" ? "Enter the key passphrase" : "Enter the password");
         return;
       }
       setBusy(true);
-      const ok = await connect(form.id, password, { replaceId: dialog.replaceId });
+      await connect(form.id, password, dialog.options);
       setBusy(false);
-      if (!ok) setError("Could not connect. Check the details and try again");
       return;
     }
     if (!form.host.trim()) { setError("Enter the host address"); return; }
@@ -151,8 +160,7 @@ export default function ConnectDialog() {
       // the server has accepted it (see `connect_host`), so a typo or an untrusted host never
       // leaves a credential behind.
       const saved = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
-      const ok = await connect(saved.id, password || undefined);
-      if (!ok) setError("Could not connect. The connection is saved; you can retry from the welcome page or the + menu");
+      await connect(saved.id, password || undefined, { reuse: false, ...dialog.options });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -166,13 +174,19 @@ export default function ConnectDialog() {
   };
 
   const secretLabel =
-    form.auth === "key" ? (authMode ? "Key passphrase" : "Key passphrase (leave empty if none)") : "Password";
+    form.auth === "key" ? "Passphrase" : "Password";
 
   return (
-    <div className="modal-mask" onMouseDown={(e) => e.target === e.currentTarget && closeDialog()}>
-      <div className="modal">
-        <div className="modal-title">
-          {authMode ? `Connect to "${form.name}"` : dialog.mode === "edit" ? "Edit connection" : "New connection"}
+    <div className="modal-mask" onMouseDown={(e) => !busy && e.target === e.currentTarget && closeDialog()}>
+      <div className="modal connection-sheet" role="dialog" aria-labelledby="connection-title"
+        onKeyDown={e => {
+          if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void submit();
+          }
+        }}>
+        <div className="modal-title" id="connection-title"><img src={logo} alt="" />
+          {authMode ? `Connect to "${form.name}"` : dialog.mode === "edit" ? "Edit Connection" : "New Connection"}
         </div>
         {authMode && (
           <div className="modal-sub">
@@ -183,15 +197,16 @@ export default function ConnectDialog() {
         {dialog.mode === "new" && (cfgEntries.length > 0 || cfgWarnings.length > 0) && (
           <div className="cfg-import">
             <div className="cfg-head">
-              <button className="cfg-toggle" onClick={() => setCfgOpen((v) => !v)}>
+              <button className="cfg-toggle" aria-expanded={cfgOpen} onClick={() => setCfgOpen((v) => !v)}>
                 <span className={`cfg-arrow ${cfgOpen ? "open" : ""}`}>›</span>
                 Import from ~/.ssh/config ({cfgEntries.length})
               </button>
               {cfgEntries.length > 0 && (
-                <button className="btn-mini" onClick={importAll} disabled={busy}>Import all</button>
+                <button className="btn-mini" onClick={importAll} disabled={busy}>Import All</button>
               )}
             </div>
-            {cfgOpen && cfgWarnings.length > 0 && (
+            <div className="collapsible" aria-hidden={!cfgOpen} ref={node=>node?.toggleAttribute("inert", !cfgOpen)}><div>
+            {cfgWarnings.length > 0 && (
               <div className="cfg-warn">
                 {cfgWarnings.slice(0, 3).map((w, i) => (
                   <div key={i} title={w.file}>
@@ -201,8 +216,7 @@ export default function ConnectDialog() {
                 {cfgWarnings.length > 3 && <div>…and {cfgWarnings.length - 3} more problems</div>}
               </div>
             )}
-            {cfgOpen && (
-              <div className="cfg-list">
+            <div className="cfg-list">
                 {cfgEntries.map((e) => (
                   <button
                     key={e.alias}
@@ -220,7 +234,7 @@ export default function ConnectDialog() {
                   </button>
                 ))}
               </div>
-            )}
+            </div></div>
           </div>
         )}
 
@@ -231,7 +245,7 @@ export default function ConnectDialog() {
               <input value={form.name} placeholder="e.g. prod-web-01 (defaults to the address)" onChange={(e) => set("name", e.target.value)} />
             </label>
             <label className="field">
-              <span>Host address</span>
+              <span>Host</span>
               <input value={form.host} placeholder="IP or domain name" onChange={(e) => set("host", e.target.value)} autoFocus />
             </label>
             <label className="field field-port">
@@ -242,30 +256,30 @@ export default function ConnectDialog() {
                 onChange={(e) => set("port", Math.max(1, Math.min(65535, Number(e.target.value) || 22)))}
               />
             </label>
-            <label className="field">
+            <label className="field span2">
               <span>Username</span>
               <input value={form.username} onChange={(e) => set("username", e.target.value)} />
             </label>
-            <label className="field">
+            <label className="field span2">
               <span>Group</span>
               <input value={form.group} list="group-list" onChange={(e) => set("group", e.target.value)} />
               <datalist id="group-list">
                 {[...new Set(hosts.map((h) => h.group))].map((g) => <option key={g} value={g} />)}
               </datalist>
             </label>
-            <label className="field span2">
+            <label className="field span2 auth-row">
               <span>Authentication</span>
               <div className="seg">
                 <button className={form.auth === "password" ? "seg-on" : ""} onClick={() => set("auth", "password")}>Password</button>
-                <button className={form.auth === "key" ? "seg-on" : ""} onClick={() => set("auth", "key")}>Private key</button>
+                <button className={form.auth === "key" ? "seg-on" : ""} onClick={() => set("auth", "key")}>Private Key</button>
               </div>
             </label>
             {form.auth === "key" && (
               <label className="field span2">
-                <span>Private key file</span>
+                <span>Private key</span>
                 <div className="key-row">
                   <input value={form.key_path ?? ""} placeholder="Path to a private key file" onChange={(e) => set("key_path", e.target.value)} />
-                  <button className="btn-mini" onClick={pickKey}>Browse…</button>
+                  <button className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={17} /></button>
                 </div>
               </label>
             )}
@@ -274,29 +288,34 @@ export default function ConnectDialog() {
 
         <label className="field">
           <span>{secretLabel}</span>
-          <input
-            type="password"
+          <div className="key-row"><input
+            type={showSecret ? "text" : "password"}
             value={password}
             autoFocus={authMode}
-            placeholder={authMode ? (form.auth === "key" ? "Enter the key passphrase" : "Enter the password") : "Checked when connecting"}
+            placeholder={authMode ? (form.auth === "key" ? "Enter the key passphrase" : "Enter the password") : form.auth === "key" ? "Optional" : "Enter password"}
             onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && submit()}
           />
+          <button className="icon-btn" title={showSecret ? "Hide password" : "Show password"} onClick={() => setShowSecret(!showSecret)}>
+            {showSecret ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button></div>
         </label>
 
-        {!authMode && form.auth === "password" && (
+        {!authMode && (
           <label className="check-row">
             <input type="checkbox" checked={form.save_password} onChange={(e) => set("save_password", e.target.checked)} />
-            <span>Remember password (saved in the system credential store)</span>
+            <span>Remember {form.auth === "key" ? "passphrase" : "password"} in the system credential store</span>
           </label>
         )}
 
+        <ConnectionError />
         {error && <div className="form-error">{error}</div>}
 
         <div className="modal-btns">
-          <button className="btn-ghost" onClick={closeDialog} disabled={busy}>Cancel</button>
+          <button className="btn-ghost" onClick={waiting ? useStore.getState().stopWaiting : closeDialog} disabled={busy && !waiting}>
+            {waiting ? "Stop Waiting" : "Cancel"}
+          </button>
           <button className="btn-primary" onClick={submit} disabled={busy}>
-            {busy ? "Connecting…" : authMode ? "Connect" : "Save and connect"}
+            {busy ? "Connecting…" : authMode ? "Connect" : "Save and Connect"}
           </button>
         </div>
       </div>

@@ -156,6 +156,9 @@ impl Worker {
     /// Answers a command that will never run.
     fn reject(&mut self, cmd: Cmd) {
         match cmd {
+            Cmd::File { reply, .. } => {
+                let _ = reply.send(Err(AppError::session_closed()));
+            }
             Cmd::List { reply, .. } => {
                 let _ = reply.send(Err(AppError::session_closed()));
             }
@@ -223,6 +226,10 @@ impl Worker {
                 if running || queued {
                     self.cancelled.insert(task_id);
                 }
+            }
+            Cmd::File { action, reply } => {
+                let result = self.blocking(|w| action.run(&*w.sftp()?));
+                self.answer(reply, result);
             }
             Cmd::List { path, reply } => {
                 let result = self.blocking(|w| w.list(&path));

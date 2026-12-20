@@ -1,4 +1,4 @@
-; LinuxSSH installer hooks: on update, silently uninstall the old version first (settings live in APPDATA and are not affected), then launch the app after installing
+; The Only SSH installer hooks: on update, silently uninstall the old version first (settings live in APPDATA and are not affected), then launch the app after installing
 !macro NSIS_HOOK_PREINSTALL
   ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
   ${If} $0 != ""

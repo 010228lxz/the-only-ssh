@@ -5,40 +5,43 @@ import { useStore } from "../store";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { baseName, fmtPerm, fmtSize, fmtTime, joinRemote, parentDir } from "../util";
+import { compareDirectory, fileAction, stageFiles, useFileLibrary, validName } from "../fileTools";
+import Inspector, { type Inspect } from "./Inspector";
+import Popover, { below, type Anchor } from "./Popover";
+import { isMac, terminals } from "../util";
+import {
+  Eye,
+  Folder,
+  Link2,
+  Ellipsis,
+  SquareArrowOutUpRight,
+  PanelBottom,
+  X,
+  Star,
+  Check,
+  File,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FolderPlus,
+  RefreshCw,
+  Upload,
+} from "lucide-react";
 import FileTree from "./FileTree";
 import type { Ask } from "./ConflictDialog";
-import type { ConflictPolicy, FileEntry } from "../types";
+import type { ConflictPolicy, FileEntry, SessionInfo } from "../types";
 
 const FolderIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h5.9c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z" fill="#64a8ff" opacity="0.85" />
+    <path
+      d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h5.9c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z"
+      fill="#64a8ff"
+      opacity="0.85"
+    />
   </svg>
 );
 
-const EXT_COLORS: Record<string, string> = {
-  py: "#bf5af2",
-  md: "#64d2ff",
-  sh: "#30d158",
-  bash: "#30d158",
-  json: "#ff9f0a",
-  yml: "#ff9f0a",
-  yaml: "#ff9f0a",
-  js: "#ffd60a",
-  ts: "#0a84ff",
-  log: "#8e8e93",
-  txt: "#8e8e93",
-};
-
-const FileIcon = ({ name }: { name: string }) => {
-  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-  const color = EXT_COLORS[ext] ?? "#8e8e93";
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth="1.2">
-      <path d="M4 1.5h5.5L12.5 4.5v10h-8.5z" />
-      <path d="M9.5 1.5v3h3" />
-    </svg>
-  );
-};
+const FileIcon = () => <File size={16} />;
 
 /**
  * Uploads local files/folders into `dir`. Destinations that already exist are looked up first
@@ -52,12 +55,12 @@ async function startUploads(sid: string, dir: string, paths: string[], ask: Ask)
   try {
     const stats = await api.sftpStat(
       sid,
-      targets.map((t) => t.remote)
+      targets.map((t) => t.remote),
     );
-    targets.forEach((t, i) => { if (stats[i]) existing.add(t.remote); });
-    const clashes = targets
-      .map((t, i) => ({ name: baseName(t.remote), stat: stats[i] }))
-      .filter((c) => c.stat);
+    targets.forEach((t, i) => {
+      if (stats[i]) existing.add(t.remote);
+    });
+    const clashes = targets.map((t, i) => ({ name: baseName(t.remote), stat: stats[i] })).filter((c) => c.stat);
     if (clashes.length > 0) {
       const folders = clashes.some((c) => c.stat!.is_dir);
       const names = clashes.map((c) => c.name);
@@ -79,22 +82,43 @@ async function startUploads(sid: string, dir: string, paths: string[], ask: Ask)
     return;
   }
   for (const t of targets) {
-    api.sftpUpload(sid, t.local, t.remote, existing.has(t.remote) ? policy : "fail").catch((err) => toast(errorMessage(err)));
+    api
+      .sftpUpload(sid, t.local, t.remote, existing.has(t.remote) ? policy : "fail")
+      .catch((err) => toast(errorMessage(err)));
   }
 }
 
-export default function FilePanel({ ask }: { ask: Ask }) {
-  const { sessions, activeId, files, listFiles, showToast } = useStore();
-  const active = sessions.find((s) => s.id === activeId) ?? null;
-  const fs = activeId ? files[activeId] : undefined;
-
-  const [selected, setSelected] = useState<string | null>(null);
+export default function FilePanel({ ask, session: active }: { ask: Ask; session: SessionInfo }) {
+  const { sessions, activeId, files, listFiles, showToast, view, setFilesMode, patchSession } = useStore();
+  const sid = active.id;
+  const full = view === "sftp";
+  const visible = activeId === sid && (full || (view === "terminal" && (active.fileMode ?? "dock") === "dock"));
+  const fs = files[sid];
+  const reveal = useStore((s) => (s.activeId === sid ? s.reveal : null));
+  const { favorites, toggle, clipboard } = useFileLibrary();
+  const bookmarks = favorites[active.hostId] ?? [];
+  const [menu, setMenu] = useState<{ at: Anchor; kind: "path" | "upload" | "actions" | "server" } | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [inspector, setInspector] = useState<Inspect | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const crumbsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = crumbsRef.current;
+    if (node && visible) node.scrollLeft = node.scrollWidth;
+  }, [fs?.path, visible]);
+  const [rename, setRename] = useState<FileEntry>();
+  const { editDefault, setEditDefault } = useFileLibrary();
+  const hidden = !!active.showHidden;
+  const setHidden = (showHidden: boolean) => patchSession(sid, { showHidden });
+  const [diff, setDiff] = useState<[string, string][] | null>(null);
+  const [pathInput, setPathInput] = useState<string | null>(null);
+  const anchor = useRef("");
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [mkdirOpen, setMkdirOpen] = useState(false);
   const [mkdirName, setMkdirName] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
-  const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem("linuxssh.filetree") !== "0");
+  const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem("linuxssh.filetree") === "1");
   const [treeW, setTreeW] = useState(() => {
     const w = Number(localStorage.getItem("linuxssh.filetreeW"));
     return w >= 150 && w <= 420 ? w : 216;
@@ -133,17 +157,25 @@ export default function FilePanel({ ask }: { ask: Ask }) {
         const cur = sid ? st.files[sid] : undefined;
         const event = e.payload;
         if (disposed) return;
-        if (!sid || !cur || cur.loading || cur.error || event.type === "leave" ||
-            !st.sessions.some((s) => s.id === sid && s.connected) ||
-            st.view !== "terminal" || document.querySelector(".modal-mask")) {
+        if (
+          sid !== active.id ||
+          !cur ||
+          cur.loading ||
+          cur.error ||
+          event.type === "leave" ||
+          !st.sessions.some((s) => s.id === sid && s.connected) ||
+          st.view === "monitor" ||
+          !visible ||
+          document.querySelector(".modal-mask")
+        ) {
           setDragOver(false);
           return;
         }
         // Tauri reports physical pixels. Hit-test the topmost DOM element in
         // CSS pixels on every event, including a drop without a preceding over.
         const { x, y } = event.position.toLogical(window.devicePixelRatio);
-        const hit = Number.isFinite(x) && Number.isFinite(y) &&
-          panel.current?.contains(document.elementFromPoint(x, y));
+        const hit =
+          Number.isFinite(x) && Number.isFinite(y) && panel.current?.contains(document.elementFromPoint(x, y));
         setDragOver(!!hit && event.type !== "drop");
         if (hit && event.type === "drop" && event.paths.length) {
           void startUploads(sid, cur.path, event.paths, ask);
@@ -157,11 +189,49 @@ export default function FilePanel({ ask }: { ask: Ask }) {
       disposed = true;
       un?.();
     };
-  }, [ask]);
+  }, [ask, visible, active.id]);
 
   useEffect(() => {
     if (mkdirOpen) mkdirRef.current?.focus();
   }, [mkdirOpen]);
+
+  useEffect(() => {
+    setConfirmDel(null);
+    setMkdirOpen(false);
+    setMenu(null);
+    setRename(undefined);
+    setDiff(null);
+    setPathInput(null);
+    setSelected([]);
+    if (!useStore.getState().sessions.find((s) => s.id === sid)?.editing) setInspector(null);
+  }, [fs?.path]);
+  useEffect(() => {
+    setMenu(null);
+    setConfirmDel(null);
+  }, [visible, full]);
+  useEffect(() => {
+    if (!inspector) setExpanded(false);
+  }, [inspector]);
+  useEffect(() => {
+    if (!visible) return;
+    const listen = (e: Event) => {
+      if ((e as CustomEvent).detail === "hidden") setHidden(!hidden);
+      else panel.current?.querySelector<HTMLButtonElement>("[title='File actions']")?.click();
+    };
+    window.addEventListener("file-command", listen);
+    return () => window.removeEventListener("file-command", listen);
+  }, [visible, hidden]);
+  useEffect(() => {
+    if (reveal) {
+      setSelected([reveal]);
+      if (reveal.split("/").pop()?.startsWith(".")) setHidden(true);
+      setConfirmDel(null);
+      useStore.setState({ reveal: null });
+      requestAnimationFrame(() =>
+        panel.current?.querySelector("tr.selected")?.scrollIntoView({ block: "center" }),
+      );
+    }
+  }, [reveal]);
 
   if (!active || !fs) {
     return (
@@ -171,13 +241,12 @@ export default function FilePanel({ ask }: { ask: Ask }) {
     );
   }
 
-  const sid = active.id;
   const crumbs = fs.path.split("/").filter(Boolean);
 
-  const goto = (p: string) => {
-    setSelected(null);
+  const goto = (p: string, direction?: "back" | "forward") => {
+    setSelected([]);
     setConfirmDel(null);
-    listFiles(sid, p);
+    listFiles(sid, p, direction);
   };
 
   const onUpload = async () => {
@@ -245,6 +314,7 @@ export default function FilePanel({ ask }: { ask: Ask }) {
   const openEntry = async (entry: FileEntry) => {
     const f = await resolveLink(entry);
     if (f.is_dir) goto(f.path);
+    else if (editDefault) inspect(f, "edit");
     else onDownload(f);
   };
 
@@ -257,6 +327,7 @@ export default function FilePanel({ ask }: { ask: Ask }) {
     try {
       // A link to a folder is removed as a link, never as a folder
       await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
+      if (inspector?.file.path === f.path) setInspector(null);
       showToast(`Deleted ${f.name}`);
       goto(fs.path);
     } catch (e) {
@@ -269,6 +340,7 @@ export default function FilePanel({ ask }: { ask: Ask }) {
     setMkdirOpen(false);
     setMkdirName("");
     if (!name) return;
+    if (!validName(name)) return showToast("Choose a valid folder name");
     try {
       await api.sftpMkdir(sid, joinRemote(fs.path, name));
       goto(fs.path);
@@ -277,60 +349,401 @@ export default function FilePanel({ ask }: { ask: Ask }) {
     }
   };
 
-  const typeLabel = (f: FileEntry) => (f.is_symlink ? "Link" : f.is_dir ? "Folder" : "File");
-
+  const rows = fs.entries.filter((f) => hidden || !f.name.startsWith("."));
+  const chosen = rows.filter((f) => selected.includes(f.path));
+  const one = chosen.length === 1 ? chosen[0] : undefined;
+  const current = { sid, entries: chosen };
+  const refresh = (target = sid) => {
+    const state = useStore.getState();
+    const dir = state.files[target]?.path;
+    if (dir && !state.files[target].loading) void state.listFiles(target, dir);
+  };
+  function inspect(file: FileEntry, mode: Inspect["mode"] = "preview") {
+    if (active.editing) return showToast("Save or close the open editor first");
+    if (file.is_dir || file.is_symlink) mode = "info";
+    setInspector({ file, mode });
+    setDiff(null);
+  }
+  function step(delta: number) {
+    const list = rows.filter((f) => !f.is_dir && !f.is_symlink);
+    if (!list.length) return;
+    const next =
+      list[(list.findIndex((f) => f.path === inspector?.file.path) + list.length + delta) % list.length];
+    setSelected([next.path]);
+    inspect(next);
+  }
+  function choose(f: FileEntry, e: React.MouseEvent) {
+    panel.current?.focus({ preventScroll: true });
+    setConfirmDel(null);
+    const origin = rows.findIndex((v) => v.path === anchor.current);
+    if (e.shiftKey && origin >= 0) {
+      const end = rows.indexOf(f);
+      setSelected(rows.slice(Math.min(origin, end), Math.max(origin, end) + 1).map((v) => v.path));
+    } else {
+      anchor.current = f.path;
+      if (e.metaKey || e.ctrlKey)
+        setSelected(selected.includes(f.path) ? selected.filter((p) => p !== f.path) : [...selected, f.path]);
+      else {
+        setSelected([f.path]);
+        if (inspector && !active.editing && inspector.file.path !== f.path) inspect(f);
+      }
+    }
+  }
+  async function run(task: () => Promise<void>, dest = sid) {
+    try {
+      await task();
+      refresh(dest);
+    } catch (e) {
+      showToast(errorMessage(e));
+      refresh(dest);
+    }
+  }
+  function copy() {
+    if (!chosen.length) return;
+    useFileLibrary.setState({ clipboard: current });
+    showToast("Copied selection · paste into an SFTP folder");
+  }
+  function stage(op: "duplicate" | "zip" | "extract" | "copy", dest = sid, source = current) {
+    const target = files[dest]?.path;
+    if (!target || !source.entries.length) return;
+    void run(() => stageFiles(source, dest, target, op), dest);
+  }
+  function move(items: FileEntry[], folder: string) {
+    if (active.editing) return showToast("Close the file editor before moving items");
+    void run(async () => {
+      for (const f of items) {
+        if (f.path === folder || folder.startsWith(f.path + "/"))
+          throw new Error("A folder cannot be moved into itself");
+        await fileAction(sid, { kind: "move", path: f.path, to: joinRemote(folder, f.name) });
+      }
+      setSelected([]);
+    });
+  }
+  // Native webview drag events are reserved for local uploads. Track internal
+  // row drags separately so Windows and macOS use the same remote move path.
+  function drag(e: React.MouseEvent, f: FileEntry) {
+    if (e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || (e.target as Element).closest("button,input"))
+      return;
+    const x = e.clientX,
+      y = e.clientY;
+    const items = selected.includes(f.path) ? chosen : [f];
+    let target: HTMLElement | null = null;
+    const track = (ev: MouseEvent) => {
+      target?.classList.remove("drop-target");
+      target = null;
+      if (Math.hypot(x - ev.clientX, y - ev.clientY) < 6) return;
+      target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-folder]") ?? null;
+      target?.classList.add("drop-target");
+    };
+    const end = (ev: MouseEvent) => {
+      window.removeEventListener("mousemove", track);
+      track(ev);
+      target?.classList.remove("drop-target");
+      if (target?.dataset.folder && useStore.getState().activeId === sid && !document.querySelector(".modal-mask"))
+        move(items, target.dataset.folder);
+    };
+    window.addEventListener("mousemove", track);
+    window.addEventListener("mouseup", end, { once: true });
+  }
+  function follow(enable: boolean) {
+    patchSession(sid, { follow: enable });
+    const cwd = terminals.get(sid)?.cwd;
+    if (!enable) return;
+    if (cwd) goto(cwd);
+    else {
+      setPathInput(fs.path);
+      showToast("Shell has not reported a folder via OSC 7. Enter its path manually.");
+    }
+  }
+  function insertCd() {
+    if (!fs.path.startsWith("/") || /[\x00-\x1f\x7f-\x9f]/.test(fs.path)) return showToast("Invalid shell path");
+    const term = terminals.get(sid)?.term;
+    useStore.getState().setActive(sid);
+    term?.paste("cd -- '" + fs.path.replaceAll("'", "'\\''") + "'");
+    requestAnimationFrame(() => term?.focus());
+  }
+  async function resume(f: FileEntry) {
+    const dest = await openDialog({ title: "Choose the local partial download" });
+    if (typeof dest !== "string") return;
+    const result = await ask({
+      title: "Append to this partial file?",
+      message:
+        "The first and last 64 KiB of the partial file are checked. Only resume if you trust the rest of the file.",
+      names: [f.path, dest],
+      overwriteLabel: "Resume Download",
+      allowSkip: false,
+    });
+    if (result === "overwrite") await api.sftpDownload(sid, f.path, dest, "resume");
+  }
+  async function compare() {
+    const dir = await openDialog({ directory: true, title: "Compare with local folder" });
+    if (typeof dir !== "string") return;
+    const result = await compareDirectory(dir, fs.entries);
+    if (useStore.getState().files[sid]?.path === fs.path) setDiff(result);
+  }
+  const openMenu = (kind: NonNullable<typeof menu>["kind"]) => (e: React.MouseEvent<HTMLButtonElement>) =>
+    setMenu({ kind, at: below(e.currentTarget) });
+  function keydown(e: React.KeyboardEvent) {
+    if ((e.target as Element).closest("input,textarea,button,.inspector") || menu || e.nativeEvent.isComposing)
+      return;
+    const mod = isMac() ? e.metaKey : e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (mod && e.shiftKey && e.code === "Period") setHidden(!hidden);
+    else if (mod && key === "a") setSelected(rows.map((f) => f.path));
+    else if (mod && key === "c") copy();
+    else if (mod && key === "v" && clipboard) stage("copy", sid, clipboard);
+    else if (mod && key === "d" && chosen.length) stage("duplicate");
+    else if (mod && key === "i" && one) inspect(one, "info");
+    else if (key === "enter" && one && !active.editing) setRename(one);
+    else if (key === " " && one && !active.editing) inspector ? setInspector(null) : inspect(one);
+    else if (key === "escape" && !active.editing) {
+      setInspector(null);
+      setDiff(null);
+    } else if ((key === "arrowdown" || key === "arrowup") && rows.length) {
+      const index = one ? rows.indexOf(one) : -1;
+      const next = rows[Math.max(0, Math.min(rows.length - 1, index + (key === "arrowdown" ? 1 : -1)))];
+      setSelected([next.path]);
+      if (inspector && !active.editing) inspect(next);
+      requestAnimationFrame(() =>
+        panel.current?.querySelector("tr.selected")?.scrollIntoView({ block: "nearest" }),
+      );
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
   return (
-    <div ref={panel} className={`files-card ${dragOver ? "drag-over" : ""}`}>
+    <div
+      ref={panel}
+      hidden={sid !== activeId}
+      tabIndex={0}
+      onKeyDown={keydown}
+      className={`files-card ${dragOver ? "drag-over" : ""} ${inspector && expanded ? "expanded" : ""}`}
+    >
       <div className="files-toolbar">
-        <button
-          className={`icon-btn ${treeOpen ? "on" : ""}`}
-          title={treeOpen ? "Hide folder tree" : "Show folder tree"}
-          onClick={() =>
-            setTreeOpen((v) => {
-              localStorage.setItem("linuxssh.filetree", v ? "0" : "1");
-              return !v;
-            })
-          }
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="2" /><path d="M6 2.5v11" /></svg>
-        </button>
+        {!full && (
+          <button
+            className="file-label"
+            aria-pressed={treeOpen}
+            title={treeOpen ? "Hide folder tree" : "Show folder tree"}
+            onClick={() => {
+              localStorage.setItem("linuxssh.filetree", treeOpen ? "0" : "1");
+              setTreeOpen(!treeOpen);
+            }}
+          >
+            <Folder size={17} />
+            <span>SFTP</span>
+          </button>
+        )}
         <div className="path-wrap">
-        <div className="crumbs">
-          <span className="crumb" onClick={() => goto("/")}>/</span>
-          {crumbs.map((c, i) => (
-            <span key={i} className="crumb-wrap">
-              <span
-                className={`crumb ${i === crumbs.length - 1 ? "current" : ""}`}
-                onClick={() => goto("/" + crumbs.slice(0, i + 1).join("/"))}
-              >
-                {c}
-              </span>
-              {i < crumbs.length - 1 && <span className="crumb-sep">›</span>}
-            </span>
-          ))}
-        </div>
-        <button className="icon-btn" title="Parent folder" onClick={() => goto(parentDir(fs.path))}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M13 8H3M7.5 3.5L3 8l4.5 4.5" /></svg>
-        </button>
+          <button
+            className="icon-btn"
+            title="Back"
+            disabled={!fs.back?.length || fs.loading}
+            onClick={() => goto(fs.back![fs.back!.length - 1], "back")}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <button
+            className="icon-btn"
+            title="Forward"
+            disabled={!fs.forward?.length || fs.loading}
+            onClick={() => goto(fs.forward![fs.forward!.length - 1], "forward")}
+          >
+            <ChevronRight size={17} />
+          </button>
+          <div ref={crumbsRef} className="crumbs">
+            <button className="crumb" title="Root folder" data-folder="/" onClick={() => goto("/")}>
+              <FolderIcon />
+              {!crumbs.length && "/"}
+            </button>
+            {crumbs.map((c, i) => {
+              const path = "/" + crumbs.slice(0, i + 1).join("/");
+              return (
+                <span key={path} className="crumb-wrap">
+                  {i > 0 && <ChevronRight size={13} />}
+                  <button
+                    className={`crumb ${i === crumbs.length - 1 ? "current" : ""}`}
+                    data-folder={path}
+                    onClick={() => goto(path)}
+                  >
+                    {c}
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+          <button className="icon-btn" title="Path options" onClick={openMenu("path")}>
+            <ChevronDown size={15} />
+          </button>
         </div>
         <div className="files-actions">
-          <button className="icon-btn" title="Refresh" onClick={() => goto(fs.path)}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.5v3h-3" /></svg>
+          <button
+            className="follow"
+            title="Follow Shell"
+            aria-pressed={!!active.follow}
+            onClick={() => follow(!active.follow)}
+          >
+            <Link2 size={16} />
+            <span>Follow Shell</span>
           </button>
-          <button className="icon-btn" title="New folder" onClick={() => setMkdirOpen(true)}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M1.5 4.5c0-.6.4-1 1-1h3.2l1.3 1.5h6c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1h-10.5c-.6 0-1-.4-1-1zM8 7v4M6 9h4" /></svg>
+          <button className="icon-btn optional" title="Refresh" onClick={() => refresh()}>
+            <RefreshCw size={15} />
           </button>
-          <button className="btn-mini primary" title="Upload files" onClick={onUpload}>
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M8 12V3M4 6.5L8 2.5l4 4M2.5 13.5h11" /></svg>
-            Upload
+          <button className="icon-btn optional" title="New folder" onClick={() => setMkdirOpen(true)}>
+            <FolderPlus size={16} />
           </button>
-          <button className="btn-mini" title="Upload a whole folder (recursively)" onClick={onUploadDir}>
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M1.5 4.5c0-.6.4-1 1-1h3.2l1.3 1.5h6c.6 0 1 .4 1 1v6c0 .6-.4 1-1 1h-10.5c-.6 0-1-.4-1-1zM8 10V6M6 7.5L8 5.5l2 2" /></svg>
-            Upload folder
+          <div className="upload-group">
+            <button title="Upload files" onClick={onUpload}>
+              <Upload size={15} />
+              <span>Upload</span>
+            </button>
+            <button title="Upload options" onClick={openMenu("upload")}>
+              <ChevronDown size={13} />
+            </button>
+          </div>
+          <button className="icon-btn" title="File actions" onClick={openMenu("actions")}>
+            <Ellipsis size={18} />
+          </button>
+          <button
+            className="icon-btn"
+            title={full ? "Dock SFTP" : "Open in SFTP tab"}
+            onClick={() => setFilesMode(full ? "dock" : "tab")}
+          >
+            {full ? <PanelBottom size={17} /> : <SquareArrowOutUpRight size={16} />}
+          </button>
+          <button className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
+            <X size={17} />
           </button>
         </div>
       </div>
-
+      <Popover at={menu?.at ?? null} close={() => setMenu(null)}>
+        {menu?.kind === "upload" ? (
+          <button onClick={() => void onUploadDir()}>Upload Folder…</button>
+        ) : menu?.kind === "path" ? (
+          <>
+            <button onClick={() => setPathInput(fs.path)}>Go to Folder…</button>
+            <button onClick={() => goto(parentDir(fs.path))}>Parent Folder</button>
+            <button onClick={() => toggle(active.hostId, fs.path)}>
+              <Star />
+              {bookmarks.includes(fs.path) ? "Remove Bookmark" : "Bookmark Folder"}
+            </button>
+            <button onClick={() => follow(true)}>Sync to Shell Folder</button>
+            <button onClick={insertCd}>Insert cd in Terminal</button>
+            {bookmarks.map((path) => (
+              <button key={path} onClick={() => goto(path)}>
+                {path}
+              </button>
+            ))}
+          </>
+        ) : menu?.kind === "server" ? (
+          <>
+            {sessions
+              .filter((s) => s.connected && s.id !== sid)
+              .map((s) => (
+                <button key={s.id} onClick={() => stage("copy", s.id)}>
+                  {s.title} · {files[s.id]?.path}
+                </button>
+              ))}
+          </>
+        ) : (
+          <>
+            {one && (
+              <>
+                <button onClick={() => inspect(one)}>
+                  Quick Look <small>Space</small>
+                </button>
+                {!one.is_dir && !one.is_symlink && <button onClick={() => inspect(one, "edit")}>Edit File</button>}
+                <button onClick={() => inspect(one, "info")}>Get Info</button>
+                <button disabled={active.editing} onClick={() => setRename(one)}>
+                  Rename
+                </button>
+                <button onClick={() => void onDownload(one)}>Download…</button>
+                {!one.is_dir && !one.is_symlink && (
+                  <button onClick={() => resume(one).catch((e) => showToast(errorMessage(e)))}>
+                    Resume Download…
+                  </button>
+                )}
+                {/\.zip$/i.test(one.name) && <button onClick={() => stage("extract")}>Extract ZIP</button>}
+              </>
+            )}
+            {!!chosen.length && (
+              <>
+                <button onClick={copy}>Copy {chosen.length > 1 ? chosen.length + " Items" : ""}</button>
+                <button onClick={() => stage("duplicate")}>Duplicate</button>
+                {sessions.some((s) => s.connected && s.id !== sid) && (
+                  <button
+                    onClick={() => {
+                      const at = menu!.at;
+                      requestAnimationFrame(() => setMenu({ kind: "server", at }));
+                    }}
+                  >
+                    Copy to Server…
+                  </button>
+                )}
+                <button onClick={() => stage("zip")}>Compress to ZIP</button>
+                <button
+                  disabled={active.editing}
+                  onClick={async () => {
+                    if (
+                      (await ask({
+                        title: "Delete permanently?",
+                        message: "Only empty folders can be deleted.",
+                        names: chosen.map((f) => f.name),
+                        allowSkip: false,
+                        overwriteLabel: "Delete",
+                      })) === "overwrite"
+                    )
+                      void run(async () => {
+                        for (const f of chosen) await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
+                        setSelected([]);
+                      });
+                  }}
+                >
+                  Delete…
+                </button>
+                <hr />
+              </>
+            )}
+            <button disabled={!clipboard} onClick={() => clipboard && stage("copy", sid, clipboard)}>
+              Paste
+            </button>
+            <button onClick={() => setMkdirOpen(true)}>New Folder…</button>
+            <button onClick={() => refresh()}>Refresh Folder</button>
+            <button onClick={() => compare().catch((e) => showToast(errorMessage(e)))}>
+              Compare Local Folder…
+            </button>
+            <button onClick={() => setHidden(!hidden)}>{hidden ? "Hide" : "Show"} Hidden Files</button>
+            <button
+              onClick={() => {
+                setEditDefault(!editDefault);
+              }}
+            >
+              {editDefault && <Check />}Edit on Double-Click
+            </button>
+          </>
+        )}
+      </Popover>
+      {pathInput !== null && (
+        <form
+          className="mkdir-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (pathInput) goto(pathInput);
+            setPathInput(null);
+          }}
+        >
+          <input
+            autoFocus
+            value={pathInput}
+            aria-label="Remote folder"
+            onChange={(e) => setPathInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setPathInput(null);
+            }}
+          />
+          <button className="btn-mini">Go</button>
+        </form>
+      )}
       {mkdirOpen && (
         <div className="mkdir-row">
           <FolderIcon />
@@ -341,7 +754,10 @@ export default function FilePanel({ ask }: { ask: Ask }) {
             onChange={(e) => setMkdirName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") submitMkdir();
-              if (e.key === "Escape") { setMkdirOpen(false); setMkdirName(""); }
+              if (e.key === "Escape") {
+                setMkdirOpen(false);
+                setMkdirName("");
+              }
             }}
             onBlur={submitMkdir}
           />
@@ -349,79 +765,204 @@ export default function FilePanel({ ask }: { ask: Ask }) {
       )}
 
       <div className="files-body">
-        {treeOpen && (
+        {treeOpen && !full && (
           <>
-            <FileTree key={sid} sid={sid} currentPath={fs.path} onNavigate={goto} width={treeW} />
+            <FileTree key={sid} sid={sid} currentPath={fs.path} onNavigate={goto} width={treeW} hidden={hidden} />
             <div className="ft-grip" title="Drag to resize the folder tree" onMouseDown={startTreeDrag}>
               <div className="ft-grip-line" />
             </div>
           </>
         )}
-        <div className="files-scroll">
-        {fs.loading && <div className="files-hint">Loading…</div>}
-        {fs.error && (
-          <div className="files-hint error">
-            {fs.error}
-            <button className="btn-mini" onClick={() => goto(fs.path)}>Retry</button>
+        <div
+          className="files-scroll"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            if (!(e.target as Element).closest("tbody tr")) setSelected([]);
+            setMenu({ kind: "actions", at: { x: e.clientX, y: e.clientY } });
+          }}
+        >
+          {fs.loading && <div className="files-hint">Loading…</div>}
+          {fs.error && (
+            <div className="files-hint error">
+              {fs.error}
+              <button className="btn-mini" onClick={() => goto(fs.path)}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!fs.loading && !fs.error && (
+            <table className="files-table">
+              <thead>
+                <tr>
+                  <th className="col-name">Name</th>
+                  <th className="col-size">Size</th>
+                  <th className="col-type">Kind</th>
+                  <th className="col-time">Modified</th>
+                  <th className="col-perm">Permissions</th>
+                  <th className="col-owner" title="User ID (group ID)">
+                    Owner
+                  </th>
+                  <th className="col-act" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="files-hint">
+                      Empty folder
+                    </td>
+                  </tr>
+                )}
+                {rows.map((f) => (
+                  <tr
+                    key={f.path}
+                    className={selected.includes(f.path) ? "selected" : ""}
+                    data-folder={f.is_dir ? f.path : undefined}
+                    onMouseDown={(e) => drag(e, f)}
+                    onContextMenu={() => {
+                      if (!selected.includes(f.path)) setSelected([f.path]);
+                    }}
+                    onClick={(e) => choose(f, e)}
+                    onDoubleClick={() => openEntry(f)}
+                  >
+                    <td className="col-name">
+                      <span className="file-icon">{f.is_dir ? <FolderIcon /> : <FileIcon />}</span>
+                      {rename?.path === f.path ? (
+                        <input
+                          aria-label="Rename"
+                          autoFocus
+                          defaultValue={f.name}
+                          onFocus={(e) => e.target.select()}
+                          onBlur={() => setRename(undefined)}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") setRename(undefined);
+                            if (e.key !== "Enter") return;
+                            const name = e.currentTarget.value;
+                            if (!validName(name)) return showToast("Choose a valid file name");
+                            setRename(undefined);
+                            if (name !== f.name)
+                              void run(async () => {
+                                await fileAction(sid, {
+                                  kind: "move",
+                                  path: f.path,
+                                  to: joinRemote(fs.path, name),
+                                });
+                                setInspector(null);
+                                setSelected([joinRemote(fs.path, name)]);
+                              });
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className={`file-name ${f.is_symlink ? "is-link" : ""}`}
+                          title={f.is_symlink ? "Symbolic link" : undefined}
+                        >
+                          {f.name}
+                        </span>
+                      )}
+                    </td>
+                    <td className="col-size">{f.is_dir ? "—" : fmtSize(f.size)}</td>
+                    <td className="col-type">{f.is_symlink ? "Link" : f.is_dir ? "Folder" : "File"}</td>
+                    <td className="col-time">{fmtTime(f.mtime)}</td>
+                    <td className="col-perm mono">{fmtPerm(f.perm, f.is_dir, f.is_symlink)}</td>
+                    <td className="col-owner" title={`Group ${f.gid}`}>
+                      {f.uid}
+                      {f.uid !== f.gid ? ` (${f.gid})` : ""}
+                    </td>
+                    <td className="col-act" onClick={(e) => e.stopPropagation()}>
+                      {confirmDel !== f.path && !f.is_dir && (
+                        <button
+                          className="icon-btn preview-btn"
+                          title="Quick Look (Space)"
+                          onClick={() => {
+                            setSelected([f.path]);
+                            inspect(f);
+                          }}
+                        >
+                          <Eye size={14} />
+                        </button>
+                      )}
+                      {confirmDel !== f.path && (
+                        <button
+                          className="icon-btn"
+                          title={f.is_dir ? "Download folder" : "Download"}
+                          onClick={() => onDownload(f)}
+                        >
+                          <svg
+                            width="13"
+                            height="13"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                          >
+                            <path d="M8 2.5v9M4 8l4 4 4-4M2.5 13.5h11" />
+                          </svg>
+                        </button>
+                      )}
+                      <button
+                        className={`icon-btn ${confirmDel === f.path ? "danger" : ""}`}
+                        title={confirmDel === f.path ? "Click again to confirm deletion" : "Delete"}
+                        disabled={active.editing}
+                        onClick={() => onDelete(f)}
+                      >
+                        {confirmDel === f.path ? (
+                          <span className="confirm-text">Delete?</span>
+                        ) : (
+                          <svg
+                            width="13"
+                            height="13"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.3"
+                          >
+                            <path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4" />
+                          </svg>
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        {inspector && (
+          <Inspector
+            key={inspector.file.path + ":" + inspector.mode}
+            item={inspector}
+            sid={sid}
+            ask={ask}
+            expanded={expanded}
+            expand={() => setExpanded(!expanded)}
+            step={step}
+            refresh={() => refresh()}
+            visible={visible}
+            close={() => {
+              setInspector(null);
+              panel.current?.focus();
+            }}
+          />
+        )}
+        {diff && (
+          <div className="directory-diff">
+            <header>
+              Folder comparison · top level, size and modified time
+              <button title="Close comparison" className="icon-btn" onClick={() => setDiff(null)}>
+                <X size={16} />
+              </button>
+            </header>
+            {!diff.length && <p>No metadata differences found.</p>}
+            {diff.map(([name, label]) => (
+              <div key={name}>
+                <span>{name}</span>
+                <span>{label}</span>
+              </div>
+            ))}
           </div>
         )}
-        {!fs.loading && !fs.error && (
-          <table className="files-table">
-            <thead>
-              <tr>
-                <th className="col-name">Name</th>
-                <th className="col-size">Size</th>
-                <th className="col-type">Type</th>
-                <th className="col-time">Modified</th>
-                <th className="col-perm">Permissions</th>
-                <th className="col-owner" title="User ID (group ID)">Owner</th>
-                <th className="col-act" />
-              </tr>
-            </thead>
-            <tbody>
-              {fs.entries.length === 0 && (
-                <tr><td colSpan={7} className="files-hint">Empty folder</td></tr>
-              )}
-              {fs.entries.map((f) => (
-                <tr
-                  key={f.path}
-                  className={selected === f.path ? "selected" : ""}
-                  onClick={() => { setSelected(f.path); setConfirmDel(null); }}
-                  onDoubleClick={() => openEntry(f)}
-                >
-                  <td className="col-name">
-                    <span className="file-icon">{f.is_dir ? <FolderIcon /> : <FileIcon name={f.name} />}</span>
-                    <span className={`file-name ${f.is_symlink ? "is-link" : ""}`} title={f.is_symlink ? "Symbolic link" : undefined}>{f.name}</span>
-                  </td>
-                  <td className="col-size">{f.is_dir ? "—" : fmtSize(f.size)}</td>
-                  <td className="col-type">{typeLabel(f)}</td>
-                  <td className="col-time">{fmtTime(f.mtime)}</td>
-                  <td className="col-perm mono">{fmtPerm(f.perm, f.is_dir, f.is_symlink)}</td>
-                  <td className="col-owner">{f.uid}({f.gid})</td>
-                  <td className="col-act" onClick={(e) => e.stopPropagation()}>
-                    {confirmDel !== f.path && (
-                      <button className="icon-btn" title={f.is_dir ? "Download folder" : "Download"} onClick={() => onDownload(f)}>
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M8 2.5v9M4 8l4 4 4-4M2.5 13.5h11" /></svg>
-                      </button>
-                    )}
-                    <button
-                      className={`icon-btn ${confirmDel === f.path ? "danger" : ""}`}
-                      title={confirmDel === f.path ? "Click again to confirm deletion" : "Delete"}
-                      onClick={() => onDelete(f)}
-                    >
-                      {confirmDel === f.path ? (
-                        <span className="confirm-text">Delete?</span>
-                      ) : (
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4" /></svg>
-                      )}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        </div>
       </div>
 
       {dragOver && <div className="drop-mask">Drop to upload to {fs.path}</div>}

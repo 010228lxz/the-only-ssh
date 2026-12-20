@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  LINUXSSH_UPDATE_PUBLIC_KEY: ${{ vars.LINUXSSH_UPDATE_PUBLIC_KEY }}
+  THE_ONLY_SSH_UPDATE_PUBLIC_KEY: ${{ vars.THE_ONLY_SSH_UPDATE_PUBLIC_KEY }}
 
 jobs:
   build:
@@ -33,15 +33,31 @@ jobs:
           targets: ${{ matrix.target }}
       - name: Build Tauri (dmg + app)
         run: npm run tauri build -- --target ${{ matrix.target }} --bundles dmg,app
+      - name: Normalize disk image name for signed release URLs
+        run: |
+          cd "src-tauri/target/${{ matrix.target }}/release/bundle/dmg"
+          for file in *.dmg; do
+            if [[ "$file" == *" "* ]]; then mv "$file" "${file// /}"; fi
+          done
+      - name: Verify macOS app signature and local network usage description
+        run: |
+          app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/The Only SSH.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -F "Identifier=io.github.010228lxz.the-only-ssh"
+          plutil -extract NSLocalNetworkUsageDescription raw "$app/Contents/Info.plist"
       - name: Verify a signed local update and open the staged disk image
         if: matrix.arch == 'arm64'
         run: |
           bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
           node tests/native-update.mjs "$bundle"/dmg/*.dmg
+          volume="/Volumes/The Only SSH"
+          mounted="$volume/The Only SSH.app"
+          binary="Contents/MacOS/the-only-ssh"
           for _ in {1..45}; do
-            if test -x /Volumes/LinuxSSH/LinuxSSH.app/Contents/MacOS/linuxssh; then
-              trap 'hdiutil detach /Volumes/LinuxSSH' EXIT
-              cmp /Volumes/LinuxSSH/LinuxSSH.app/Contents/MacOS/linuxssh "$bundle/macos/LinuxSSH.app/Contents/MacOS/linuxssh"
+            if test -x "$mounted/$binary"; then
+              trap 'hdiutil detach "$volume"' EXIT
+              codesign --verify --deep --strict --verbose=2 "$mounted"
+              cmp "$mounted/$binary" "$bundle/macos/The Only SSH.app/$binary"
               exit 0
             fi
             sleep 1
@@ -51,10 +67,10 @@ jobs:
       - name: Zip .app bundle
         run: |
           cd src-tauri/target/${{ matrix.target }}/release/bundle/macos
-          ditto -c -k --sequesterRsrc --keepParent LinuxSSH.app LinuxSSH-macOS-${{ matrix.arch }}.app.zip
+          ditto -c -k --sequesterRsrc --keepParent "The Only SSH.app" TheOnlySSH-macOS-${{ matrix.arch }}.app.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: LinuxSSH-macOS-${{ matrix.arch }}
+          name: TheOnlySSH-macOS-${{ matrix.arch }}
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.zip

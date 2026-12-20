@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { Commands, useShortcuts } from "./components/Commands";
+import { RetryConnection } from "./components/ConnectionError";
+import { LayoutGrid, Search } from "lucide-react";
 import TitleBar from "./components/TitleBar";
 import Sidebar from "./components/Sidebar";
 import TerminalArea from "./components/TerminalArea";
@@ -14,7 +18,7 @@ import Settings from "./components/Settings";
 import { useStore } from "./store";
 import * as api from "./api";
 import { errorMessage } from "./errors";
-import { DEFAULT_GROUP, b64ToBytes, writeTerm } from "./util";
+import { DEFAULT_GROUP, b64ToBytes, writeTerm, isMac } from "./util";
 import logo from "./assets/logo.png";
 import type {
   MonitorErrorPayload,
@@ -49,8 +53,13 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
 }
 
 export default function App() {
+  useShortcuts();
   const { ask, prompt } = useConflictQueue();
   const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, openDialog, view, sidebarWidth, setSidebarWidth, hosts, hostsError, connect } = useStore();
+  const { sidebar, activeId, connectionError, tool, restoring, workspaces, restore, connecting, openTool } = useStore();
+  const active = sessions.find(s => s.id === activeId);
+  const dock = (active?.fileMode ?? "dock") === "dock";
+  const filesVisible = view === "sftp" || (view === "terminal" && dock);
   const mainRef = useRef<HTMLDivElement>(null);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [setOpen, setSetOpen] = useState(false);
@@ -122,6 +131,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const hasDraft = sessions.some(s => s.editing);
+  useEffect(() => {
+    if (!hasDraft) return;
+    const unlisten = getCurrentWindow().onCloseRequested(e => {
+      e.preventDefault();
+      const state = useStore.getState();
+      const session = state.sessions.find(s => s.editing);
+      if (session) {
+        state.setActive(session.id);
+        state.setFilesMode(session.fileMode === "tab" ? "tab" : "dock");
+        state.showToast("Save your edits or stop syncing before closing The Only SSH");
+      }
+    });
+    return () => { void unlisten.then(fn => fn()); };
+  }, [hasDraft]);
+
   const sessionsKey = sessions.map((s) => `${s.id}${s.connected ? "+" : "-"}`).join("|");
   const monitoredRef = useRef<Set<string>>(new Set());
 
@@ -158,7 +183,7 @@ export default function App() {
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const startY = e.clientY;
-    const startSplit = useStore.getState().split;
+    const startSplit = active?.fileSplit ?? split;
     const move = (ev: MouseEvent) => {
       setSplit(startSplit + ((ev.clientY - startY) / rect.height) * 100);
     };
@@ -187,47 +212,55 @@ export default function App() {
     window.addEventListener("mouseup", up);
   };
 
+  const blocked = !!(tool || connecting.length || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
+  const desktop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    desktop.current?.toggleAttribute("inert", blocked);
+  }, [blocked]);
+
   return (
-    <div className="app" style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
+    <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && sessions.length ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
+      <div ref={desktop} className="window-content">
       <TitleBar onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />
       <div className="body">
         {sessions.length > 0 && (
           <>
-            <Sidebar />
+            <div className="side-drawer" ref={node => node?.toggleAttribute("inert", !sidebar)}>
+              <Sidebar />
+            </div>
             <div
               className="side-resizer"
               title="Drag to resize the sidebar, double-click to reset"
               onMouseDown={startSideDrag}
-              onDoubleClick={() => setSidebarWidth(256)}
+              onDoubleClick={() => setSidebarWidth(248)}
             />
           </>
         )}
         <div className="main" ref={mainRef}>
           {sessions.length > 0 ? (
             <>
-              <div
-                className="split-view"
-                style={{ display: view === "terminal" ? "flex" : "none" }}
-              >
-                <div className="term-region" style={{ height: `${split}%` }}>
+              <div className={`split-view ${view === "sftp" ? "full-files" : filesVisible ? "docked" : "shell-only"}`}
+                style={{ display: view === "monitor" ? "none" : "flex" }}>
+                <div className="term-region" ref={node => node?.toggleAttribute("inert", view !== "terminal")}
+                  style={{ height: view === "sftp" ? 0 : filesVisible ? `${active?.fileSplit ?? split}%` : "100%" }}>
                   <TerminalArea />
                 </div>
-                <div className="divider" onMouseDown={startDrag}>
+                <div className="divider" onMouseDown={startDrag} onDoubleClick={() => setSplit(52)}>
                   <div className="divider-grip" />
                 </div>
-                <div className="files-region">
-                  <FilePanel ask={ask} />
+                <div className="files-region" ref={node => node?.toggleAttribute("inert", !filesVisible)}>
+                  {sessions.map(s => <FilePanel key={s.id} session={s} ask={ask} />)}
                 </div>
               </div>
               {view === "monitor" && <MonitorPanel />}
             </>
           ) : (
             <div className="welcome">
-              <img className="welcome-logo-img" src={logo} alt="LinuxSSH" />
-              <div className="welcome-title">LinuxSSH</div>
-              <div className="welcome-sub">Clean, elegant SSH terminal and remote file management</div>
+              <img className="welcome-logo-img" src={logo} alt="The Only SSH" />
+              <div className="welcome-title">The Only SSH</div>
+              <div className="welcome-sub">SSH terminal and remote files</div>
               <div className="welcome-group">
-                <div className="welcome-group-title">{DEFAULT_GROUP}</div>
+                <div className="welcome-group-title">{defaultHosts.length ? DEFAULT_GROUP : "Connections"}</div>
                 {welcomeHosts.map((h) => (
                   <button key={h.id} className="welcome-host" onClick={() => connect(h.id)} title={`${h.username}@${h.host}:${h.port}`}>
                     <span className="dot" />
@@ -241,20 +274,38 @@ export default function App() {
                 )}
                 {hostsError && <div className="welcome-error">{hostsError}</div>}
               </div>
+              {workspaces.length > 0 && <div className="welcome-group">
+                <div className="welcome-group-title">Workspaces</div>
+                {workspaces.map(w => <button key={w.id} className="welcome-host" onClick={() => restore(w)}>
+                  <LayoutGrid size={15} /><span className="welcome-host-name">{w.name}</span>
+                </button>)}
+              </div>}
               <button className="btn-primary" onClick={() => openDialog({ mode: "new", host: null })}>
-                New connection
+                New Connection
               </button>
-              <div className="welcome-tip">Password or private key authentication · passwords are kept in your system credential store</div>
+              <button className="welcome-tip" onClick={() => openTool({ kind: "palette" })}>
+                <Search size={14} /> Search hosts and commands <kbd>{isMac() ? "⌘K" : "Ctrl ⇧ K"}</kbd>
+              </button>
             </div>
           )}
         </div>
       </div>
       <StatusBar />
+      </div>
+      {connecting.length > 0 && !dialog && <div className="modal-mask connecting">
+        <div className="modal" role="status">{restoring
+          ? `Opening ${restoring.workspace.name} · ${restoring.opened.length + 1} of ${restoring.workspace.panes.length}`
+          : "Connecting…"}
+          <button className="btn-ghost" onClick={useStore.getState().stopWaiting}>Stop Waiting</button>
+        </div>
+      </div>}
+      <Commands settings={() => setSetOpen(true)} config={() => setCfgOpen(true)} />
+      {connectionError && !dialog && <RetryConnection />}
       {dialog && <ConnectDialog />}
       <HostKeyDialog />
       {cfgOpen && <SshConfigEditor onClose={() => setCfgOpen(false)} />}
       {setOpen && <Settings onClose={() => setSetOpen(false)} />}
-      {prompt && !dialog && !cfgOpen && !setOpen && !hostKey &&
+      {prompt && !dialog && !tool && !connectionError && !connecting.length && !cfgOpen && !setOpen && !hostKey &&
         <ConflictDialog prompt={prompt} />}
       {toast && <div className="toast">{toast}</div>}
     </div>

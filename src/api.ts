@@ -57,10 +57,10 @@ export const sftpMkdir = (sessionId: string, path: string) =>
 export const sftpRemove = (sessionId: string, path: string, isDir: boolean) =>
   invoke<void>("sftp_remove", { sessionId, path, isDir });
 
-export const sftpDownload = (sessionId: string, remote: string, local: string, policy?: ConflictPolicy) =>
+export const sftpDownload = (sessionId: string, remote: string, local: string, policy?: ConflictPolicy | 'strict' | 'resume') =>
   invoke<string>("sftp_download", { sessionId, remote, local, policy: policy ?? null });
 
-export const sftpUpload = (sessionId: string, local: string, remote: string, policy?: ConflictPolicy) =>
+export const sftpUpload = (sessionId: string, local: string, remote: string, policy?: ConflictPolicy | 'strict') =>
   invoke<string>("sftp_upload", { sessionId, local, remote, policy: policy ?? null });
 
 /** `dir/name` joined by the OS, plus whether it already exists. */

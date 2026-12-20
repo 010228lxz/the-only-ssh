@@ -10,8 +10,8 @@ const [, , artifact, destination] = process.argv;
 if (!artifact || (process.platform === "win32" && !destination)) {
   throw new Error("Provide the installer and, on Windows, a fresh install directory");
 }
-const root = mkdtempSync(join(tmpdir(), "linuxssh-smoke-"));
-const pkg = join(root, basename(artifact));
+const root = mkdtempSync(join(tmpdir(), "the-only-ssh-smoke-"));
+const pkg = join(root, basename(artifact).replaceAll(" ", ""));
 copyFileSync(artifact, pkg);
 const pem = join(root, "test-key.pem");
 const { privateKey } = generateKeyPairSync("ed25519");
@@ -21,7 +21,7 @@ try {
   const signer = ["scripts/sign-update.mjs", pem];
   pub = execFileSync(process.execPath, signer, { encoding: "utf8" }).trim();
   execFileSync(process.execPath, [...signer, "v999.0.0", pkg], {
-    env: { ...process.env, LINUXSSH_UPDATE_PUBLIC_KEY: pub },
+    env: { ...process.env, THE_ONLY_SSH_UPDATE_PUBLIC_KEY: pub },
   });
 } finally {
   unlinkSync(pem);
@@ -31,8 +31,8 @@ execFileSync("cargo", [
 ], {
   cwd: "src-tauri", stdio: "inherit",
   env: {
-    ...process.env, LINUXSSH_SMOKE_PACKAGE: pkg, LINUXSSH_SMOKE_PUBLIC: pub,
-    LINUXSSH_SMOKE_DESTINATION: destination ?? "",
+    ...process.env, THE_ONLY_SSH_SMOKE_PACKAGE: pkg, THE_ONLY_SSH_SMOKE_PUBLIC: pub,
+    THE_ONLY_SSH_SMOKE_DESTINATION: destination ?? "",
   },
 });
 console.log("Test output in " + root);

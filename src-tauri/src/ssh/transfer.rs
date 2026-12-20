@@ -90,7 +90,7 @@ pub(super) fn check_component(name: &str) -> Result<(), &'static str> {
 }
 
 fn part_name(task_id: &str) -> String {
-    format!(".linuxssh-{}.part", &task_id[..task_id.len().min(8)])
+    format!(".the-only-ssh-{}.part", &task_id[..task_id.len().min(8)])
 }
 
 fn local_part_path(dst: &Path, task_id: &str) -> PathBuf {
@@ -418,6 +418,9 @@ impl Worker {
             .stat(Path::new(remote))
             .map_err(|e| sftp_error("Could not read the remote item", &e))?;
         match node_kind(st.perm) {
+            NodeKind::Dir if policy == ConflictPolicy::Resume => {
+                Err("Only single files can be resumed".into())
+            }
             NodeKind::Dir => self.download_dir(t, &sftp, remote, local, policy),
             NodeKind::File => {
                 let mut skips = Skips::default();
@@ -448,6 +451,63 @@ impl Worker {
         }
     }
 
+    /// Resume into a chosen partial file. Only append, and verify both ends of the
+    /// prefix before seeking. This is not an integrity check of the entire prefix.
+    fn resume_file(&mut self, t: &Task, remote: &str, dst: &Path) -> AppResult<FileResult> {
+        use std::io::{Seek, SeekFrom};
+        let meta = std::fs::symlink_metadata(dst)?;
+        if !meta.is_file() {
+            return Err("Choose a regular partial file".into());
+        }
+        let offset = meta.len();
+        let mut lf = std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(dst)?;
+        let mut rf = self
+            .sftp()?
+            .open(Path::new(remote))
+            .map_err(|e| sftp_error("Cannot open file", &e))?;
+        let total = rf
+            .stat()
+            .ok()
+            .and_then(|s| s.size)
+            .ok_or("Unknown remote file size")?;
+        if offset == 0 || offset >= total {
+            return Err("Choose a smaller, non-empty partial file".into());
+        }
+        let sample = offset.min(65536);
+        for pos in [0, offset - sample] {
+            rf.seek(SeekFrom::Start(pos))?;
+            lf.seek(SeekFrom::Start(pos))?;
+            let mut local = vec![0; sample as usize];
+            let mut source = vec![0; sample as usize];
+            lf.read_exact(&mut local)?;
+            rf.read_exact(&mut source)?;
+            if local != source {
+                return Err("The selected partial file does not match the remote file".into());
+            }
+        }
+        if lf.metadata()?.len() != offset {
+            return Err("Partial file changed".into());
+        }
+        rf.seek(SeekFrom::Start(offset))?;
+        let bytes = offset
+            + self.copy_loop(
+                t,
+                &mut rf.take(total - offset),
+                &mut lf,
+                ("remote file", "local file"),
+                total,
+                offset,
+                total,
+            )?;
+        if bytes != total {
+            return Err("Remote file ended early".into());
+        }
+        Ok(FileResult::Done { bytes, total })
+    }
+
     fn download_file(
         &mut self,
         t: &Task,
@@ -458,9 +518,12 @@ impl Worker {
         grand: u64,
     ) -> AppResult<FileResult> {
         let dst = Path::new(local);
+        if policy == ConflictPolicy::Resume {
+            return self.resume_file(t, remote, dst);
+        }
         if std::fs::symlink_metadata(dst).is_ok() {
             match policy {
-                ConflictPolicy::Fail => return Err(exists_error(local)),
+                ConflictPolicy::Fail | ConflictPolicy::Strict => return Err(exists_error(local)),
                 ConflictPolicy::Skip => return Ok(FileResult::Skipped),
                 ConflictPolicy::Overwrite if dst.is_dir() => {
                     return Err(AppError::new(
@@ -468,6 +531,7 @@ impl Worker {
                         format!("{local} is a folder and cannot be replaced by a file"),
                     ))
                 }
+                ConflictPolicy::Resume => return Err("Only downloads can be resumed".into()),
                 ConflictPolicy::Overwrite => {}
             }
         }
@@ -589,7 +653,7 @@ impl Worker {
                     format!("{local_root} exists and is not a folder"),
                 ));
             }
-            if policy == ConflictPolicy::Fail {
+            if matches!(policy, ConflictPolicy::Fail | ConflictPolicy::Strict) {
                 return Err(exists_error(local_root));
             }
         }
@@ -682,8 +746,9 @@ impl Worker {
         let mut replaced: Option<FileStat> = None;
         if let Some(st) = existing {
             match policy {
-                ConflictPolicy::Fail => return Err(exists_error(remote)),
+                ConflictPolicy::Fail | ConflictPolicy::Strict => return Err(exists_error(remote)),
                 ConflictPolicy::Skip => return Ok(FileResult::Skipped),
+                ConflictPolicy::Resume => return Err("Only downloads can be resumed".into()),
                 ConflictPolicy::Overwrite => {}
             }
             if st.file_type().is_symlink() {
@@ -878,7 +943,7 @@ impl Worker {
                         "{remote_root} exists on the server and is not a folder"
                     )));
                 }
-                if policy == ConflictPolicy::Fail {
+                if matches!(policy, ConflictPolicy::Fail | ConflictPolicy::Strict) {
                     return Err(exists_error(remote_root));
                 }
             }
@@ -1032,23 +1097,23 @@ mod unit_tests {
 
     #[test]
     fn temporary_names_stay_next_to_the_destination() {
-        assert_eq!(part_name("0123456789abcdef"), ".linuxssh-01234567.part");
-        assert_eq!(part_name("abc"), ".linuxssh-abc.part");
+        assert_eq!(part_name("0123456789abcdef"), ".the-only-ssh-01234567.part");
+        assert_eq!(part_name("abc"), ".the-only-ssh-abc.part");
         assert_eq!(
             remote_part_path("/home/u/file.txt", "0123456789"),
-            "/home/u/.linuxssh-01234567.part"
+            "/home/u/.the-only-ssh-01234567.part"
         );
         assert_eq!(
             remote_part_path("/file", "0123456789"),
-            "/.linuxssh-01234567.part"
+            "/.the-only-ssh-01234567.part"
         );
         assert_eq!(
             remote_part_path("file", "0123456789"),
-            ".linuxssh-01234567.part"
+            ".the-only-ssh-01234567.part"
         );
         assert_eq!(
             local_part_path(Path::new("/tmp/x/out.bin"), "0123456789"),
-            Path::new("/tmp/x/.linuxssh-01234567.part")
+            Path::new("/tmp/x/.the-only-ssh-01234567.part")
         );
     }
 

@@ -10,7 +10,7 @@
 //!
 //! 1. [`check`] queries the GitHub API over TLS, picks the asset for the running platform and
 //!    remembers the vetted result in [`UpdateState`]. Asset URLs must have the form
-//!    `https://github.com/majorOUC/LinuxSSH/releases/download/<tag>/<file>` (see
+//!    `https://github.com/010228lxz/the-only-ssh/releases/download/<tag>/<file>` (see
 //!    `validate_asset_url`). Redirects (GitHub serves downloads from a CDN) are followed at most
 //!    five times, only over https and only to `github.com` or `*.githubusercontent.com`.
 //! 2. [`download`] fetches only that remembered URL and hashes the stream with SHA-256. The data is
@@ -46,10 +46,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
-const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/majorOUC/LinuxSSH/releases/latest";
-const REPO_PATH: &str = "/majorOUC/LinuxSSH/";
-const DOWNLOAD_PATH: &str = "/majorOUC/LinuxSSH/releases/download/";
-const USER_AGENT: &str = "LinuxSSH-update-check";
+const LATEST_RELEASE_URL: &str =
+    "https://api.github.com/repos/010228lxz/the-only-ssh/releases/latest";
+const REPO_PATH: &str = "/010228lxz/the-only-ssh/";
+const DOWNLOAD_PATH: &str = "/010228lxz/the-only-ssh/releases/download/";
+const USER_AGENT: &str = "the-only-ssh-update-check";
 const PROGRESS_EVENT: &str = "update:progress";
 
 const API_TIMEOUT: Duration = Duration::from_secs(20);
@@ -441,7 +442,7 @@ struct UrlPolicy {
 impl Transport {
     fn github() -> AppResult<Self> {
         Ok(Self {
-            public_key: option_env!("LINUXSSH_UPDATE_PUBLIC_KEY").and_then(update_key),
+            public_key: option_env!("THE_ONLY_SSH_UPDATE_PUBLIC_KEY").and_then(update_key),
             api: http_client(redirect_policy(is_api_redirect), Some(API_TIMEOUT))?,
             files: http_client(redirect_policy(is_download_redirect), None)?,
             latest_release_url: LATEST_RELEASE_URL.to_string(),
@@ -521,7 +522,7 @@ fn verify_signature(key: &PKey<Public>, tag: &str, name: &str, digest: &str, sig
     let Ok(bytes) = STANDARD.decode(sig.trim()) else {
         return false;
     };
-    let message = format!("LinuxSSH update v1\n{tag}\n{name}\n{digest}\n");
+    let message = format!("The Only SSH update v1\n{tag}\n{name}\n{digest}\n");
     Verifier::new_without_digest(key)
         .and_then(|mut verifier| verifier.verify_oneshot(&bytes, message.as_bytes()))
         .unwrap_or(false)
@@ -798,7 +799,7 @@ async fn download_with(
 
 fn resolve_download_dir(dir: Option<String>) -> AppResult<PathBuf> {
     let Some(dir) = dir.filter(|d| !d.trim().is_empty()) else {
-        return Ok(std::env::temp_dir().join("LinuxSSH-update"));
+        return Ok(std::env::temp_dir().join("The Only SSH-update"));
     };
     let invalid = |why: &str| {
         AppError::new(
@@ -1026,7 +1027,7 @@ fn current_exe_dir() -> Option<String> {
 /// Where verified packages are staged: a folder inside the per-user application data folder.
 fn default_staging_root() -> AppResult<PathBuf> {
     dirs::data_local_dir()
-        .map(|dir| dir.join("LinuxSSH").join("updates"))
+        .map(|dir| dir.join("The Only SSH").join("updates"))
         .ok_or_else(|| AppError::other("Could not find a folder to prepare the update in"))
 }
 
@@ -1230,7 +1231,7 @@ fn open_in_browser(url: &str) -> AppResult<()> {
     }
 }
 
-/// Accepts only `https://github.com/majorOUC/LinuxSSH/releases/download/<tag>/<file>`.
+/// Accepts only `https://github.com/010228lxz/the-only-ssh/releases/download/<tag>/<file>`.
 fn validate_asset_url(raw: &str) -> AppResult<Url> {
     let url = parse_github_url(raw)?;
     match url.path().strip_prefix(DOWNLOAD_PATH) {
@@ -1239,7 +1240,7 @@ fn validate_asset_url(raw: &str) -> AppResult<Url> {
     }
 }
 
-/// Accepts only pages below `https://github.com/majorOUC/LinuxSSH/`.
+/// Accepts only pages below `https://github.com/010228lxz/the-only-ssh/`.
 fn validate_release_page_url(raw: &str) -> AppResult<Url> {
     let url = parse_github_url(raw)?;
     match url.path().strip_prefix(REPO_PATH) {
@@ -1340,7 +1341,7 @@ fn safe_file_name(name: &str) -> AppResult<String> {
 /// backslash separators and without a trailing separator.
 ///
 /// The folder is appended to the command line unquoted (NSIS requires that), so it has to be a
-/// plain absolute Windows path: a drive path (`C:\Apps\LinuxSSH`) or a UNC path with a share and a
+/// plain absolute Windows path: a drive path (`C:\Apps\The Only SSH`) or a UNC path with a share and a
 /// folder below it (`\\server\share\Apps`). Quotes, control characters, wildcards, `..`
 /// components, alternate data streams and verbatim/device prefixes are refused. Drive and share
 /// roots are refused too: installing straight into a root scatters the application over it, which
@@ -1363,7 +1364,7 @@ fn validate_install_dir(dir: &str) -> AppResult<String> {
     }
     let path = dir.replace('/', "\\");
     let (root, rest) = split_windows_root(&path)
-        .ok_or_else(|| invalid("the path must be absolute, for example C:\\Apps\\LinuxSSH"))?;
+        .ok_or_else(|| invalid("the path must be absolute, for example C:\\Apps\\The Only SSH"))?;
     let rest = rest.trim_end_matches('\\');
     if rest.is_empty() {
         return Err(invalid("a drive or share root cannot be used"));
@@ -1473,7 +1474,7 @@ fn split_checksum_line(line: &str) -> Option<(String, Option<&str>)> {
 }
 
 /// The release asset to offer on this platform: the Windows NSIS installer (`*setup.exe`, never
-/// the portable `linuxssh.exe`) or the macOS disk image for the CPU architecture.
+/// the portable `the-only-ssh.exe`) or the macOS disk image for the CPU architecture.
 fn select_asset(release: &Value, platform: Platform, arch: Arch) -> Option<&Value> {
     let (suffix, needs_arch_marker) = match platform {
         Platform::Windows => ("setup.exe", false),
@@ -1572,13 +1573,13 @@ mod tests {
     use std::sync::Arc;
     use std::thread::JoinHandle;
 
-    const RELEASE_DL: &str = "https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6";
-    const RELEASE_PAGE: &str = "https://github.com/majorOUC/LinuxSSH/releases/tag/v0.4.6";
-    const SETUP: &str = "LinuxSSH_0.4.6_x64-setup.exe";
-    const PORTABLE: &str = "linuxssh.exe";
-    const DMG_ARM: &str = "LinuxSSH_0.4.6_aarch64.dmg";
-    const DMG_X64: &str = "LinuxSSH_0.4.6_x64.dmg";
-    const APP_ZIP: &str = "LinuxSSH-macOS-arm64.app.zip";
+    const RELEASE_DL: &str = "https://github.com/010228lxz/the-only-ssh/releases/download/v0.4.6";
+    const RELEASE_PAGE: &str = "https://github.com/010228lxz/the-only-ssh/releases/tag/v0.4.6";
+    const SETUP: &str = "TheOnlySSH_0.4.6_x64-setup.exe";
+    const PORTABLE: &str = "the-only-ssh.exe";
+    const DMG_ARM: &str = "TheOnlySSH_0.4.6_aarch64.dmg";
+    const DMG_X64: &str = "TheOnlySSH_0.4.6_x64.dmg";
+    const APP_ZIP: &str = "TheOnlySSH-macOS-arm64.app.zip";
 
     fn block_on<F: std::future::Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
@@ -1629,9 +1630,9 @@ mod tests {
         for url in [
             format!("{RELEASE_DL}/{SETUP}"),
             format!("{RELEASE_DL}/{DMG_ARM}"),
-            "https://github.com:443/majorOUC/LinuxSSH/releases/download/v1.0.0-rc.1+b5/a.dmg"
+            "https://github.com:443/010228lxz/the-only-ssh/releases/download/v1.0.0-rc.1+b5/a.dmg"
                 .to_string(),
-            "HTTPS://GitHub.COM/majorOUC/LinuxSSH/releases/download/v0.4.6/a.exe".to_string(),
+            "HTTPS://GitHub.COM/010228lxz/the-only-ssh/releases/download/v0.4.6/a.exe".to_string(),
         ] {
             let parsed = validate_asset_url(&url).unwrap_or_else(|e| panic!("{url}: {e}"));
             assert_eq!(parsed.scheme(), "https");
@@ -1641,36 +1642,36 @@ mod tests {
 
     #[test]
     fn asset_urls_outside_the_policy_are_rejected() {
-        let dl = "https://github.com/majorOUC/LinuxSSH/releases/download";
+        let dl = "https://github.com/010228lxz/the-only-ssh/releases/download";
         let rejected = [
             "".to_string(),
             "   ".to_string(),
             "not a url".to_string(),
-            "github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "//github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
+            "github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "//github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
             "file:///etc/passwd".to_string(),
             "javascript:alert(1)".to_string(),
-            "ftp://github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "http://github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://github.com.evil.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://evil.com/github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://evilgithub.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://github.com./majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://api.github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://objects.githubusercontent.com/majorOUC/LinuxSSH/releases/download/v1/a.exe"
+            "ftp://github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "http://github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com.evil.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://evil.com/github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://evilgithub.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com./010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://api.github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://objects.githubusercontent.com/010228lxz/the-only-ssh/releases/download/v1/a.exe"
                 .to_string(),
-            "https://g\u{0456}thub.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://github.com@evil.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://user@github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://user:secret@github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe"
+            "https://g\u{0456}thub.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com@evil.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://user@github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://user:secret@github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe"
                 .to_string(),
-            "https://github.com:8443/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://github.com:80/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://github.com/other/LinuxSSH/releases/download/v1/a.exe".to_string(),
-            "https://github.com/majorOUC/Other/releases/download/v1/a.exe".to_string(),
-            "https://github.com/majoruc/linuxssh/releases/download/v1/a.exe".to_string(),
-            "https://github.com/majorOUC/LinuxSSH/releases/tag/v1".to_string(),
-            "https://github.com/majorOUC/LinuxSSH/archive/v1/a.exe".to_string(),
+            "https://github.com:8443/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com:80/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com/other/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com/010228lxz/Other/releases/download/v1/a.exe".to_string(),
+            "https://github.com/other/the-only-ssh/releases/download/v1/a.exe".to_string(),
+            "https://github.com/010228lxz/the-only-ssh/releases/tag/v1".to_string(),
+            "https://github.com/010228lxz/the-only-ssh/archive/v1/a.exe".to_string(),
             format!("{dl}/v1/../../../../evil/repo/a.exe"),
             format!("{dl}/../download/v1/a.exe"),
             format!("{dl}/v1/./a.exe"),
@@ -1705,23 +1706,23 @@ mod tests {
     fn release_page_urls_must_stay_inside_the_repository() {
         for url in [
             RELEASE_PAGE,
-            "https://github.com/majorOUC/LinuxSSH/releases/latest",
-            "https://github.com/majorOUC/LinuxSSH/",
+            "https://github.com/010228lxz/the-only-ssh/releases/latest",
+            "https://github.com/010228lxz/the-only-ssh/",
         ] {
             assert!(validate_release_page_url(url).is_ok(), "{url}");
         }
         for url in [
             "",
-            "http://github.com/majorOUC/LinuxSSH/releases/tag/v1",
-            "https://evil.com/majorOUC/LinuxSSH/releases/tag/v1",
-            "https://github.com.evil.com/majorOUC/LinuxSSH/releases/tag/v1",
-            "https://github.com/majorOUC",
-            "https://github.com/majorOUC/LinuxSSH",
-            "https://github.com/majorOUC/Other/releases/tag/v1",
-            "https://github.com/majorOUC/LinuxSSH/../Other/releases",
-            "https://github.com/majorOUC/LinuxSSH/releases/tag/v1?x=1",
-            "https://github.com/majorOUC/LinuxSSH/releases/tag/v1#top",
-            "https://user@github.com/majorOUC/LinuxSSH/releases/tag/v1",
+            "http://github.com/010228lxz/the-only-ssh/releases/tag/v1",
+            "https://evil.com/010228lxz/the-only-ssh/releases/tag/v1",
+            "https://github.com.evil.com/010228lxz/the-only-ssh/releases/tag/v1",
+            "https://github.com/010228lxz",
+            "https://github.com/010228lxz/the-only-ssh",
+            "https://github.com/010228lxz/Other/releases/tag/v1",
+            "https://github.com/010228lxz/the-only-ssh/../Other/releases",
+            "https://github.com/010228lxz/the-only-ssh/releases/tag/v1?x=1",
+            "https://github.com/010228lxz/the-only-ssh/releases/tag/v1#top",
+            "https://user@github.com/010228lxz/the-only-ssh/releases/tag/v1",
         ] {
             assert_eq!(
                 kind_of(validate_release_page_url(url)),
@@ -1734,7 +1735,7 @@ mod tests {
     #[test]
     fn redirects_only_go_to_github_hosts_over_https() {
         let allowed = [
-            "https://github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe",
+            "https://github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe",
             "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/2?X-Amz-Signature=abc",
             "https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sp=r",
             "https://github-releases.githubusercontent.com/1/2",
@@ -1780,7 +1781,7 @@ mod tests {
             (SETUP, SETUP),
             (DMG_ARM, DMG_ARM),
             ("Setup.EXE", "Setup.EXE"),
-            ("LinuxSSH 0.4.6.dmg", "LinuxSSH 0.4.6.dmg"),
+            ("The Only SSH 0.4.6.dmg", "The Only SSH 0.4.6.dmg"),
             ("dir/App.exe", "App.exe"),
             ("../../evil.exe", "evil.exe"),
             ("C:\\Windows\\System32\\evil.exe", "evil.exe"),
@@ -1835,21 +1836,24 @@ mod tests {
     #[test]
     fn install_dirs_are_plain_absolute_windows_paths() {
         let ok = [
-            ("C:\\Program Files\\LinuxSSH", "C:\\Program Files\\LinuxSSH"),
-            ("c:\\Apps\\LinuxSSH\\", "c:\\Apps\\LinuxSSH"),
+            (
+                "C:\\Program Files\\The Only SSH",
+                "C:\\Program Files\\The Only SSH",
+            ),
+            ("c:\\Apps\\The Only SSH\\", "c:\\Apps\\The Only SSH"),
             ("D:/Tools/Line SSH", "D:\\Tools\\Line SSH"),
             ("E:\\a", "E:\\a"),
             (
-                "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\LinuxSSH",
-                "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\LinuxSSH",
+                "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\The Only SSH",
+                "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\The Only SSH",
             ),
             (
-                "\\\\server\\share\\Apps\\LinuxSSH",
-                "\\\\server\\share\\Apps\\LinuxSSH",
+                "\\\\server\\share\\Apps\\The Only SSH",
+                "\\\\server\\share\\Apps\\The Only SSH",
             ),
             (
-                "//nas.local/tools/LinuxSSH/",
-                "\\\\nas.local\\tools\\LinuxSSH",
+                "//nas.local/tools/The Only SSH/",
+                "\\\\nas.local\\tools\\The Only SSH",
             ),
         ];
         for (input, expected) in ok {
@@ -1862,11 +1866,11 @@ mod tests {
         let rejected = [
             "",
             "   ",
-            "LinuxSSH",
-            "Apps\\LinuxSSH",
-            "\\Apps\\LinuxSSH",
-            "/usr/local/LinuxSSH",
-            "~/LinuxSSH",
+            "The Only SSH",
+            "Apps\\The Only SSH",
+            "\\Apps\\The Only SSH",
+            "/usr/local/The Only SSH",
+            "~/The Only SSH",
             "C:",
             "C:Apps",
             "C:\\",
@@ -1913,7 +1917,7 @@ mod tests {
 
     #[test]
     fn download_dir_defaults_to_the_temp_folder_and_must_otherwise_be_absolute() {
-        let default = std::env::temp_dir().join("LinuxSSH-update");
+        let default = std::env::temp_dir().join("The Only SSH-update");
         assert_eq!(resolve_download_dir(None).unwrap(), default);
         assert_eq!(resolve_download_dir(Some(String::new())).unwrap(), default);
         assert_eq!(
@@ -1969,7 +1973,7 @@ mod tests {
     fn picks_the_installer_that_fits_platform_and_architecture() {
         let release = release_with(&[
             APP_ZIP,
-            "LinuxSSH-macOS-x64.app.zip",
+            "TheOnlySSH-macOS-x64.app.zip",
             PORTABLE,
             DMG_ARM,
             SETUP,
@@ -1997,7 +2001,7 @@ mod tests {
     fn the_portable_exe_is_never_offered_as_an_installer() {
         let release = release_with(&[
             PORTABLE,
-            "LinuxSSH.exe",
+            "TheOnlySSH.exe",
             "uninstall.exe",
             "setup.exe.sig",
             DMG_X64,
@@ -2005,11 +2009,11 @@ mod tests {
         for arch in [Arch::Arm64, Arch::X64, Arch::Other] {
             assert_eq!(selected(&release, Platform::Windows, arch), None);
         }
-        let upper = release_with(&[PORTABLE, "LinuxSSH-Setup.EXE"]);
+        let upper = release_with(&[PORTABLE, "TheOnlySSH-Setup.EXE"]);
         for arch in [Arch::Arm64, Arch::X64, Arch::Other] {
             assert_eq!(
                 selected(&upper, Platform::Windows, arch).as_deref(),
-                Some("LinuxSSH-Setup.EXE")
+                Some("TheOnlySSH-Setup.EXE")
             );
         }
     }
@@ -2038,35 +2042,35 @@ mod tests {
 
     #[test]
     fn macos_needs_a_disk_image_for_its_architecture_or_a_universal_one() {
-        let unmarked = release_with(&["LinuxSSH.dmg", "LinuxSSH_0.4.6_x64-setup.exe"]);
+        let unmarked = release_with(&["TheOnlySSH.dmg", "TheOnlySSH_0.4.6_x64-setup.exe"]);
         assert_eq!(selected(&unmarked, Platform::Macos, Arch::Arm64), None);
         assert_eq!(selected(&unmarked, Platform::Macos, Arch::X64), None);
 
-        let intel = release_with(&["LinuxSSH_1.0.0_x86_64.dmg", "LinuxSSH_1.0.0_arm64.dmg"]);
+        let intel = release_with(&["TheOnlySSH_1.0.0_x86_64.dmg", "TheOnlySSH_1.0.0_arm64.dmg"]);
         assert_eq!(
             selected(&intel, Platform::Macos, Arch::X64).as_deref(),
-            Some("LinuxSSH_1.0.0_x86_64.dmg")
+            Some("TheOnlySSH_1.0.0_x86_64.dmg")
         );
         assert_eq!(
             selected(&intel, Platform::Macos, Arch::Arm64).as_deref(),
-            Some("LinuxSSH_1.0.0_arm64.dmg")
+            Some("TheOnlySSH_1.0.0_arm64.dmg")
         );
 
-        let universal = release_with(&["LinuxSSH_1.0.0_universal.dmg"]);
+        let universal = release_with(&["TheOnlySSH_1.0.0_universal.dmg"]);
         for arch in [Arch::Arm64, Arch::X64] {
             assert_eq!(
                 selected(&universal, Platform::Macos, arch).as_deref(),
-                Some("LinuxSSH_1.0.0_universal.dmg")
+                Some("TheOnlySSH_1.0.0_universal.dmg")
             );
         }
-        let mixed = release_with(&["LinuxSSH_1.0.0_universal.dmg", DMG_ARM]);
+        let mixed = release_with(&["TheOnlySSH_1.0.0_universal.dmg", DMG_ARM]);
         assert_eq!(
             selected(&mixed, Platform::Macos, Arch::Arm64).as_deref(),
             Some(DMG_ARM)
         );
         assert_eq!(
             selected(&mixed, Platform::Macos, Arch::X64).as_deref(),
-            Some("LinuxSSH_1.0.0_universal.dmg")
+            Some("TheOnlySSH_1.0.0_universal.dmg")
         );
     }
 
@@ -2112,7 +2116,7 @@ mod tests {
         for bad in [
             asset(
                 SETUP,
-                "http://github.com/majorOUC/LinuxSSH/releases/download/v1/a.exe".to_string(),
+                "http://github.com/010228lxz/the-only-ssh/releases/download/v1/a.exe".to_string(),
             ),
             asset(SETUP, "https://evil.example/a.exe".to_string()),
             asset(SETUP, String::new()),
@@ -2240,7 +2244,9 @@ mod tests {
             (
                 format!(
                     "{a}  {}\n",
-                    SETUP.to_ascii_lowercase().replace("linuxssh", "LINUXSSH")
+                    SETUP
+                        .to_ascii_lowercase()
+                        .replace("theonlyssh", "THEONLYSSH")
                 ),
                 false,
                 None,
@@ -2641,7 +2647,7 @@ mod tests {
     #[test]
     #[ignore = "runs the installer, invoked only by tests/native-update.mjs"]
     fn native_installer_smoke() {
-        let package = PathBuf::from(std::env::var_os("LINUXSSH_SMOKE_PACKAGE").unwrap());
+        let package = PathBuf::from(std::env::var_os("THE_ONLY_SSH_SMOKE_PACKAGE").unwrap());
         let root = package.parent().unwrap();
         let name = package.file_name().unwrap().to_str().unwrap();
         let bytes = std::fs::read(&package).unwrap();
@@ -2666,7 +2672,7 @@ mod tests {
             ],
         );
         let mut transport = local_transport(&server.base);
-        transport.public_key = update_key(&std::env::var("LINUXSSH_SMOKE_PUBLIC").unwrap());
+        transport.public_key = update_key(&std::env::var("THE_ONLY_SSH_SMOKE_PUBLIC").unwrap());
         let state = UpdateState::with_staging_root(root.join("staging"));
         let info = block_on(check_with(
             &state,
@@ -2680,7 +2686,7 @@ mod tests {
         let dest = root.join("download").to_string_lossy().into_owned();
         let result = block_on(download_with(&state, &transport, &events, Some(dest))).unwrap();
         assert_eq!(result.sha256, sha256_hex(&bytes));
-        let folder = std::env::var("LINUXSSH_SMOKE_DESTINATION").unwrap();
+        let folder = std::env::var("THE_ONLY_SSH_SMOKE_DESTINATION").unwrap();
         assert!(!cfg!(windows) || !folder.is_empty());
         let outcome = install(&state, Some(folder)).unwrap();
         assert_eq!(outcome.exit_app, cfg!(windows));
@@ -2694,7 +2700,7 @@ mod tests {
         let transport = Transport::github().unwrap();
         assert_eq!(
             transport.latest_release_url,
-            "https://api.github.com/repos/majorOUC/LinuxSSH/releases/latest"
+            "https://api.github.com/repos/010228lxz/the-only-ssh/releases/latest"
         );
         assert_eq!(transport.max_download, 512 * 1024 * 1024);
         for client in [&transport.api, &transport.files] {
@@ -2807,7 +2813,7 @@ mod tests {
 
         let request = server.request_for("/api/latest");
         assert!(
-            request.contains("user-agent: linuxssh-update-check"),
+            request.contains("user-agent: the-only-ssh-update-check"),
             "{request}"
         );
         assert!(
@@ -2867,7 +2873,7 @@ mod tests {
 
     fn signed_digest(digest: &str) -> (PKey<Public>, String) {
         let key = PKey::generate_ed25519().unwrap();
-        let message = format!("LinuxSSH update v1\nv999.0.0\n{SETUP}\n{digest}\n");
+        let message = format!("The Only SSH update v1\nv999.0.0\n{SETUP}\n{digest}\n");
         let signature = openssl::sign::Signer::new_without_digest(&key)
             .unwrap()
             .sign_oneshot_to_vec(message.as_bytes())
@@ -3495,7 +3501,7 @@ mod tests {
     fn install_launches_the_verified_download_on_windows() {
         let dir = tempfile::tempdir().unwrap();
         let (state, path) = downloaded_state(dir.path(), b"installer bytes");
-        let exe_dir = Some("C:\\Program Files\\LinuxSSH".to_string());
+        let exe_dir = Some("C:\\Program Files\\The Only SSH".to_string());
 
         let launches = Launches::default();
         let outcome = install_with(
@@ -3531,7 +3537,7 @@ mod tests {
             record(&launches),
         )
         .unwrap();
-        let followed = Some("C:\\Program Files\\LinuxSSH".to_string());
+        let followed = Some("C:\\Program Files\\The Only SSH".to_string());
         assert_eq!(launched_dirs(&launches), vec![followed.clone(), followed]);
 
         // An unusable app folder simply leaves the choice to the installer.

@@ -1,3 +1,4 @@
+import type { SearchAddon } from "@xterm/addon-search";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import type { Host, SessionInfo, SshConfigEntry } from "./types";
@@ -21,7 +22,7 @@ export function sessionTitle(list: SessionInfo[], s: SessionInfo): string {
 }
 
 /** Session id → xterm instance. Terminal bytes bypass React state and are written directly. */
-export const terminals = new Map<string, { term: Terminal; fit: FitAddon }>();
+export const terminals = new Map<string, { term: Terminal; fit: FitAddon; search: SearchAddon; cwd?: string }>();
 
 const MAX_PENDING_BYTES = 2 * 1024 * 1024;
 const pending = new Map<string, { chunks: Uint8Array[]; size: number }>();
@@ -46,8 +47,8 @@ export function writeTerm(sid: string, bytes: Uint8Array) {
   while (p.size > MAX_PENDING_BYTES && p.chunks.length > 1) p.size -= p.chunks.shift()!.length;
 }
 
-export function attachTerminal(sid: string, term: Terminal, fit: FitAddon) {
-  terminals.set(sid, { term, fit });
+export function attachTerminal(sid: string, term: Terminal, fit: FitAddon, search: SearchAddon) {
+  terminals.set(sid, { term, fit, search });
   // The buffered start of the session is replayed but kept: React StrictMode (development) creates
   // the terminal twice and the second one needs the first prompt as well. It is dropped by
   // `discardPending` when the session goes away.

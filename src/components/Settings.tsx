@@ -271,7 +271,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             </div>
             <span className="set-upd-note">
               {info?.install_mode === "open_package"
-                ? "Opens the disk image; drag LinuxSSH into Applications to finish. Your connections, credentials and preferences are kept."
+                ? "Opens the disk image; drag The Only SSH into Applications to finish. Your connections, credentials and preferences are kept."
                 : "Quietly removes the old version, installs to the chosen folder (by default the current install location) and starts the new one. Your connections, credentials and preferences are kept."}
             </span>
           </div>
@@ -280,7 +280,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         <div className="set-upd-paths">
           <div className="set-path-row">
             <span className="set-path-label">Update download folder</span>
-            <span className="set-path-val" title={updDir || "Temporary folder (LinuxSSH-update)"}>{updDir || "Default: temporary folder (LinuxSSH-update)"}</span>
+            <span className="set-path-val" title={updDir || "Temporary folder (The Only SSH-update)"}>{updDir || "Default: temporary folder (The Only SSH-update)"}</span>
             <button className="btn-mini" onClick={() => pickDir("linuxssh.updDir", setUpdDir)}>Choose folder</button>
             {updDir && <button className="btn-mini" onClick={() => resetDir("linuxssh.updDir", setUpdDir)}>Reset</button>}
           </div>

@@ -99,6 +99,17 @@ fn connect_failed(message: impl Into<String>) -> AppError {
     AppError::new(ErrorKind::ConnectFailed, message)
 }
 
+// Preserve host-key metadata and OS codes when annotating a failure for the UI.
+fn at_stage(stage: &'static str) -> impl FnOnce(AppError) -> AppError {
+    move |mut error| {
+        let details = error.details.get_or_insert_with(|| json!({}));
+        if let Some(object) = details.as_object_mut() {
+            object.entry("stage").or_insert(json!(stage));
+        }
+        error
+    }
+}
+
 /// Resolves `host` (IPv4/IPv6 literal with or without brackets, or a name) to all of its addresses.
 fn resolve(host: &str, port: u16, timeout: Duration) -> AppResult<Vec<SocketAddr>> {
     let name = host
@@ -160,7 +171,8 @@ fn tcp_connect(addrs: &[SocketAddr], label: &str, t: Timeouts) -> AppResult<TcpS
             ErrorKind::Timeout,
             format!("Connecting to {label} timed out"),
         ),
-        Some(e) => connect_failed(format!("Could not connect to {label}: {e}")),
+        Some(e) => connect_failed(format!("Could not connect to {label}: {e}"))
+            .with_details(json!({ "os_code": e.raw_os_error(), "refused": e.kind() == std::io::ErrorKind::ConnectionRefused })),
         None => connect_failed(format!("Could not connect to {label}")),
     })
 }
@@ -205,7 +217,7 @@ impl Link {
         timeouts: Timeouts,
         choice: HostKeyChoice<'_>,
     ) -> AppResult<Link> {
-        let tcp = tcp_connect(addrs, label, timeouts)?;
+        let tcp = tcp_connect(addrs, label, timeouts).map_err(at_stage("tcp"))?;
         let mut session = Session::new()
             .map_err(|e| AppError::other(format!("Could not create an SSH session: {e}")))?;
         session.set_timeout(timeouts.handshake_ms);
@@ -441,7 +453,7 @@ pub fn connect(
         timeouts,
     } = params;
     let label = format!("{}:{}", host.host, host.port);
-    let addrs = resolve(&host.host, host.port, timeouts.resolve)?;
+    let addrs = resolve(&host.host, host.port, timeouts.resolve).map_err(at_stage("resolve"))?;
 
     // Offer the key type on record first so the server presents the same kind of key again.
     let recorded = known.lookup(&host.host, host.port);
@@ -450,7 +462,7 @@ pub fn connect(
         .and_then(|k| k.key_type.as_deref())
         .and_then(knownhosts::pinned_algorithms);
     let choice = pinned.map_or(HostKeyChoice::Default, HostKeyChoice::Prefer);
-    let link = Link::open(&addrs, &label, timeouts, choice)?;
+    let link = Link::open(&addrs, &label, timeouts, choice).map_err(at_stage("handshake"))?;
     let link = verify_host_key(
         link,
         &host,
@@ -459,18 +471,20 @@ pub fn connect(
         &addrs,
         &label,
         timeouts,
-    )?;
+    )
+    .map_err(at_stage("host_key"))?;
     let Link { session, tcp, .. } = link;
 
-    authenticate(&session, &host, secret.as_deref())?;
+    authenticate(&session, &host, secret.as_deref()).map_err(at_stage("auth"))?;
 
     session.set_timeout(timeouts.operation_ms);
     // libssh2's own keepalive timer is deliberately left off: while it is armed, every blocking
     // wait is cut short at the next keepalive instead of lasting for the whole session timeout
     // (see `Worker::keepalive`, which sends the keepalives itself).
-    let mut channel = session.channel_session().map_err(|e| {
-        connect_failed(format!("Could not open a session channel: {}", e.message()))
-    })?;
+    let mut channel = session
+        .channel_session()
+        .map_err(|e| connect_failed(format!("Could not open a session channel: {}", e.message())))
+        .map_err(at_stage("shell"))?;
     channel
         .request_pty("xterm-256color", None, Some((cols, rows, 0, 0)))
         .map_err(|e| {
@@ -478,13 +492,17 @@ pub fn connect(
                 "The server refused the terminal request: {}",
                 e.message()
             ))
-        })?;
-    channel.shell().map_err(|e| {
-        connect_failed(format!(
-            "The server refused to start a shell: {}",
-            e.message()
-        ))
-    })?;
+        })
+        .map_err(at_stage("shell"))?;
+    channel
+        .shell()
+        .map_err(|e| {
+            connect_failed(format!(
+                "The server refused to start a shell: {}",
+                e.message()
+            ))
+        })
+        .map_err(at_stage("shell"))?;
     session.set_blocking(false);
 
     let sid = uuid::Uuid::new_v4().to_string();
@@ -578,6 +596,13 @@ mod unit_tests {
     }
 
     #[test]
+    fn preserves_the_innermost_connection_stage() {
+        let error = connect_failed("unreachable").with_details(json!({ "os_code": 65 }));
+        let error = at_stage("handshake")(at_stage("tcp")(error));
+        assert_eq!(error.details, Some(json!({"stage":"tcp", "os_code":65})));
+    }
+
+    #[test]
     fn accepted_key_must_match_the_presented_key() {
         let key = HostKey {
             key_type: "ssh-ed25519".into(),
@@ -622,9 +647,10 @@ mod unit_tests {
             key_type: "ssh-ed25519".into(),
             fingerprint: "SHA256:new".into(),
         };
-        let e = unknown_key_error(&host, &key);
+        let e = at_stage("host_key")(unknown_key_error(&host, &key));
         assert_eq!(e.kind, ErrorKind::HostKeyUnknown);
         let d = e.details.unwrap();
+        assert_eq!(d["stage"], "host_key");
         assert_eq!(d["host"], "example.com");
         assert_eq!(d["port"], 2222);
         assert_eq!(d["fingerprint"], "SHA256:new");

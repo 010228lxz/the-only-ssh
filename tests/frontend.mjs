@@ -1,3 +1,5 @@
+import { files } from "./files.mjs";
+import { productivity } from "./productivity.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
@@ -10,7 +12,8 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
   const browser = await engine.launch();
   try {
     const page = await browser.newPage({
-      viewport: { width: 1360, height: 900 }, timezoneId: "UTC", colorScheme: "light",
+      viewport: { width: 1440, height: 810 }, timezoneId: "UTC", colorScheme: "light",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
       reducedMotion: "reduce", deviceScaleFactor: 2,
     });
     page.setDefaultTimeout(5000);
@@ -39,10 +42,16 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await page.mouse.move(0, 0);
     const shot = async (name) => {
       await page.evaluate(() => document.fonts.ready);
+      if (process.env.TESTROOT) await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
       await page.screenshot({ path: "docs/assets/" + name + ".png", animations: "disabled" });
     };
     const settings = page.getByTitle("Settings", { exact: true });
     if (capture) {
+      // Simulate the native overlay outside the WebView only for documentation.
+      await page.addStyleTag({ content: `.tb-brand::before {
+        content:""; width:12px; height:12px; position:absolute; left:18px;
+        background:#ff5f57; box-shadow:20px 0 #febc2e,40px 0 #28c840; border-radius:50%;
+      }` });
       await shot("main-light");
       await settings.click();
       await page.getByText("Current version v" + config.version).waitFor();
@@ -51,7 +60,27 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await page.getByRole("button", { name: "Dark" }).click();
       await page.getByRole("button", { name: "Done" }).click();
       await page.mouse.move(0, 0);
+      await page.getByTitle("New terminal",{exact:true}).click();
+      await page.locator(".tb-menu").getByText("Build server",{exact:true}).click();
+      await page.locator(".tb-tab").first().click();
+      await page.getByTitle("Follow Shell",{exact:true}).first().click();
+      await page.locator(".files-table:visible").getByText("app.py").click();
+      await page.keyboard.press("Space");
+      await page.locator(".source-code").waitFor();
+      await page.mouse.move(0,0);
       await shot("main-dark");
+      await page.getByTitle("Open in SFTP tab",{exact:true}).first().click();
+      await page.locator(".folder-side").getByText("atlas",{exact:true}).waitFor();
+      await page.mouse.move(0,0);
+      await shot("sftp");
+      await page.getByTitle("Hide SFTP",{exact:true}).first().click();
+      await page.mouse.move(0,0);
+      await shot("terminal");
+      await page.keyboard.press("Meta+j");
+      await page.getByTitle("Close preview").click();
+      await page.getByTitle("Follow Shell",{exact:true}).first().click();
+      await page.locator(".tb-tab").nth(1).locator("button").click();
+      await page.locator(".tb-tab").nth(1).waitFor({state:"detached"});
     }
 
     const event = (name, payload) => page.evaluate(([n, data]) => window.emit(n, data), [name, payload]);
@@ -94,6 +123,17 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     const calls = await transfers();
     assert.equal(calls.length, 4);
     assert.deepEqual(calls[3], { ...calls[1], policy: "overwrite" });
+    assert.deepEqual(await page.evaluate(() => window.violations), []);
+    await page.getByTitle("Transfers", { exact: true }).click();
+    await page.getByRole("button", { name: "Clear completed" }).click();
+    await page.keyboard.press("Escape");
+    if (capture) {
+      await settings.click();
+      await page.getByRole("button", { name: "Light" }).click();
+      await page.getByRole("button", { name: "Done" }).click();
+    }
+    await files(page);
+    await productivity(page, capture ? shot : null);
     assert.deepEqual(await page.evaluate(() => window.violations), []);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " passed");

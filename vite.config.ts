@@ -11,6 +11,7 @@ export default defineConfig({
   },
   build: {
     target: "es2021",
+    rollupOptions: { output: { manualChunks: { xterm: ["@xterm/xterm", "@xterm/addon-fit", "@xterm/addon-search"] } } },
     outDir: "dist",
   },
 });

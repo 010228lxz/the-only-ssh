@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LinuxSSH — SSH, made to feel like an Apple app</title>
-<meta name="description" content="LinuxSSH: an open-source, macOS-style SSH client for Windows and macOS. Terminal on top, files below, agentless real-time monitoring, a complete dark theme and in-app settings. Tauri 2 + Rust + React.">
+<title>The Only SSH — SSH, made to feel like an Apple app</title>
+<meta name="description" content="The Only SSH: an open-source, macOS-style SSH client for Windows and macOS. Terminal on top, files below, agentless real-time monitoring, a complete dark theme and in-app settings. Tauri 2 + Rust + React.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230a84ff'/%3E%3Cstop offset='1' stop-color='%2364d2ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 22l10 10-10 10' stroke='white' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M34 42h12' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -149,7 +149,7 @@
   <div class="wrap nav-in">
     <a class="brand" href="#top">
       <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a84ff"/><stop offset="1" stop-color="#64d2ff"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg)"/><path d="M18 22l10 10-10 10" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 42h12" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
-      <span>LinuxSSH</span>
+      <span>The Only SSH</span>
     </a>
     <div class="nav-links">
       <a href="#features"><span>Features</span></a>
@@ -157,23 +157,22 @@
       <a href="#changelog"><span>Changelog</span></a>
       <a href="#download"><span>Download</span></a>
     </div>
-    <a class="nav-gh" href="https://github.com/majorOUC/LinuxSSH" target="_blank" rel="noopener"><span>GitHub</span></a>
+    <a class="nav-gh" href="https://github.com/010228lxz/the-only-ssh" target="_blank" rel="noopener"><span>GitHub</span></a>
   </div>
 </nav>
 
 <!-- ===== Hero ===== -->
 <header class="hero wrap" id="top">
-  <div class="pill"><i></i><span>v0.4.6 is out · Free and open source</span></div>
-  <h1>SSH, made to feel like<br><em>an Apple app.</em></h1>
-  <p class="sub">An open-source SSH client for Windows and macOS: the classic split view with the terminal on top and your files below, agentless real-time monitoring and a complete dark theme. A Rust core keeps the Windows installer at just over 4 MB.</p>
+  <div class="pill"><i></i><span>Independent fork · MIT License</span></div>
+  <h1>The Only <em>SSH</em></h1>
+  <p class="sub">An improved fork of <a href="https://github.com/majorOUC/LinuxSSH">LinuxSSH by wangmengzhe (majorOUC)</a>. Work with split terminals, remote files and live server metrics in a single desktop window.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_x64-setup.exe"><span>Windows installer</span></a>
-    <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_aarch64.dmg"><span>macOS (Apple silicon)</span></a>
-    <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/linuxssh.exe"><span>Windows portable build</span></a>
+    <a class="btn btn-primary" href="https://github.com/010228lxz/the-only-ssh#build-from-source"><span>Build from source</span></a>
+    <a class="btn btn-ghost" href="#preview"><span>Explore the interface</span></a>
   </div>
-  <div class="btn-note"><span>Windows 10/11 x64 · macOS 11+ (Apple silicon / Intel) · In-place upgrades keep your connections and credentials</span></div>
+  <div class="btn-note"><span>Windows 10/11 x64 · macOS 11+ (Apple silicon / Intel)</span></div>
   <figure class="shot-hero reveal">
-    <img src="assets/main-light.png" alt="LinuxSSH main window in the light theme: monitor sidebar on the left, terminal on top and file manager below">
+    <img src="assets/main-light.png" alt="The Only SSH main window in the light theme: monitor sidebar on the left, terminal on top and file manager below">
   </figure>
 </header>
 
@@ -228,7 +227,7 @@
     </div>
     <div class="duo">
       <figure class="frame reveal">
-        <img src="assets/main-dark.png" alt="LinuxSSH main window in the dark theme: monitor sidebar, terminal and file manager">
+        <img src="assets/main-dark.png" alt="The Only SSH main window in the dark theme: monitor sidebar, terminal and file manager">
         <figcaption><span>Dark theme</span><span>Every component restyled</span></figcaption>
       </figure>
       <figure class="frame reveal">
@@ -245,11 +244,18 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <h2>Changelog</h2>
-      <p>Every release and what changed in it</p>
+      <p>Changes in The Only SSH and the original LinuxSSH project</p>
     </div>
     <div class="tl">
       <div class="tl-item latest reveal">
-        <div class="tl-head"><span class="tl-ver">v0.4.6</span><span class="tl-badge">Latest</span><span class="tl-date">2026-12-15</span></div>
+        <div class="tl-head"><span class="tl-ver">The Only SSH</span><span class="tl-badge">Current branch</span></div>
+        <ul>
+          <li>Open SFTP in its own tab, dock it below a terminal or hide it while working.</li>
+          <li>Preview and edit remote files, save workspaces and find commands with the command palette.</li>
+        </ul>
+      </div>
+      <div class="tl-item reveal">
+        <div class="tl-head"><span class="tl-ver">v0.4.6</span><span class="tl-badge">Original LinuxSSH</span><span class="tl-date">2026-12-15</span></div>
         <ul>
           <li><span>Recursive folder upload: scans the local tree to total the size, creates remote directories level by level and shows aggregated progress as a single task; symlinks are skipped, uploads can be cancelled, and the terminal stays responsive during transfers</span></li>
           <li><span>New "Upload folder" toolbar button; drag a folder onto the panel to upload it recursively; fixed uploads that stalled at 0% and failed because a directory was read as a file</span></li>
@@ -327,7 +333,7 @@
       </div>
     </div>
     <div class="tl-more reveal">
-      <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases" target="_blank" rel="noopener"><span>All releases and the full changelog →</span></a>
+      <a class="btn btn-ghost" href="https://github.com/010228lxz/the-only-ssh/releases" target="_blank" rel="noopener"><span>All releases and the full changelog →</span></a>
     </div>
   </div>
 </section>
@@ -336,19 +342,16 @@
 <section id="download">
   <div class="wrap">
     <div class="dl-card reveal">
-      <div class="dl-ver"><span>Latest stable release v0.4.6</span></div>
-      <h2>Start managing your servers today</h2>
-      <p class="sub">Recursive folder upload · Selectable update and install directories · macOS for Apple silicon and Intel · Silent in-app updates on Windows</p>
+      <div class="dl-ver"><span>macOS and Windows</span></div>
+      <h2>Get The Only SSH</h2>
+      <p class="sub">Build your own copy or check the repository for published packages.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_x64-setup.exe"><span>Windows installer (4.5 MB)</span></a>
-        <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/linuxssh.exe"><span>Windows portable (13 MB)</span></a>
-        <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_aarch64.dmg"><span>macOS Apple silicon (8.9 MB)</span></a>
-        <a class="btn btn-ghost" href="https://github.com/majorOUC/LinuxSSH/releases/download/v0.4.6/LinuxSSH_0.4.6_x64.dmg"><span>macOS Intel (8.8 MB)</span></a>
+        <a class="btn btn-primary" href="https://github.com/010228lxz/the-only-ssh#build-from-source"><span>Build from source</span></a>
+        <a class="btn btn-ghost" href="https://github.com/010228lxz/the-only-ssh/releases"><span>View releases</span></a>
       </div>
       <div class="dl-meta">
         <span><span>Windows 10/11 x64 · macOS 11+</span></span>
         <span><span>WebView2 is installed automatically if missing</span></span>
-        <span><span>Unsigned: choose "Run anyway" in SmartScreen / right-click → Open on macOS</span></span>
         <span><span>MIT licensed</span></span>
       </div>
     </div>
@@ -367,11 +370,11 @@
 <!-- ===== Footer ===== -->
 <footer>
   <div class="wrap foot-in">
-    <span>LinuxSSH · Open-source SSH client</span>
-    <a href="https://github.com/majorOUC/LinuxSSH" target="_blank" rel="noopener"><span>Repository</span></a>
-    <a href="https://github.com/majorOUC/LinuxSSH/releases" target="_blank" rel="noopener"><span>All releases</span></a>
-    <a href="https://github.com/majorOUC/LinuxSSH/releases/tag/v0.4.6" target="_blank" rel="noopener"><span>v0.4.6 release notes</span></a>
-    <span class="right">MIT License · Maintained by majorOUC</span>
+    <span>The Only SSH · Open-source SSH client</span>
+    <a href="https://github.com/010228lxz/the-only-ssh" target="_blank" rel="noopener"><span>Repository</span></a>
+    <a href="https://github.com/010228lxz/the-only-ssh/releases" target="_blank" rel="noopener"><span>All releases</span></a>
+    <a href="https://github.com/majorOUC/LinuxSSH" target="_blank" rel="noopener">Original LinuxSSH by wangmengzhe (majorOUC)</a>
+    <span class="right">MIT License · Maintained by 010228lxz</span>
   </div>
 </footer>
 
