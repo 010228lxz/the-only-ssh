@@ -70,7 +70,7 @@ export async function productivity(page, shot) {
   assert.deepEqual(await writes(), []);
   await button("Insert into Terminal").click();
   assert.deepEqual(await writes(), [{ cmd: "term_write", sessionId: "demo", data: "journalctl -u atlas -n 50" }]);
-  await page.locator(".side-nav").getByText("Monitor").click();
+  await title("Monitor").click();
   await page.locator(".sp-conn-ip").waitFor();
   await title("Toggle sidebar").click();
   assert.equal(await page.locator(".side-drawer[inert]").count(), 1);
@@ -194,6 +194,10 @@ export async function productivity(page, shot) {
   await title("Maximize").waitFor();
   await page.locator(".welcome-host").first().click();
   await page.locator(".term-host:visible").click();
+  await press("Control+=");
+  assert.equal(await page.evaluate(() => localStorage.getItem("linuxssh.fontSize")), "17");
+  await press("Control+-");
+  assert.equal(await page.evaluate(() => localStorage.getItem("linuxssh.fontSize")), "16");
   await press("Control+k");
   await press("Control+f");
   await press("Control+c");

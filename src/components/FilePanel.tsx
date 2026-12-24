@@ -8,7 +8,8 @@ import { baseName, fmtPerm, fmtSize, fmtTime, joinRemote, parentDir } from "../u
 import { compareDirectory, fileAction, stageFiles, useFileLibrary, validName } from "../fileTools";
 import Inspector, { type Inspect } from "./Inspector";
 import Popover, { below, type Anchor } from "./Popover";
-import { isMac, terminals } from "../util";
+import { terminals } from "../util";
+import { actionFor } from "../shortcuts";
 import {
   Eye,
   Folder,
@@ -486,16 +487,16 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   function keydown(e: React.KeyboardEvent) {
     if ((e.target as Element).closest("input,textarea,button,.inspector") || menu || e.nativeEvent.isComposing)
       return;
-    const mod = isMac() ? e.metaKey : e.ctrlKey;
+    const action = actionFor(e.nativeEvent, "files");
     const key = e.key.toLowerCase();
-    if (mod && e.shiftKey && e.code === "Period") setHidden(!hidden);
-    else if (mod && key === "a") setSelected(rows.map((f) => f.path));
-    else if (mod && key === "c") copy();
-    else if (mod && key === "v" && clipboard) stage("copy", sid, clipboard);
-    else if (mod && key === "d" && chosen.length) stage("duplicate");
-    else if (mod && key === "i" && one) inspect(one, "info");
-    else if (key === "enter" && one && !active.editing) setRename(one);
-    else if (key === " " && one && !active.editing) inspector ? setInspector(null) : inspect(one);
+    if (action === "hidden") setHidden(!hidden);
+    else if (action === "selectFiles") setSelected(rows.map((f) => f.path));
+    else if (action === "copyFiles") copy();
+    else if (action === "pasteFiles" && clipboard) stage("copy", sid, clipboard);
+    else if (action === "duplicate" && chosen.length) stage("duplicate");
+    else if (action === "info" && one) inspect(one, "info");
+    else if (action === "rename" && one && !active.editing) setRename(one);
+    else if (action === "preview" && one && !active.editing) inspector ? setInspector(null) : inspect(one);
     else if (key === "escape" && !active.editing) {
       setInspector(null);
       setDiff(null);

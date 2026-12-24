@@ -1,14 +1,13 @@
 import { useState } from "react";
-import { Activity, Wrench, CodeXml, LayoutGrid, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { Wrench, CodeXml, LayoutGrid, Pencil, Plus, Server, Trash2 } from "lucide-react";
 import { useStore } from "../store";
 import { type Snippet, type Workspace, capture } from "../layout";
 import { terminals } from "../util";
 
 const sections = [
   { key: "hosts", name: "Hosts", icon: Server },
-  { key: "monitor", name: "Monitor", icon: Activity },
-  { key: "snippets", name: "Snippets", icon: CodeXml },
   { key: "workspaces", name: "Workspaces", icon: LayoutGrid },
+  { key: "snippets", name: "Snippets", icon: CodeXml },
 ] as const;
 
 export function SidebarMenu() {
@@ -16,9 +15,9 @@ export function SidebarMenu() {
   const active = useStore(s => s.sessions.find(x => x.id === s.activeId));
   return <nav className="side-nav" aria-label="Sidebar sections">
     {sections.map(({ key, name, icon: Icon }) => <button key={key} aria-pressed={mode === key}
-      onClick={() => useStore.setState({ sideMode: key })}><Icon size={17} />{name}</button>)}
+      onClick={() => useStore.setState({ sideMode: mode === key ? "recent" : key })}><Icon size={20} />{name}</button>)}
     {active?.connected && !active.local && <button onClick={() => useStore.getState().openTool({kind:"operations",sid:active.id})}>
-      <Wrench size={17}/>Server Tools</button>}
+      <Wrench size={20}/>Server Tools</button>}
   </nav>;
 }
 

@@ -1,9 +1,11 @@
 import { useStore } from "../store";
+import { Signal, Activity } from "lucide-react";
 import { fmtSize } from "../util";
 
 export default function StatusBar() {
-  const { sessions, activeId, transfers, monitor } = useStore();
+  const { sessions, activeId, transfers, monitor, hosts, sideMode, sidebar } = useStore();
   const active = sessions.find((s) => s.id === activeId) ?? null;
+  const host = hosts.find(h => h.id === active?.hostId);
   const mon = active ? monitor[active.hostId] : undefined;
   const running = transfers.filter((t) => !t.done);
   const failed = transfers.filter((t) => t.done && t.error && t.errorKind !== "cancelled");
@@ -15,16 +17,18 @@ export default function StatusBar() {
         <span className={`dot ${active?.connected ? "on" : ""}`} />
         {active ? (
           active.connected ? (
-            active.local ? <span>Local shell</span> : <span>Connected · {active.latency} ms</span>
+            active.local ? <span>Local shell</span> : <>
+              <span>Connected</span>
+              {host && !shown && <span className="status-address" title={host.username + "@" + host.host}>{host.username}@{host.host}</span>}
+              <span className="status-latency"><Signal size={17} />{active.latency} ms</span>
+            </>
           ) : (
             <span>Disconnected</span>
           )
         ) : (
           <span>Not connected</span>
         )}
-        {mon?.stats && active?.connected && (
-          <span className="sb-cpu">CPU {mon.stats.cpu.toFixed(0)}%</span>
-        )}
+
       </div>
       <div className="sb-mid">
         {shown && (
@@ -55,7 +59,13 @@ export default function StatusBar() {
           </div>
         )}
       </div>
-      <div className="sb-right">UTF-8 · xterm-256color</div>
+      {!shown && mon?.stats && active?.connected && (!sidebar || sideMode !== "monitor") && (
+        <div className="status-usage">
+          <Activity size={17} /> CPU <b>{mon.stats.cpu.toFixed(0)}%</b>
+          {mon.stats.mem_total > 0 && <>Memory <b>{Math.round(mon.stats.mem_used / mon.stats.mem_total * 100)}%</b></>}
+        </div>
+      )}
+      <div className="sb-right">UTF-8　xterm-256color</div>
     </div>
   );
 }

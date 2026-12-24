@@ -15,10 +15,11 @@ import ConnectDialog from "./components/ConnectDialog";
 import HostKeyDialog from "./components/HostKeyDialog";
 import SshConfigEditor from "./components/SshConfigEditor";
 import Settings from "./components/Settings";
+import { useShortcutLabel } from "./shortcuts";
 import { useStore } from "./store";
 import * as api from "./api";
 import { errorMessage } from "./errors";
-import { DEFAULT_GROUP, b64ToBytes, writeTerm, isMac } from "./util";
+import { DEFAULT_GROUP, b64ToBytes, writeTerm, isMac, terminals } from "./util";
 import logo from "./assets/logo.png";
 import type {
   MonitorErrorPayload,
@@ -54,6 +55,8 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
 
 export default function App() {
   useShortcuts();
+  const paletteLabel = useShortcutLabel("palette");
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const { ask, prompt } = useConflictQueue();
   const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, openDialog, view, sidebarWidth, setSidebarWidth, hosts, hostsError, connect } = useStore();
   const { sidebar, activeId, connectionError, tool, restoring, workspaces, restore, connecting, openTool } = useStore();
@@ -196,8 +199,9 @@ export default function App() {
     const rect = el.getBoundingClientRect();
     const startY = e.clientY;
     const startSplit = active?.fileSplit ?? split;
+    const height = el.querySelector(".split-view")?.clientHeight || rect.height;
     const move = (ev: MouseEvent) => {
-      setSplit(startSplit + ((ev.clientY - startY) / rect.height) * 100);
+      setSplit(startSplit + ((ev.clientY - startY) / height) * 100);
     };
     const up = () => {
       window.removeEventListener("mousemove", move);
@@ -226,25 +230,33 @@ export default function App() {
 
   const blocked = !!(tool || connecting.length || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
   const desktop = useRef<HTMLDivElement>(null);
+  const settingsWasOpen = useRef(false);
   useEffect(() => {
     desktop.current?.toggleAttribute("inert", blocked);
-  }, [blocked]);
+    if (settingsWasOpen.current && !blocked && activeId && view === "terminal") {
+      const search = desktop.current?.querySelector<HTMLInputElement>(".term-find input");
+      if (search) search.focus();
+      else terminals.get(activeId)?.term.focus();
+    }
+    settingsWasOpen.current = setOpen;
+  }, [blocked, setOpen, activeId, view]);
 
   return (
     <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && sessions.length ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
       <div ref={desktop} className="window-content">
-      <TitleBar onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />
+      <TitleBar footer={sidebar ? footer : null} onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />
       <div className="body">
         {sessions.length > 0 && (
           <>
             <div className="side-drawer" ref={node => node?.toggleAttribute("inert", !sidebar)}>
               <Sidebar />
+              <div className="sidebar-footer" ref={setFooter} />
             </div>
             <div
               className="side-resizer"
               title="Drag to resize the sidebar, double-click to reset"
               onMouseDown={startSideDrag}
-              onDoubleClick={() => setSidebarWidth(248)}
+              onDoubleClick={() => setSidebarWidth(272)}
             />
           </>
         )}
@@ -297,13 +309,13 @@ export default function App() {
                 New Connection
               </button></div>
               <button className="welcome-tip" onClick={() => openTool({ kind: "palette" })}>
-                <Search size={14} /> Search hosts and commands <kbd>{isMac() ? "⌘K" : "Ctrl ⇧ K"}</kbd>
+                <Search size={14} /> Search hosts and commands {paletteLabel && <kbd>{paletteLabel}</kbd>}
               </button>
             </div>
           )}
+          <StatusBar />
         </div>
       </div>
-      <StatusBar />
       </div>
       {connecting.length > 0 && !dialog && <div className="modal-mask connecting">
         <div className="modal" role="status">{restoring

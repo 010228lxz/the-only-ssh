@@ -1,3 +1,6 @@
+import { appearance } from "./appearance.mjs";
+import { paneDrag } from "./pane-drag.mjs";
+import { shortcuts } from "./shortcuts.mjs";
 import { advanced } from "./advanced.mjs";
 import { files } from "./files.mjs";
 import { productivity } from "./productivity.mjs";
@@ -37,9 +40,30 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     });
     await page.goto("http://localhost/");
     await page.getByText("Web server", { exact: true }).click();
+    await page.locator(".shell-only").waitFor();
+    await page.locator(".recent-hosts").waitFor();
+    const preview = process.env.TESTROOT ? async (name, dragging = false) => {
+      if (!dragging) await page.mouse.move(0,0);
+      await page.evaluate(() => document.fonts.ready);
+      // Wait for the resize observer, renderer and scrollback reflow.
+      await page.evaluate(() => new Promise(done =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+      await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
+    } : null;
+    await appearance(page, preview);
+    await shortcuts(page);
+    if (preview && !capture) {
+      await page.getByTitle("Settings", {exact:true}).click();
+      await page.getByRole("button", {name:"Shortcuts", exact:true}).click();
+      await preview("keybindings");
+      await page.getByRole("button", {name:"Done", exact:true}).click();
+    }
+    await page.getByTitle("Toggle SFTP").click();
+    await page.getByTitle("Monitor", {exact:true}).click();
     await page.locator(".files-table").getByText("app.py").waitFor();
     await page.locator(".xterm-rows").getByText("localhost:8000", { exact: false }).first().waitFor();
     await page.getByText("/var", { exact: true }).waitFor();
+    if (preview) await preview("docked-light");
     await page.mouse.move(0, 0);
     const shot = async (name) => {
       await page.evaluate(() => document.fonts.ready);
@@ -50,7 +74,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     if (capture) {
       // Simulate the native overlay outside the WebView only for documentation.
       await page.addStyleTag({ content: `.tb-brand::before {
-        content:""; width:12px; height:12px; position:absolute; left:18px;
+        content:""; width:13px; height:13px; position:absolute; left:26px;
         background:#ff5f57; box-shadow:20px 0 #febc2e,40px 0 #28c840; border-radius:50%;
       }` });
       await shot("main-light");
@@ -61,9 +85,17 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await shot("server-tools");
       await page.keyboard.press("Escape");
       await settings.click();
-      await page.getByText("Current version v" + config.version).waitFor();
+      await page.getByRole("button", {name:"Shortcuts", exact:true}).click();
+      await page.mouse.move(0, 0);
+      await shot("keybindings");
+      await page.getByRole("button", {name:"Appearance", exact:true}).click();
+      const linked = page.getByRole("checkbox", {name:"Sync terminal theme with app"});
+      await linked.uncheck();
+      await page.getByRole("group", {name:"App theme"}).getByRole("button", {name:"Frosted matte glass"}).click();
+      await page.getByRole("group", {name:"Terminal theme"}).getByRole("button", {name:"Pure black"}).click();
       await page.mouse.move(0, 0);
       await shot("settings");
+      await linked.check();
       await page.getByRole("button", { name: "Dark" }).click();
       await page.getByRole("button", { name: "Done" }).click();
       await page.mouse.move(0, 0);
@@ -81,8 +113,10 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await page.mouse.move(0,0);
       await shot("sftp");
       await page.getByTitle("Hide SFTP",{exact:true}).first().click();
+      await page.getByTitle("Monitor", {exact:true}).click();
       await page.mouse.move(0,0);
       await shot("terminal");
+      await page.getByTitle("Monitor", {exact:true}).click();
       await page.keyboard.press("Meta+j");
       await page.getByTitle("Close preview").click();
       await page.getByTitle("Follow Shell",{exact:true}).first().click();
@@ -143,6 +177,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await productivity(page, capture ? shot : null);
     assert.deepEqual(await page.evaluate(() => window.violations), []);
     await advanced(page);
+    await paneDrag(page, preview);
     assert.deepEqual(await page.evaluate(() => window.violations), []);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " passed");

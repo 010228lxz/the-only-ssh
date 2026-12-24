@@ -5,6 +5,7 @@ import { initTheme } from "./theme";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 import "./desktop.css";
+import "./appearance.css";
 
 initTheme();
 

@@ -6,6 +6,8 @@ mod fsutil;
 mod hosts;
 mod knownhosts;
 mod local;
+#[cfg(target_os = "macos")]
+mod mac_menu;
 mod monitor;
 mod ssh;
 mod sshconfig;
@@ -508,6 +510,7 @@ fn main() {
             }
             #[cfg(target_os = "macos")]
             {
+                mac_menu::install(app)?;
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = window_vibrancy::apply_vibrancy(
                         &win,
@@ -522,6 +525,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            mac_menu::set_font_menu_shortcuts,
             local::open_local,
             sync::sync_file,
             list_hosts,

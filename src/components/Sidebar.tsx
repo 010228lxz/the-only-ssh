@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { fmtSize, fmtSizeShort } from "../util";
-import logo from "../assets/logo.png";
+import { useShortcutLabel } from "../shortcuts";
 import { Library, SidebarMenu } from "./Library";
 import FileTree from "./FileTree";
-import { Folder, Star, Info, Activity } from "lucide-react";
+import { Folder, Star, Info, Activity, Search, Globe, Server, Plus } from "lucide-react";
 import { useFileLibrary } from "../fileTools";
 import { Sparkline } from "./MonitorPanel";
 
@@ -111,7 +111,7 @@ function SideMonitorPanel() {
                     <span className="sp-label">
                       CPU<span>{st.cpu.toFixed(0)}%</span>
                     </span>
-                    <Sparkline data={m!.cpuHist} max={100} color="#0a84ff" id="sp-cpu" />
+                    <Sparkline data={m!.cpuHist} max={100} color="var(--green)" id="sp-cpu" />
                   </div>
                 </button>
                 <BarRow
@@ -266,14 +266,40 @@ function SideMonitorPanel() {
   );
 }
 
+const recentKey = "linuxssh.recentHosts";
+function readRecent(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(recentKey) || "[]");
+    return Array.isArray(saved) ? saved.filter(id => typeof id === "string").slice(0, 6) : [];
+  } catch { return []; }
+}
+
+function SidebarSearch() {
+  const palette = useShortcutLabel("palette");
+  return <button className="sidebar-search" title="Search hosts and commands"
+    onClick={() => useStore.getState().openTool({kind:"palette"})}>
+    <Search size={19} />Search{palette && <kbd>{palette}</kbd>}
+  </button>;
+}
+
 export default function Sidebar() {
-  const { sessions, activeId, sideMode, view, files, listFiles, sidebarWidth } = useStore();
+  const { sessions, activeId, sideMode, view, files, listFiles, sidebarWidth, hosts, connect, openDialog } = useStore();
   const favorites = useFileLibrary((s) => s.favorites);
   const active = sessions.find((s) => s.id === activeId);
+  const [recent, setRecent] = useState(readRecent);
+  const currentHost = active?.connected && !active.local ? active.hostId : null;
+  useEffect(() => {
+    if (!currentHost || recent[0] === currentHost) return;
+    const next = [currentHost, ...recent.filter(id => id !== currentHost)].slice(0, 6);
+    setRecent(next);
+    localStorage.setItem(recentKey, JSON.stringify(next));
+  }, [currentHost, recent]);
+  const recentHosts = recent.flatMap(id => hosts.filter(h => h.id === id));
   if (active && view === "sftp") {
     const go = (path: string) => listFiles(active.id, path);
     return (
       <aside className="sidebar folder-side">
+        <SidebarSearch />
         <div className="sidebar-brand">
           <Folder size={21} />
           {active.title}
@@ -305,12 +331,22 @@ export default function Sidebar() {
   }
   return (
     <aside className="sidebar">
-      <div className="sidebar-brand">
-        <img src={logo} alt="" />
-        The Only SSH
-      </div>
+      <SidebarSearch />
       <SidebarMenu />
-      {sideMode === "monitor" ? <SideMonitorPanel /> : <Library key={sideMode} />}
+      {sideMode === "monitor" ? <SideMonitorPanel /> : sideMode === "recent" ? (
+        <section className="recent-hosts">
+          <div className="side-heading">{recentHosts.length ? "Recent hosts" : "Saved hosts"}
+            <button className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
+          </div>
+          {(recentHosts.length ? recentHosts : hosts).map(h => (
+            <button key={h.id} aria-current={active?.hostId === h.id} title={h.username + "@" + h.host + ":" + h.port}
+              onClick={() => connect(h.id)}>
+              {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
+              <span>{h.name}<small>{h.username}@{h.host}</small></span>
+            </button>
+          ))}
+        </section>
+      ) : <Library key={sideMode} />}
       {sideMode === "monitor" && active && !active.connected && (
         <div className="side-disconnected">
           Disconnected

@@ -35,6 +35,7 @@ export async function advanced(page) {
   await button("Trust and connect").click();
   await page.getByPlaceholder("Enter the key passphrase").fill("gateway");
   await button("Connect").click();
+  await page.getByTitle("Monitor", {exact:true}).click();
   await page.getByTitle("Inspect processes").click();
   await page.locator(".proc-table").waitFor();
   await page.getByText("Back to terminal", { exact: false }).click();

@@ -5,15 +5,12 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
 import * as api from "../api";
 import { errorMessage } from "../errors";
-import { getThemePref, setThemePref, type ThemePref } from "../theme";
+import Appearance from "./Appearance";
+import Shortcuts from "./Shortcuts";
 import { cmpVer, isWindows } from "../util";
 import type { Host, UpdateInfo } from "../types";
 
-const OPTS: { v: ThemePref; label: string }[] = [
-  { v: "system", label: "Follow system" },
-  { v: "light", label: "Light" },
-  { v: "dark", label: "Dark" },
-];
+const pages = ["Appearance", "Shortcuts", "Connections", "Updates"] as const;
 
 interface UpdState {
   kind: "idle" | "checking" | "latest" | "newer" | "found" | "downloading" | "ready" | "error";
@@ -26,7 +23,7 @@ interface UpdState {
 
 export default function Settings({ onClose }: { onClose: () => void }) {
   const { hosts, hostsError, saveHost, deleteHost, showToast } = useStore();
-  const [pref, setPref] = useState<ThemePref>(getThemePref());
+  const [page, setPage] = useState<typeof pages[number]>("Appearance");
   const [ver, setVer] = useState("");
   const [upd, setUpd] = useState<UpdState>({ kind: "idle" });
   const [editId, setEditId] = useState<string | null>(null);
@@ -52,6 +49,17 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     getVersion().then(setVer).catch(() => setVer(""));
   }, []);
+
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (page === "Connections" && editId) setEditId(null);
+      else if (page === "Connections" && delId) setDelId(null);
+      else onClose();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [page, editId, delId, onClose]);
 
   const check = async () => {
     setUpd({ kind: "checking" });
@@ -137,27 +145,23 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal settings-modal">
-        <div className="modal-title op-line">Settings<button className="btn-ghost" onClick={() => {onClose(); useStore.getState().openTool({kind:"sync"});}}>Folder Sync…</button></div>
-
-        <div className="set-section">Appearance</div>
-        <div className="seg">
-          {OPTS.map((o) => (
-            <button
-              key={o.v}
-              className={pref === o.v ? "seg-on" : ""}
-              onClick={() => {
-                setPref(o.v);
-                setThemePref(o.v);
-              }}
-            >
-              {o.label}
-            </button>
-          ))}
+      <div className="modal settings-modal" role="dialog" aria-label="Settings" aria-modal="true">
+        <div className="modal-title op-line">
+          <span>Settings</span>
+          <button className="btn-ghost" onClick={() => {
+            onClose();
+            useStore.getState().openTool({kind:"sync"});
+          }}>Folder Sync…</button>
         </div>
-        <div className="set-hint">“Follow system” switches automatically with your OS light/dark setting. Your choice applies immediately and is saved on this device.</div>
 
-        <div className="set-section">Connections</div>
+        <nav className="settings-tabs" aria-label="Settings sections">
+          {pages.map(name => <button key={name} autoFocus={name === "Appearance"}
+            aria-pressed={name === page} onClick={() => setPage(name)}>{name}</button>)}
+        </nav>
+        <div className="settings-page" key={page}>
+        {page === "Appearance" && <Appearance />}
+        {page === "Shortcuts" && <Shortcuts />}
+        {page === "Connections" && <>
         {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
         <div className="set-hosts">
           {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}
@@ -178,7 +182,6 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                     onChange={(e) => setEditName(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commitRename(h);
-                      if (e.key === "Escape") setEditId(null);
                     }}
                   />
                   <button className="btn-mini primary" onClick={() => commitRename(h)}>Save</button>
@@ -218,7 +221,8 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         </div>
         <div className="set-hint">Renaming only changes the display name and tab title. Deleting removes the connection and its saved credentials and closes its open sessions.</div>
 
-        <div className="set-section">Updates</div>
+        </>}
+        {page === "Updates" && <>
         <div className="set-upd">
           <span className="set-ver">Current version v{ver || "…"}</span>
           <button className="btn-mini" disabled={upd.kind === "checking"} onClick={check}>
@@ -295,6 +299,8 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         </div>
         <div className="set-hint">Updates come from GitHub Releases. In-app updates require a trusted maintainer signature and a matching SHA-256 checksum. Downloaded installers stay in the chosen folder.</div>
 
+        </>}
+        </div>
         <div className="modal-btns">
           <button className="btn-primary" onClick={onClose}>Done</button>
         </div>

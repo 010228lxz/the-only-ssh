@@ -28,6 +28,43 @@ export function addPane(tabs: Pane[], sid: string, split?: Split, replace?: stri
   });
 }
 
+export type PaneEdge = "top" | "bottom" | "left" | "right";
+export type PaneDrop =
+  | { kind: "tab"; index: number }
+  | { kind: "split"; target: string; edge: PaneEdge }
+  | { kind: "swap"; target: string };
+
+// A tab drag preserves the complete split tree. A pane drag moves one session.
+// Tab insertion points refer to the strip before the source is removed.
+export function movePane(tabs: Pane[], sid: string, wholeTab: boolean, drop: PaneDrop): Pane[] {
+  const from = tabs.findIndex(tab => leaves(tab).includes(sid));
+  if (from < 0) return tabs;
+  const source = wholeTab ? tabs[from] : sid;
+  if (drop.kind === "tab") {
+    const index = drop.index - Number(source === tabs[from] && from < drop.index);
+    if (source === tabs[from] && from === index) return tabs;
+    const next = updateTabs(tabs, source, null);
+    next.splice(index, 0, source);
+    return next;
+  }
+  const { target } = drop;
+  if (leaves(source).includes(target) || !tabs.some(t => leaves(t).includes(target))) return tabs;
+  if (drop.kind === "swap") {
+    if (wholeTab) return tabs;
+    const swap = (p: Pane): Pane => {
+      if (typeof p === "string") return p === target ? sid : p === sid ? target : p;
+      const a = swap(p.a), b = swap(p.b);
+      return a === p.a && b === p.b ? p : { ...p, a, b };
+    };
+    return tabs.map(swap);
+  }
+  const before = drop.edge === "left" || drop.edge === "top";
+  return updateTabs(updateTabs(tabs, source, null), target, {
+    axis: drop.edge === "left" || drop.edge === "right" ? "right" : "down",
+    ratio: .5, a: before ? source : target, b: before ? target : source,
+  });
+}
+
 export interface SavedPane {
   hostId: string;
   path: string;

@@ -26,7 +26,10 @@ pub struct Snapshot {
 impl Snapshot {
     fn validate(&self) -> AppResult<()> {
         if self.version != 1
-            || !matches!(self.theme.as_str(), "system" | "light" | "dark")
+            || !matches!(
+                self.theme.as_str(),
+                "system" | "light" | "dark" | "black" | "glass"
+            )
             || !(200..=440).contains(&self.sidebar_width)
             || self.hosts.len() > 2000
         {
@@ -106,6 +109,23 @@ pub async fn sync_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sync_accepts_only_supported_app_themes() {
+        let mut snapshot = Snapshot {
+            version: 1,
+            theme: String::new(),
+            sidebar_width: 272,
+            edit_default: false,
+            hosts: vec![],
+        };
+        for theme in ["system", "light", "dark", "black", "glass"] {
+            snapshot.theme = theme.into();
+            snapshot.validate().unwrap();
+        }
+        snapshot.theme = "unknown".into();
+        assert!(snapshot.validate().is_err());
+    }
+
     #[test]
     fn sync_refuses_secret_fields_and_stale_overwrites() {
         let tmp = tempfile::tempdir().unwrap();

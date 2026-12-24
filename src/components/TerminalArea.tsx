@@ -1,37 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SearchAddon } from "@xterm/addon-search";
 import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch } from "lucide-react";
 import { directoryFromOSC, leaves, type Pane, type Branch } from "../layout";
+import { startPaneDrag } from "../paneDrag";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { useStore } from "../store";
-import { attachTerminal, detachTerminal, isMac, terminals, sessionTitle } from "../util";
+import { attachTerminal, detachTerminal, terminals, sessionTitle } from "../util";
+import { actionFor, keyCombination } from "../shortcuts";
 import * as api from "../api";
 import type { SessionInfo } from "../types";
 
-const TERM_THEME = {
-  background: "#13161B",
-  foreground: "#e4e4e7",
-  cursor: "#65baff",
-  cursorAccent: "#13161B",
-  selectionBackground: "rgba(10,132,255,0.35)",
-  black: "#3a3a3c",
-  red: "#ff6b6b",
-  green: "#78e99a",
-  yellow: "#ffd60a",
-  blue: "#75c8ff",
-  magenta: "#bf5af2",
-  cyan: "#64d2ff",
-  white: "#e4e4e7",
-  brightBlack: "#929bae",
-  brightRed: "#ff8a8a",
-  brightGreen: "#5de374",
-  brightYellow: "#ffe34d",
-  brightBlue: "#8abcff",
-  brightMagenta: "#d18cf5",
-  brightCyan: "#8ee0ff",
-  brightWhite: "#ffffff",
-};
+import { terminalThemes, useAppearance } from "../theme";
 
 function copySelection(term: Terminal) {
   const sel = term.getSelection();
@@ -55,13 +35,15 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
 
   useEffect(() => {
     const el = ref.current!;
+    const appearance = useAppearance.getState();
     const term = new Terminal({
       fontFamily: "SFMono-Regular, Menlo, Monaco, 'Cascadia Code', 'JetBrains Mono', Consolas, 'Courier New', monospace",
-      fontSize: 15,
-      lineHeight: 1.17,
+      fontSize: appearance.fontSize,
+      lineHeight: 1.32,
       cursorBlink: false,
       scrollback: 8000,
-      theme: TERM_THEME,
+      theme: terminalThemes[appearance.palette],
+      allowTransparency: true,
       allowProposedApi: true,
     });
     const fit = new FitAddon();
@@ -89,31 +71,17 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       api.termWrite(session.id, d).catch(() => {});
     });
 
-    // Copy/paste key bindings (Windows Terminal conventions):
-    // Ctrl+Shift+C/V always copy/paste; Ctrl+C copies when there is a selection and sends SIGINT otherwise;
-    // Ctrl+V / Shift+Insert paste; Ctrl+Insert copies
+    // Read the current bindings here so remapping never remounts a terminal.
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
-      const key = e.key.toLowerCase();
-      const mac = isMac();
-      const ctrl = (e.ctrlKey || (mac && e.metaKey)) && !e.altKey;
-      // preventDefault blocks the browser's native paste/copy events so they do not stack with term.paste and paste twice
-      const handle = (fn: () => void) => {
-        e.preventDefault();
-        fn();
-        return false;
-      };
-      if (ctrl && e.shiftKey && key === "c") return handle(() => copySelection(term));
-      if (ctrl && e.shiftKey && key === "v") return handle(() => pasteClipboard(term));
-      if (ctrl && !e.shiftKey && key === "c") {
-        if (mac && e.metaKey) return handle(() => copySelection(term));
-        if (term.hasSelection()) return handle(() => copySelection(term));
-        return true;
-      }
-      if (ctrl && !e.shiftKey && key === "v") return handle(() => pasteClipboard(term));
-      if (e.shiftKey && e.key === "Insert") return handle(() => pasteClipboard(term));
-      if (ctrl && e.key === "Insert") return handle(() => copySelection(term));
-      return true;
+      const action = actionFor(e, "terminal");
+      // Without a selection Ctrl+C must still reach the shell as an interrupt.
+      const copy = action === "copy" || (term.hasSelection() && keyCombination(e) === "Ctrl+C");
+      if (!copy && action !== "paste") return true;
+      e.preventDefault(); // Avoid a second paste from the native browser event.
+      if (copy) copySelection(term);
+      else pasteClipboard(term);
+      return false;
     });
     let resizeTimer: number | undefined;
     term.onResize(({ cols, rows }) => {
@@ -123,14 +91,24 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       }, 150);
     });
 
-    const ro = new ResizeObserver(() => {
-      if (el.offsetParent !== null && el.clientWidth > 0 && el.clientHeight > 0 && !el.closest("[inert]")) {
-        try { fit.fit(); } catch { /* ignore */ }
+    const fitVisible = () => {
+      if (el.offsetParent !== null && el.clientWidth && el.clientHeight && !el.closest(".term-region[inert]")) {
+        fit.fit();
+      }
+    };
+    const ro = new ResizeObserver(fitVisible);
+    ro.observe(el);
+    // Changing renderer options preserves scrollback, selection and the PTY.
+    const unsubscribe = useAppearance.subscribe((next, last) => {
+      if (next.palette !== last.palette) term.options.theme = terminalThemes[next.palette];
+      if (next.fontSize !== last.fontSize) {
+        term.options.fontSize = next.fontSize;
+        fitVisible();
       }
     });
-    ro.observe(el);
 
     return () => {
+      unsubscribe();
       ro.disconnect();
       if (resizeTimer) window.clearTimeout(resizeTimer);
       detachTerminal(session.id);
@@ -141,16 +119,17 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
 
   useEffect(() => {
     if (active) {
-      requestAnimationFrame(() => {
+      const frame = requestAnimationFrame(() => {
         const r = terminals.get(session.id);
         if (r) {
           try { r.fit.fit(); } catch { /* ignore */ }
-          if (!document.querySelector(".modal-mask, .term-find")) {
+          if (!document.querySelector(".modal-mask, .term-find, .files-card :is(input, textarea):focus")) {
             r.term.focus();
             ref.current?.closest("section")?.scrollIntoView({ block: "nearest", inline: "nearest" });
           }
         }
       });
+      return () => cancelAnimationFrame(frame);
     }
   }, [active, session.id]);
 
@@ -168,6 +147,7 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
 }
 
 function FindBar({ sid }: { sid: string }) {
+  const light = useAppearance(state => state.palette === "light");
   const [query, setQuery] = useState("");
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
@@ -201,8 +181,8 @@ function FindBar({ sid }: { sid: string }) {
       const options = {
         regex, wholeWord, caseSensitive: exact || regex, incremental: direction === "initial",
         decorations: {
-          matchBackground: "#694d28", matchOverviewRuler: "#e5ad56",
-          activeMatchBackground: "#2562a6", activeMatchColorOverviewRuler: "#70bbff",
+          matchBackground: light ? "#ffe39f" : "#694d28", matchOverviewRuler: "#e5ad56",
+          activeMatchBackground: light ? "#a4d6ff" : "#2562a6", activeMatchColorOverviewRuler: "#70bbff",
         },
       };
       if (direction === "prev") r.search.findPrevious(query, options);
@@ -212,7 +192,7 @@ function FindBar({ sid }: { sid: string }) {
       setInvalid(true);
     }
   };
-  useEffect(() => { find("initial"); }, [sid, query, regex, wholeWord, exact]);
+  useEffect(() => { find("initial"); }, [sid, query, regex, wholeWord, exact, light]);
   return <div className="term-find" role="search" onKeyDown={e => {
     if (e.key === "Escape") close();
     if (e.key === "Enter" && e.target instanceof HTMLInputElement) find(e.shiftKey ? "prev" : "next");
@@ -236,6 +216,12 @@ function styleFor(box: Box) {
 
 // Compute geometry instead of nesting terminal components. A split, detach or
 // close must never remount another session and lose its scrollback.
+function minExtent(pane: Pane, axis: Branch["axis"]): number {
+  if (typeof pane === "string") return axis === "right" ? 240 : 128;
+  const a = minExtent(pane.a, axis), b = minExtent(pane.b, axis);
+  return pane.axis === axis ? Math.max(a / pane.ratio, b / (1 - pane.ratio)) : Math.max(a, b);
+}
+
 function positions(root: Pane) {
   const boxes = new Map<string, Box>();
   const dividers: { branch: Branch; box: Box }[] = [];
@@ -253,8 +239,8 @@ function positions(root: Pane) {
     visit(p.b, { ...box, [size]: box[size] - part, [offset]: next });
   }
   visit(root, { left: 0, top: 0, width: 100, height: 100 });
-  const minWidth = Math.ceil(21800 / Math.min(...Array.from(boxes.values(), b => b.width)));
-  const minHeight = Math.ceil(10800 / Math.min(...Array.from(boxes.values(), b => b.height)));
+  const minWidth = Math.ceil(minExtent(root, "right"));
+  const minHeight = Math.ceil(minExtent(root, "down"));
   return { boxes, dividers, minWidth, minHeight };
 }
 
@@ -271,7 +257,8 @@ function PaneDivider({ branch, box }: { branch: Branch; box: Box }) {
   }
   return <div className={`pane-divider ${branch.axis}`} style={style}
     role="separator" aria-orientation={right ? "vertical" : "horizontal"}
-    onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+    title="Drag to resize · Double-click to center"
+    onPointerDown={e => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId); }}
     onDoubleClick={() => resize(branch, .5)}
     onPointerMove={e => {
       if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -279,14 +266,20 @@ function PaneDivider({ branch, box }: { branch: Branch; box: Box }) {
       const ratio = right
         ? ((e.clientX - area.left) / area.width * 100 - box.left) / box.width
         : ((e.clientY - area.top) / area.height * 100 - box.top) / box.height;
-      resize(branch, ratio);
+      // Preserve enough space for every nested header. Otherwise the minimum
+      // grid size grows as the pointer moves and the divider runs away.
+      const extent = (right ? area.width * box.width : area.height * box.height) / 100;
+      const min = minExtent(branch.a, branch.axis) / extent;
+      const max = 1 - minExtent(branch.b, branch.axis) / extent;
+      resize(branch, Math.max(min, Math.min(max, ratio)));
     }}
   />;
 }
 
 function PaneHeader({ session }: { session: SessionInfo }) {
   const { sessions, closeSession, detachPane, splitPane } = useStore();
-  return <div className="pane-title">
+  return <div className="pane-title" onPointerDown={e => startPaneDrag(e, session.id, false)}
+    title="Drag to an edge to split, the center to swap, or the tab bar to detach">
     <span className={`dot ${session.connected ? "on" : ""}`} />
     <span>{sessionTitle(sessions, session)}</span>
     <button title="Split right" onClick={() => splitPane("right")}><Columns2 /></button>
@@ -315,6 +308,12 @@ function RestoreDirectory({ session }: { session: SessionInfo }) {
 export default function TerminalArea() {
   const { tabs, sessions, activeId, setActive, closeSession, reconnect, connecting, finding, view } = useStore();
   const tab = tabs.find(t => activeId && leaves(t).includes(activeId));
+  // A growing pane clamps its scrollbar before ResizeObserver runs. Fit
+  // synchronously so xterm doesn't interpret that clamp as scrolling up.
+  useLayoutEffect(() => {
+    if (!tab || view !== "terminal") return;
+    for (const sid of leaves(tab)) terminals.get(sid)?.fit.fit();
+  }, [tab, view]);
   if (!tab) return null;
   const { boxes, dividers, minWidth, minHeight } = positions(tab);
   return <div className="terminal-card">
@@ -324,10 +323,11 @@ export default function TerminalArea() {
         const active = s.id === activeId;
         const reconnecting = connecting.includes(s.id);
         return <section key={s.id} className={`terminal-pane ${active ? "focused" : ""} ${dividers.length ? "split" : ""}`}
+          data-pane-id={s.id}
           style={box ? styleFor(box) : { display: "none" }}
           onMouseDownCapture={() => { if (!active) setActive(s.id); }}
           onFocusCapture={() => { if (!active) setActive(s.id); }}>
-          {dividers.length > 0 && <PaneHeader session={s} />}
+          {box && dividers.length > 0 && <PaneHeader session={s} />}
           {!s.connected ? <div className="term-banner">
             <span title={s.closedMessage ?? undefined}>{s.closedReason === "remote_closed" ? "Session ended" :
               s.closedReason === "internal_error" ? "Connection failed unexpectedly" : "Connection lost"}</span>

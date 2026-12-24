@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, File, Maximize2, Minimize2, X, ExternalLink 
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { fileAction, localFiles, type ReadResult, type Stage } from "../fileTools";
-import { fmtPerm, fmtSize, fmtTime, isMac } from "../util";
+import { fmtPerm, fmtSize, fmtTime } from "../util";
+import { actionFor } from "../shortcuts";
 import type { FileEntry } from "../types";
 import type { Ask } from "./ConflictDialog";
 import Popover, { below, type Anchor } from "./Popover";
@@ -202,7 +203,7 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") void discard(close);
-        if ((isMac() ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "s") {
+        if (actionFor(e.nativeEvent, "editor") === "save") {
           e.preventDefault();
           if (dirty && !external) void save();
         }

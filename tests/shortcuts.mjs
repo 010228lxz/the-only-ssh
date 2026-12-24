@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+
+export async function shortcuts(page) {
+  const press = key => page.keyboard.press(key);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const edit = name => button("Change " + name);
+  const settings = async () => {
+    await page.getByTitle("Settings", { exact: true }).click();
+    await button("Shortcuts").click();
+  };
+  const menuHints = () => page.evaluate(() => window.calls.filter(c => c.cmd === "set_font_menu_shortcuts").at(-1)?.shortcuts);
+  const size = () => page.evaluate(() => Number(localStorage.getItem("linuxssh.fontSize") ?? 16));
+  const initial = await size();
+  assert.deepEqual(await menuHints(), ["⌘+", "⌘-", "⌘0"]);
+
+  await settings();
+  const search = page.getByLabel("Search shortcuts");
+  await search.fill("command palette");
+  assert.equal(await page.locator(".shortcut-row").count(), 1);
+  await search.fill("cmd++");
+  assert.equal(await page.locator(".shortcut-row").count(), 1);
+  await search.fill("font");
+  assert.equal(await page.locator(".shortcut-row").count(), 3);
+  await edit("Increase font size").click();
+  await press("Meta+k");
+  assert.match(await page.locator(".shortcut-row [role=alert]").innerText(), /Command palette/);
+  await press("Control+c");
+  assert.match(await page.locator(".shortcut-row [role=alert]").innerText(), /reserved/);
+  await press("Escape");
+  assert.equal(await edit("Increase font size").innerText(), "⌘+");
+  await edit("Increase font size").click();
+  await press("Meta+Shift+u");
+  assert.equal(await edit("Increase font size").innerText(), "⇧⌘U");
+  await press("Escape");
+  await page.locator(".xterm-helper-textarea:focus").waitFor({state:"attached"});
+  assert.deepEqual(await menuHints(), ["⇧⌘U", "⌘-", "⌘0"]);
+  await page.reload();
+  await page.locator(".welcome-host").filter({hasText: "Web server"}).click();
+  await page.locator(".xterm-helper-textarea:focus").waitFor({state:"attached"});
+  assert.deepEqual(await menuHints(), ["⇧⌘U", "⌘-", "⌘0"]);
+  await press("Meta+=");
+  assert.equal(await size(), initial);
+  await press("Meta+Shift+u");
+  assert.equal(await size(), initial + 1);
+  await press("Meta+-");
+  assert.equal(await size(), initial);
+  await page.evaluate(() => window.emit("terminal:font-size", 1));
+  assert.equal(await size(), initial + 1);
+  await press("Meta+0");
+  assert.equal(await size(), 16);
+
+  await settings();
+  await button("Reset Increase font size").click();
+  assert.equal(await edit("Increase font size").innerText(), "⌘+");
+  await edit("Command palette").click();
+  await press("Meta+Shift+p");
+  await edit("Split down").click();
+  await press("Backspace");
+  assert.equal(await edit("Split down").innerText(), "Unassigned");
+  await button("Done").click();
+  await press("Meta+k");
+  assert.equal(await page.locator(".palette").count(), 0);
+  await press("Meta+Shift+p");
+  await page.getByLabel("Search commands").waitFor();
+  await press("Escape");
+  await settings();
+  await button("Reset all").click();
+  assert.equal(await edit("Command palette").innerText(), "⌘K");
+  assert.equal(await edit("Split down").innerText(), "⇧⌘D");
+  assert.equal(await page.evaluate(() => localStorage.getItem("linuxssh.shortcuts")), null);
+  await button("Done").click();
+  await press("Meta+Shift+=");
+  assert.equal(await size(), 17);
+  await press("Meta+=");
+  assert.equal(await size(), 18);
+  await press("Meta+0");
+  assert.equal(await size(), initial);
+}

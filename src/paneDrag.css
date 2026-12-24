@@ -1,0 +1,24 @@
+[data-terminal-tab], .pane-title { touch-action: none; }
+[data-terminal-tab] .tb-tab-name, .pane-title { cursor: grab; }
+.dragging-pane * { cursor: grabbing !important; }
+.pane-drop-zone, .pane-drag-hint {
+  position: fixed;
+  pointer-events: none;
+  z-index: 1000;
+}
+.pane-drop-zone {
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 19%, transparent);
+  border-radius: 10px;
+}
+.pane-drop-zone[data-edge=tab] { background: var(--accent); border: 0; }
+.pane-drag-hint {
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 3px 12px #0002;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}

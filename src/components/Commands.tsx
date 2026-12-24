@@ -1,18 +1,21 @@
 import Operations from "./Operations";
 import FolderSync from "./FolderSync";
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   Activity, ArrowDownUp, CodeXml, Columns2, File, FileCode, Folder, LayoutGrid,
-  PanelLeft, Plus, Rows2, Search, Server, Settings, SquareTerminal, type LucideIcon,
+  PanelLeft, Plus, Rows2, Search, Server, Settings, SquareTerminal, Type, type LucideIcon,
 } from "lucide-react";
 import { useStore } from "../store";
 import { isMac, sessionTitle, terminals } from "../util";
 import { leaves } from "../layout";
+import { actionFor, shortcutLabel, useShortcutLabel, useShortcutsStore } from "../shortcuts";
+import { adjustFontSize } from "../theme";
 import { InsertSnippet, SnippetForm, WorkspaceForm, workspaceSummary } from "./Library";
 
 type Actions = { settings: () => void; config: () => void };
 type Item = { name: string; hint: string; icon: LucideIcon; run: () => void };
-const shortcut = isMac() ? "⌘" : "Ctrl ⇧ ";
 
 export function findTerminal() {
   useStore.setState({ finding: true, view: "terminal", tool: null });
@@ -20,24 +23,47 @@ export function findTerminal() {
 }
 
 export function useShortcuts() {
+  const increase = useShortcutLabel("fontIncrease");
+  const decrease = useShortcutLabel("fontDecrease");
+  const reset = useShortcutLabel("fontReset");
+  useEffect(() => {
+    if (!isMac()) return;
+    void invoke("set_font_menu_shortcuts", { shortcuts: [increase, decrease, reset] })
+      .catch(() => useStore.getState().showToast("Could not update the View menu shortcuts"));
+  }, [increase, decrease, reset]);
+
+  useEffect(() => {
+    if (!isMac()) return;
+    const subscription = listen<number>("terminal:font-size", ({ payload }) => {
+      if (payload === -1 || payload === 0 || payload === 1) adjustFontSize(payload);
+    });
+    return () => { void subscription.then(unlisten => unlisten()); };
+  }, []);
+
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
-      if (event.altKey || event.isComposing || !(isMac() ? event.metaKey : event.ctrlKey && event.shiftKey)) return;
+      if (event.defaultPrevented || event.isComposing) return;
+      const inFiles = event.target instanceof Element && event.target.closest(".files-card");
+      const action = actionFor(event, "app") ?? (!inFiles && actionFor(event, "terminal"));
+      // The terminal handles clipboard commands itself, only while focused.
+      if (!action || action === "copy" || action === "paste" || document.querySelector(".modal-mask")) return;
       const state = useStore.getState();
-      const key = event.key.toLowerCase();
-      if (document.querySelector(".modal-mask") || !["k","f","d","j"].includes(key)) return;
-      if (!state.activeId && key !== "k") return;
-      if (key === "d" && (!isMac() || (event.target as Element)?.closest(".files-card"))) return;
+      if (!state.activeId && action !== "palette" && !action.startsWith("font")) return;
       event.preventDefault();
       event.stopPropagation();
-      if (key === "j" && !event.repeat) {
+      if (action === "fontIncrease") return adjustFontSize(1);
+      if (action === "fontDecrease") return adjustFontSize(-1);
+      if (action === "fontReset") return adjustFontSize(0);
+      if (event.repeat) return;
+      if (action === "toggleSftp") {
         const current = state.sessions.find(s => s.id === state.activeId);
-        state.setFilesMode(isMac() && event.shiftKey ? "tab" :
-          state.view === "sftp" || (current?.fileMode ?? "dock") === "dock" ? "hidden" : "dock");
+        state.setFilesMode(state.view === "sftp" || (current?.fileMode ?? "dock") === "dock" ? "hidden" : "dock");
       }
-      if (key === "k") state.openTool({ kind: "palette" });
-      if (key === "f") findTerminal();
-      if (key === "d" && !event.repeat) state.splitPane(event.shiftKey ? "down" : "right");
+      if (action === "sftpTab") state.setFilesMode("tab");
+      if (action === "palette") state.openTool({ kind: "palette" });
+      if (action === "find") findTerminal();
+      if (action === "splitRight") state.splitPane("right");
+      if (action === "splitDown") state.splitPane("down");
     };
     window.addEventListener("keydown", listener, true);
     return () => window.removeEventListener("keydown", listener, true);
@@ -50,15 +76,16 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   const [query, setQuery] = useState(initial ?? "");
   const [index, setIndex] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  const bindings = useShortcutsStore();
   const items: Item[] = [];
   const add = (name: string, hint: string, icon: LucideIcon, run: () => void) => items.push({ name, hint, icon, run });
   const show = (sideMode: "monitor" | "hosts" | "snippets" | "workspaces") =>
     useStore.setState({ sideMode, sidebar: true, view: "terminal" });
   const active = sessions.find(s => s.id === activeId);
   if (activeId && active) {
-    add("Find in Terminal", shortcut + "F", Search, findTerminal);
-    add("Split Right", isMac() ? "⌘D" : "New pane", Columns2, () => splitPane("right"));
-    add("Split Down", isMac() ? "⇧⌘D" : "New pane", Rows2, () => splitPane("down"));
+    add("Find in Terminal", shortcutLabel(bindings.find), Search, findTerminal);
+    add("Split Right", shortcutLabel(bindings.splitRight), Columns2, () => splitPane("right"));
+    add("Split Down", shortcutLabel(bindings.splitDown), Rows2, () => splitPane("down"));
     if (tabs.some(t => typeof t !== "string" && leaves(t).includes(activeId))) {
       add("Move Pane to New Tab", "Detach", SquareTerminal, () => detachPane(activeId));
     }
@@ -75,9 +102,11 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
           Server, () => openTool({kind:"operations",sid:activeId,page}));
       }
     }
-    add("Dock SFTP Below Terminal", shortcut + "J", Folder, () => useStore.getState().setFilesMode("dock"));
-    add("Open in SFTP Tab", isMac() ? "⇧⌘J" : "View", Folder, () => useStore.getState().setFilesMode("tab"));
-    add("Hide SFTP", "View", Folder, () => useStore.getState().setFilesMode("hidden"));
+    const dockShown = view === "sftp" || (active.fileMode ?? "dock") === "dock";
+    const toggle = shortcutLabel(bindings.toggleSftp);
+    add("Dock SFTP Below Terminal", dockShown ? "View" : toggle, Folder, () => useStore.getState().setFilesMode("dock"));
+    add("Open in SFTP Tab", shortcutLabel(bindings.sftpTab), Folder, () => useStore.getState().setFilesMode("tab"));
+    add("Hide SFTP", dockShown ? toggle : "View", Folder, () => useStore.getState().setFilesMode("hidden"));
     for (const [action, name] of [["actions","File Actions"],["hidden","Toggle Hidden Files"]]) {
       add(name, "SFTP", Folder, () => {
         useStore.getState().setFilesMode(active.fileMode === "tab" ? "tab" : "dock");
@@ -94,9 +123,12 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
       () => setView(view === "monitor" ? "terminal" : "monitor"));
   }
   add("Local Terminal", "This computer", SquareTerminal, () => connect("@local",undefined,{reuse:false}));
+  add("Increase Font Size", shortcutLabel(bindings.fontIncrease), Type, () => adjustFontSize(1));
+  add("Decrease Font Size", shortcutLabel(bindings.fontDecrease), Type, () => adjustFontSize(-1));
+  add("Restore Default Font Size", shortcutLabel(bindings.fontReset), Type, () => adjustFontSize(0));
   add("Folder Sync", "Settings and host metadata", Folder, () => openTool({kind:"sync"}));
   add("New Connection", "SSH", Plus, () => openDialog({ mode: "new", host: null }));
-  add("Settings", "Appearance and connections", Settings, settings);
+  add("Settings", "Appearance, shortcuts and connections", Settings, settings);
   add("Edit SSH Config", "~/.ssh/config", FileCode, config);
   add("Transfers", "Uploads and downloads", ArrowDownUp, () => document.querySelector<HTMLButtonElement>(".tb-tx-btn")?.click());
   for (const w of workspaces) add(w.name, "Workspace · " + workspaceSummary(w), LayoutGrid, () => restore(w));

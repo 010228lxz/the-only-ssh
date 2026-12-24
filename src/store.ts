@@ -14,7 +14,7 @@ import type {
   TransferInput,
 } from "./types";
 
-import { addPane, leaves, readSnippets, readWorkspaces, updateTabs,
+import { addPane, leaves, movePane, readSnippets, readWorkspaces, updateTabs, type PaneDrop,
   type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
 
 export type Tool =
@@ -97,7 +97,7 @@ interface Store {
   tabs: Pane[];
   tool: Tool | null;
   sidebar: boolean;
-  sideMode: "monitor" | "hosts" | "snippets" | "workspaces";
+  sideMode: "recent" | "monitor" | "hosts" | "snippets" | "workspaces";
   finding: boolean;
   reveal: string | null;
   connectionError: { hostId: string; error: AppError; options: ConnectOptions } | null;
@@ -108,6 +108,7 @@ interface Store {
   toggleSidebar(): void;
   splitPane(axis: Axis, hostId?: string): void;
   resizePane(branch: Branch, ratio: number): void;
+  dropPane(sid: string, wholeTab: boolean, drop: PaneDrop): boolean;
   detachPane(sid: string): void;
   restore(workspace: Workspace): void;
   restoreNext(sid?: string): void;
@@ -181,7 +182,7 @@ export const useStore = create<Store>((set, get) => ({
   tabs: [],
   tool: null,
   sidebar: localStorage.getItem("linuxssh.sidebar") !== "0",
-  sideMode: "monitor",
+  sideMode: "recent",
   finding: false,
   reveal: null,
   connectionError: null,
@@ -207,8 +208,15 @@ export const useStore = create<Store>((set, get) => ({
   resizePane(branch, ratio) {
     set(s => ({ tabs: updateTabs(s.tabs, branch, { ...branch, ratio: Math.max(.1, Math.min(.9, ratio)) }) }));
   },
+  dropPane(sid, wholeTab, drop) {
+    const current = get().tabs;
+    const tabs = movePane(current, sid, wholeTab, drop);
+    if (tabs === current) return false;
+    set({ tabs, activeId: sid, view: "terminal", finding: false, reveal: null });
+    return true;
+  },
   detachPane(sid) {
-    set(s => ({ tabs: [...updateTabs(s.tabs, sid, null), sid], activeId: sid }));
+    get().dropPane(sid, false, { kind: "tab", index: get().tabs.length });
   },
   restore(workspace) {
     if (get().restoring || get().connecting.length) return;
@@ -264,7 +272,7 @@ export const useStore = create<Store>((set, get) => ({
   connecting: [],
   toast: null,
   split: 52,
-  sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 248,
+  sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 272,
   monCollapsed: false,
   view: "terminal",
   monitor: {},
@@ -361,6 +369,8 @@ export const useStore = create<Store>((set, get) => ({
         api.disconnect(r.session_id).catch(() => {});
         return false;
       }
+      const { sessions, activeId } = get();
+      const docked = sessions.some(s => s.id === activeId && s.fileMode === "dock");
       const session: SessionInfo = {
         id: r.session_id, local,
         hostId: r.host_id,
@@ -368,7 +378,8 @@ export const useStore = create<Store>((set, get) => ({
         latency: r.latency_ms,
         connected: true,
         restoreCwd: opts.cwd,
-        fileMode: local ? 'hidden' : previous?.fileMode, showHidden: previous?.showHidden, fileSplit: previous?.fileSplit, follow: previous?.follow,
+        fileMode: local ? "hidden" : previous?.fileMode ?? (docked ? "dock" : "hidden"),
+        showHidden: previous?.showHidden, fileSplit: previous?.fileSplit, follow: previous?.follow,
       };
       set((s) => {
         const at = replaceId ? s.sessions.findIndex((x) => x.id === replaceId) : -1;

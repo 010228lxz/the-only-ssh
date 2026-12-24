@@ -12,8 +12,8 @@ export async function files(page) {
       (c) => c.getBoundingClientRect().top + c.clientHeight / 2,
     ),
   }));
-  assert.equal(bar.height, 44);
-  for (const y of bar.centers) assert.equal(y, 22);
+  assert.equal(bar.height, 68);
+  for (const y of bar.centers) assert.equal(y, 34);
   await app.click();
   await press("Space");
   await page.locator(".hljs-keyword").first().waitFor();
@@ -125,7 +125,7 @@ export async function files(page) {
   await title("Toggle sidebar").click();
   await size(".side-drawer", "clientWidth", 0);
   await title("Toggle sidebar").click();
-  await size(".side-drawer", "clientWidth", 248);
+  await size(".side-drawer", "clientWidth", 272);
   await title("Path options").click();
   await button("Go to Folder…").waitFor();
   assert.equal(await page.locator(".floating-menu").evaluate(el=>getComputedStyle(el).animationDuration),"0.16s");

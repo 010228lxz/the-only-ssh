@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import logo from "../assets/logo.png";
+import { useShortcutLabel } from "../shortcuts";
 import { useStore } from "../store";
 import * as api from "../api";
 import { fmtSize, sessionTitle } from "../util";
 import { leaves } from "../layout";
+import { startPaneDrag } from "../paneDrag";
 import Popover, { below, type Anchor, usePresence } from "./Popover";
 import {
+  Activity,
   Folder,
   PanelBottom,
   Maximize2,
@@ -27,15 +31,20 @@ const win = getCurrentWindow();
 const TX_W = 320;
 
 export default function TitleBar({
+  footer,
   onOpenConfig,
   onOpenSettings,
 }: {
+  footer: HTMLDivElement | null;
   onOpenConfig: () => void;
   onOpenSettings: () => void;
 }) {
   const { sessions, activeId, setActive, closeSession, openDialog, hosts, connect, transfers, clearTransfers } =
     useStore();
-  const { tabs, toggleSidebar, openTool, setFilesMode, view } = useStore();
+  const { tabs, toggleSidebar, openTool, setFilesMode, view, sideMode, sidebar } = useStore();
+  const palette = useShortcutLabel("palette");
+  const monitoring = sidebar && sideMode === "monitor";
+  const docked = activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
   const [filesMenu, setFilesMenu] = useState<Anchor | null>(null);
   const lastFocused = useRef<string[]>([]);
   const tabRef = useRef<HTMLDivElement>(null);
@@ -47,11 +56,11 @@ export default function TitleBar({
       ];
     }
     tabRef.current?.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId, view]);
+  }, [activeId, view, tabs]);
   const [addOpen, setAddOpen] = useState(false);
   const [addPos, setAddPos] = useState({ top: 0, left: 0 });
   const [txOpen, setTxOpen] = useState(false);
-  const [txPos, setTxPos] = useState({ top: 0, left: 0 });
+  const [txPos, setTxPos] = useState<React.CSSProperties>({});
   const addRef = useRef<HTMLDivElement>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
   const txBtnRef = useRef<HTMLDivElement>(null);
@@ -85,10 +94,8 @@ export default function TitleBar({
     }
     const r = txBtnRef.current?.getBoundingClientRect();
     if (r) {
-      setTxPos({
-        top: r.bottom + 5,
-        left: Math.max(8, r.right - TX_W),
-      });
+      setTxPos(footer ? { bottom: innerHeight - r.top + 6, left: r.left } :
+        { top: r.bottom + 5, left: Math.max(8, r.right - TX_W) });
     }
     setAddOpen(false);
     setTxOpen(true);
@@ -128,19 +135,31 @@ export default function TitleBar({
     };
   }, [addOpen, txOpen]);
 
+  const actions = <>
+      <div className="tb-switch" ref={txBtnRef}>
+        <button className="tb-switch-btn tb-tx-btn" title="Transfers" onClick={toggleTx}>
+          <ArrowDownUp size={20} />{footer && "Transfers"}
+          {txActive > 0 && <span className="tb-badge">{txActive}</span>}
+        </button>
+      </div>
+
+      <div className="app-preferences">
+        {footer && <><img src={logo} alt="" /><strong>The Only SSH</strong></>}
+        <button className="tb-switch-btn" title="Settings" onClick={onOpenSettings}>
+          <Settings size={19} />
+        </button>
+      </div>
+    </>;
+
   return (
     <div className="titlebar" data-tauri-drag-region>
       <div className="tb-brand" data-tauri-drag-region>
         {active && (
           <button className="tb-switch-btn" title="Toggle sidebar" onClick={toggleSidebar}>
-            <PanelLeft size={18} />
+            <PanelLeft size={21} />
           </button>
         )}
-        <div className="tb-tab-add-wrap" ref={addRef}>
-          <button aria-expanded={addOpen} className="tb-tab-add" title="New terminal" onClick={toggleAdd}>
-            <Plus size={18} />
-          </button>
-        </div>
+
       </div>
 
       <div className="tb-tabs" ref={tabRef}>
@@ -152,6 +171,8 @@ export default function TitleBar({
           return (
             <div
               key={ids[0]}
+              data-terminal-tab={s.id}
+              onPointerDown={e => startPaneDrag(e, s.id, true)}
               className={`tb-tab ${selected ? "active" : ""}`}
               title={sessionTitle(sessions, s)}
               onClick={() => setActive(s.id)}
@@ -170,7 +191,7 @@ export default function TitleBar({
                   closeSession(s.id);
                 }}
               >
-                <X size={13} />
+                <X size={16} />
               </button>
             </div>
           );
@@ -194,11 +215,17 @@ export default function TitleBar({
                   setFilesMode("hidden", s.id);
                 }}
               >
-                <X size={13} />
+                <X size={16} />
               </button>
             </div>
           ))}
       </div>
+
+        <div className="tb-tab-add-wrap" ref={addRef}>
+          <button aria-expanded={addOpen} className="tb-tab-add" title="New terminal" onClick={toggleAdd}>
+            <Plus size={21} />
+          </button>
+        </div>
 
       {showAdd &&
         createPortal(
@@ -266,27 +293,21 @@ export default function TitleBar({
 
       <div className="tb-fill" data-tauri-drag-region />
 
-      {active && (
-        <button
-          className="tb-switch-btn"
-          title="Split terminal"
-          onClick={() => openTool({ kind: "palette", query: "Split " })}
-        >
-          <Columns2 size={18} />
-        </button>
-      )}
       {active && !active.local && (
         <>
-          <button
-            className="tb-switch-btn file-switch"
-            title="SFTP view"
-            aria-expanded={!!filesMenu}
-            onClick={(e) => setFilesMenu(below(e.currentTarget))}
-          >
-            <Folder size={16} />
-            SFTP
-            <ChevronDown size={13} />
-          </button>
+          <div className="file-switch" data-open={!!docked || view === "sftp"}>
+            <button title="Toggle SFTP" aria-pressed={!!docked || view === "sftp"}
+              onClick={() => setFilesMode(docked || view === "sftp" ? "hidden" : active.fileMode === "tab" ? "tab" : "dock")}>
+              <Folder size={19} /><span>SFTP</span>
+            </button>
+            <button title="SFTP view" aria-expanded={!!filesMenu} onClick={e => setFilesMenu(below(e.currentTarget))}>
+              <ChevronDown size={15} />
+            </button>
+          </div>
+          {view !== "sftp" && <button className="tb-switch-btn monitor-switch" aria-pressed={monitoring}
+            title="Monitor" onClick={() => useStore.setState({ sidebar: true, sideMode: monitoring ? "recent" : "monitor", view: "terminal" })}>
+            <Activity size={19} /><span>Monitor</span>
+          </button>}
           <Popover at={filesMenu} close={() => setFilesMenu(null)}>
             <button onClick={() => setFilesMode("dock")}>
               <PanelBottom />
@@ -303,27 +324,30 @@ export default function TitleBar({
           </Popover>
         </>
       )}
-      <button
+      {active && (
+        <button
+          className="tb-switch-btn"
+          title="Split terminal"
+          onClick={() => openTool({ kind: "palette", query: "Split " })}
+        >
+          <Columns2 size={18} />
+        </button>
+      )}
+      {!footer && <button
         className="tb-switch-btn"
-        title={isMac() ? "Command palette (⌘K)" : "Command palette (Ctrl+Shift+K)"}
+        title={palette ? `Command palette (${palette})` : "Command palette"}
         onClick={() => openTool({ kind: "palette" })}
       >
-        <Search size={18} />
-      </button>
-      <div className="tb-switch" ref={txBtnRef}>
-        <button className="tb-switch-btn tb-tx-btn" title="Transfers" onClick={toggleTx}>
-          <ArrowDownUp size={18} />
-          {txActive > 0 && <span className="tb-badge">{txActive}</span>}
-        </button>
-      </div>
-
+        <Search size={19} />
+      </button>}
+      {footer ? createPortal(actions, footer) : actions}
       {showTx &&
         createPortal(
           <div
             className="tx-menu"
             aria-hidden={!txOpen}
             ref={txPanelRef}
-            style={{ top: txPos.top, left: txPos.left, width: TX_W }}
+            style={{ ...txPos, width: TX_W }}
           >
             <div className="tx-head">
               <span>Transfers</span>
@@ -411,9 +435,6 @@ export default function TitleBar({
           document.body,
         )}
 
-      <button className="tb-switch-btn" title="Settings" onClick={onOpenSettings}>
-        <Settings size={19} />
-      </button>
       {!isMac() && (
         <div className="tb-controls">
           <button className="tb-btn" title="Minimize" onClick={() => win.minimize()}>
