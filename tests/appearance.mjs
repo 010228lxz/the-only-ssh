@@ -33,12 +33,15 @@ export async function appearance(page, shot) {
   assert.equal(await color(".xterm-viewport"), "rgb(255, 255, 255)");
   await choose("App theme", "Frosted matte glass");
   await choose("Terminal theme", "Pure black");
-  assert.match(await color(".side-drawer"), /^rgba\(/);
+  // macOS runners can request an opaque version of the glass theme.
+  const opaque = await page.evaluate(() =>
+    matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)").matches);
+  assert.equal(await color(".side-drawer"), opaque ? "rgb(30, 31, 35)" : "rgba(35, 41, 51, 0.8)");
   assert.equal(await color(".terminal-card"), "rgb(0, 0, 0)");
   assert.deepEqual(await pair(), ["glass","black"]);
   await linked.check();
   assert.deepEqual(await pair(), ["glass","glass"]);
-  assert.match(await color(".terminal-card"), /^rgba\(/);
+  assert.equal(await color(".terminal-card"), opaque ? "rgb(16, 22, 31)" : "rgba(16, 22, 31, 0.85)");
   assert.match(await color(".xterm-viewport"), /^rgba\(.*?, 0\)$/);
   if (shot) {
     await button("Done").click();
