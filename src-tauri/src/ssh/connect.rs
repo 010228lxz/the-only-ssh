@@ -218,6 +218,13 @@ impl Link {
         choice: HostKeyChoice<'_>,
     ) -> AppResult<Link> {
         let tcp = tcp_connect(addrs, label, timeouts).map_err(at_stage("tcp"))?;
+        Self::from_socket(tcp, timeouts, choice)
+    }
+    fn from_socket(
+        tcp: TcpStream,
+        timeouts: Timeouts,
+        choice: HostKeyChoice<'_>,
+    ) -> AppResult<Link> {
         let mut session = Session::new()
             .map_err(|e| AppError::other(format!("Could not create an SSH session: {e}")))?;
         session.set_timeout(timeouts.handshake_ms);
@@ -438,10 +445,85 @@ fn authenticate(session: &Session, host: &Host, secret: Option<&str>) -> AppResu
     Ok(())
 }
 
+fn authorize(
+    known: &KnownHosts,
+    host: &Host,
+    secret: Option<&str>,
+    accept: Option<&AcceptedKey>,
+    socket: Option<TcpStream>,
+    timeouts: Timeouts,
+) -> AppResult<Link> {
+    let label = format!("{}:{}", host.host, host.port);
+    let addrs = if socket.is_none() {
+        resolve(&host.host, host.port, timeouts.resolve).map_err(at_stage("resolve"))?
+    } else {
+        vec![]
+    };
+
+    // Offer the key type on record first so the server presents the same kind of key again.
+    let recorded = known.lookup(&host.host, host.port);
+    let pinned = recorded
+        .as_ref()
+        .and_then(|k| k.key_type.as_deref())
+        .and_then(knownhosts::pinned_algorithms);
+    let choice = pinned.map_or(HostKeyChoice::Default, HostKeyChoice::Prefer);
+    let link = match socket {
+        Some(tcp) => Link::from_socket(tcp, timeouts, choice),
+        None => Link::open(&addrs, &label, timeouts, choice),
+    }
+    .map_err(at_stage("handshake"))?;
+    let link = verify_host_key(link, host, known, accept, &addrs, &label, timeouts)
+        .map_err(at_stage("host_key"))?;
+    authenticate(&link.session, host, secret).map_err(at_stage("auth"))?;
+    link.session.set_timeout(timeouts.operation_ms);
+    Ok(link)
+}
+
+// libssh2 needs a socket for the next handshake. Only accept our own endpoint,
+// then drop the listener before forwarding any data. The previous SSH session
+// lives exactly as long as the nested connection.
+fn bridge(link: Link, next: &Host) -> AppResult<TcpStream> {
+    let channel = link
+        .session
+        .channel_direct_tcpip(&next.host, next.port, None)
+        .map_err(|e| connect_failed(format!("Cannot reach {} via jump host: {e}", next.name)))?;
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+    let socket = TcpStream::connect(listener.local_addr()?)?;
+    let (peer, addr) = listener.accept()?;
+    drop(listener);
+    if addr != socket.local_addr()? {
+        return Err("Unexpected jump host bridge endpoint".into());
+    }
+    socket.set_nodelay(true)?;
+    link.session.set_blocking(false);
+    let mut relay = super::tunnels::Relay::new(peer, channel)?;
+    std::thread::Builder::new()
+        .name("ssh-jump".into())
+        .spawn(move || {
+            while let Ok(Some(busy)) = relay.pump(true) {
+                if !busy {
+                    std::thread::sleep(Duration::from_millis(2))
+                }
+            }
+            drop(link);
+        })?;
+    Ok(socket)
+}
+
 pub fn connect(
     events: Events,
     known: std::sync::Arc<KnownHosts>,
     params: ConnectParams,
+) -> AppResult<ConnectOutcome> {
+    connect_via(events, known, params, vec![], None)
+}
+
+pub fn connect_via(
+    events: Events,
+    known: std::sync::Arc<KnownHosts>,
+    params: ConnectParams,
+    hops: Vec<(Host, Option<String>)>,
+    accept_for: Option<String>,
 ) -> AppResult<ConnectOutcome> {
     let started = Instant::now();
     let ConnectParams {
@@ -452,32 +534,39 @@ pub fn connect(
         accept,
         timeouts,
     } = params;
-    let label = format!("{}:{}", host.host, host.port);
-    let addrs = resolve(&host.host, host.port, timeouts.resolve).map_err(at_stage("resolve"))?;
-
-    // Offer the key type on record first so the server presents the same kind of key again.
-    let recorded = known.lookup(&host.host, host.port);
-    let pinned = recorded
+    host.validate_route()?;
+    if !host.jump_ids.iter().eq(hops.iter().map(|(h, _)| &h.id)) {
+        return Err("Jump host route is incomplete".into());
+    }
+    let mut socket = None;
+    for (i, (hop, credential)) in hops.iter().enumerate() {
+        if !hop.jump_ids.is_empty() && hop.jump_ids != host.jump_ids[..i] {
+            return Err(format!("Include the configured route to {} first", hop.name).into());
+        }
+        let accepted = accept
+            .as_ref()
+            .filter(|_| accept_for.as_ref() == Some(&hop.id));
+        let link = authorize(
+            &known,
+            hop,
+            credential.as_deref(),
+            accepted,
+            socket,
+            timeouts,
+        )
+        .map_err(|mut e| {
+            e.details.get_or_insert_with(|| json!({}))["hop_id"] = json!(hop.id);
+            e.message = format!("Jump host {}: {}", hop.name, e.message);
+            e
+        })?;
+        let next = hops.get(i + 1).map(|(h, _)| h).unwrap_or(&host);
+        socket = Some(bridge(link, next)?);
+    }
+    let accepted = accept
         .as_ref()
-        .and_then(|k| k.key_type.as_deref())
-        .and_then(knownhosts::pinned_algorithms);
-    let choice = pinned.map_or(HostKeyChoice::Default, HostKeyChoice::Prefer);
-    let link = Link::open(&addrs, &label, timeouts, choice).map_err(at_stage("handshake"))?;
-    let link = verify_host_key(
-        link,
-        &host,
-        &known,
-        accept.as_ref(),
-        &addrs,
-        &label,
-        timeouts,
-    )
-    .map_err(at_stage("host_key"))?;
-    let Link { session, tcp, .. } = link;
-
-    authenticate(&session, &host, secret.as_deref()).map_err(at_stage("auth"))?;
-
-    session.set_timeout(timeouts.operation_ms);
+        .filter(|_| accept_for.as_ref().is_none_or(|id| id == &host.id));
+    let Link { session, tcp, .. } =
+        authorize(&known, &host, secret.as_deref(), accepted, socket, timeouts)?;
     // libssh2's own keepalive timer is deliberately left off: while it is armed, every blocking
     // wait is cut short at the next keepalive instead of lasting for the whole session timeout
     // (see `Worker::keepalive`, which sends the keepalives itself).
@@ -494,15 +583,18 @@ pub fn connect(
             ))
         })
         .map_err(at_stage("shell"))?;
-    channel
-        .shell()
-        .map_err(|e| {
-            connect_failed(format!(
-                "The server refused to start a shell: {}",
-                e.message()
-            ))
-        })
-        .map_err(at_stage("shell"))?;
+    if let Some(name) = host.tmux {
+        channel.exec(&format!("exec tmux new-session -A -s {name}"))
+    } else {
+        channel.shell()
+    }
+    .map_err(|e| {
+        connect_failed(format!(
+            "The server refused to start a shell: {}",
+            e.message()
+        ))
+    })
+    .map_err(at_stage("shell"))?;
     session.set_blocking(false);
 
     let sid = uuid::Uuid::new_v4().to_string();
@@ -642,6 +734,9 @@ mod unit_tests {
             auth: "password".into(),
             key_path: None,
             save_password: false,
+            jump_ids: vec![],
+            auto_reconnect: false,
+            tmux: None,
         };
         let key = HostKey {
             key_type: "ssh-ed25519".into(),

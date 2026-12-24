@@ -2,7 +2,7 @@
 
 **The Only SSH** is an improved fork of [LinuxSSH](https://github.com/majorOUC/LinuxSSH), originally created by [wangmengzhe (majorOUC)](https://github.com/majorOUC) and released under the [MIT License](LICENSE).
 
-This independently maintained desktop client for **macOS and Windows** adds split terminals, reusable workspaces and snippets, a command palette and a remote file editor. It also introduces a redesigned interface with three SFTP views and clearer connection diagnostics.
+This independently maintained desktop client for **macOS and Windows** combines local shells, SSH terminals, port forwarding and a remote file editor. Save split layouts as workspaces, reuse command snippets and manage services from the same window.
 
 ## Overview
 
@@ -10,7 +10,7 @@ Keep the terminal full height, dock the SFTP browser below it, or open files in 
 
 ![The Only SSH in light mode with a terminal, the /srv/atlas file browser, and server metrics](docs/assets/main-light.png)
 
-[Docked editor](docs/assets/main-dark.png) · [SFTP tab](docs/assets/sftp.png) · [Terminal only](docs/assets/terminal.png) · [Connection diagnostics](docs/assets/connection.png) · [Split panes and command palette](docs/assets/commands.png) · [Settings](docs/assets/settings.png) · [Build from source](#build-from-source)
+[Docked editor](docs/assets/main-dark.png) · [SFTP tab](docs/assets/sftp.png) · [Terminal only](docs/assets/terminal.png) · [Connection diagnostics](docs/assets/connection.png) · [Split panes and command palette](docs/assets/commands.png) · [Server tools](docs/assets/server-tools.png) · [Settings](docs/assets/settings.png) · [Build from source](#build-from-source)
 
 The screenshots use the production frontend with simulated server data and macOS window controls.
 
@@ -34,7 +34,13 @@ On a Mac, check **Apple menu → About This Mac** to identify your processor. If
 3. Select **Save and Connect**. Compare the host key fingerprint with one obtained independently from your administrator or server console. Select **Trust and connect** only after they match.
 4. Use **+** to open another terminal. If the connection drops, choose **Reconnect** to reuse the tab.
 
-If a saved host key changes, The Only SSH pauses the connection and shows both fingerprints. Verify the new key before replacing the saved one. The SSH config importer understands aliases and `Include` directives. Entries marked **Jump** need a direct route because this client does not implement `ProxyJump`.
+If a saved host key changes, The Only SSH pauses the connection and shows both fingerprints. Verify the new key before replacing the saved one. The SSH config importer understands aliases and `Include` directives. For `ProxyJump`, use a saved alias for each hop, in order. **Import All** resolves matching aliases first and skips unresolved routes. For a literal address, a user override or a nonstandard port, save a separate gateway profile and select it under **Connection options**. The importer does not run `ProxyCommand`.
+
+### Connection options
+
+- **Jump hosts** — Add up to four saved hosts in connection order. Each hop uses its own credentials and host-key check. A missing or failed hop stops the connection. Remove a hop by clicking its name in the route.
+- **Reconnect after network loss** — Opt in per host. Retries start after 2, 4, 8, 16 and 32 seconds, pausing while offline or while editing a file. A credential or trust prompt requires a manual reconnect. **Stop retry** cancels recovery. Ending a shell normally leaves it closed.
+- **Attach to tmux on login** — Enter a simple session name such as `work` to create or reattach to that session. The server must have `tmux` installed. Leave the field empty for the normal login shell. Reconnecting starts a fresh SSH transport. File transfers and tunnels must be restarted separately.
 
 If the server is unreachable, check the step and error in the connection sheet. A TCP failure happens before authentication. On macOS, error 65 can indicate a routing problem or blocked local-network access. Check the network and VPN, then review **System Settings → Privacy & Security → Local Network** and reopen The Only SSH.
 
@@ -48,6 +54,8 @@ If the server is unreachable, check the step and error in the connection sheet. 
 | Open another terminal below | ⇧⌘D | Choose **Split Down** in the command palette |
 
 In the command palette, use ↑ and ↓ to select a result, Enter to open it and Escape to dismiss the palette. A folder result navigates there. A file result selects the file for review. Terminal search supports whole words, match case and case-sensitive regular expressions. Enter and Shift+Enter move between matches.
+
+Choose **Local Terminal** on the welcome screen or in the **+** menu to open your Mac’s default shell or Windows PowerShell. The command palette also offers **Split Right · Local Terminal**. Local panes support search, snippets and workspaces. SFTP and monitoring are available in remote panes.
 
 The split button in the toolbar offers the current host and other saved hosts. Drag a pane divider to resize it or double-click to center it. Selecting a pane switches the file browser and monitor to that session. A pane can move into its own tab without losing its scrollback.
 
@@ -66,6 +74,29 @@ Select **Hosts**, **Monitor**, **Snippets** or **Workspaces** in the sidebar. Us
 - **Monitor** — The Only SSH samples Linux metrics about every two seconds. A background scan measures top-level directories roughly every 30 seconds and sorts them by size. **Used** is the directory’s size on its filesystem. **Free** is space available on that filesystem, so several directories may show the same free space.
 
 Drag the dividers to resize the sidebar, file tree, and terminal. **Settings** lets you switch themes, rename connections, remove saved hosts, and check for releases.
+
+## Server tools
+
+On a connected remote terminal, open **Server Tools** from the sidebar. The header identifies the session that will receive each action. The command palette also opens each tool directly.
+
+| Tool | How it works |
+| --- | --- |
+| Local tunnel | Forward a port on `127.0.0.1` to a destination reached from the server. For example, use local port `8080` to reach `127.0.0.1:80` on the server. |
+| Remote tunnel | Request a server loopback port that forwards to a port on this computer’s `127.0.0.1`. Check the server’s `GatewayPorts` policy, which can override the requested bind address. |
+| Dynamic tunnel | Point a local SOCKS5 client at `127.0.0.1` and the chosen port. Supports TCP CONNECT. Other users on the same machine can use this listener. |
+| Docker | Filter containers by name, ID, image or status. Read the latest 150 log lines or confirm a start, stop or restart. |
+| Services | Filter loaded systemd service units. Read their latest 150 journal lines and confirm changes. |
+| Alerts | Set CPU, memory or disk thresholds by host. Clear a field to disable it. In-app alerts fire on crossing the threshold, at most once per minute per metric. Recent alerts stay in memory while the app is open. |
+
+Tunnels belong to the current SSH session. **Stop** closes a tunnel and its clients. Forwarding requires permission on the SSH server. Docker and systemd actions run with the SSH user’s permissions and never request elevated access. The relevant command-line tools must be available on the server.
+
+Click the CPU graph in **Monitor** to inspect processes. Select a directory in **Directory Usage** to browse it in SFTP.
+
+## Optional folder sync
+
+Sync is off by default. In **Settings → Folder Sync**, choose a folder in iCloud Drive or another shared location. **Publish to Folder** writes `the-only-ssh.sync.json`. On another device, select the same folder, review the preview and choose **Apply to This Computer**. Use **Refresh** to read subsequent changes. Publishing again replaces the shared snapshot after confirmation.
+
+The file contains theme, sidebar width, editor preference and a list of direct hosts with names, groups, addresses, ports and usernames in plain text. Choose a trusted folder. Passwords, private keys, key paths, trust decisions, routed hosts, snippets and automatic commands stay local. Applying adds missing profiles as password-prompt connections, preserves existing hosts and never connects automatically. Configure private keys locally if needed. **Disconnect** forgets the folder and leaves the shared file in place.
 
 ## Browse and edit remote files
 
@@ -108,7 +139,7 @@ File shortcuts apply when the file list has focus. Shift-click selects a range. 
 | Saved connections | `hosts.json` in `%APPDATA%\LinuxSSH` on Windows or `~/Library/Application Support/LinuxSSH` on macOS |
 | Trusted server fingerprints | `known_hosts.json` beside `hosts.json` |
 | Remembered passwords | Windows Credential Manager or macOS Keychain under the service name `LinuxSSH` |
-| Appearance, layout, plain-text snippets, bookmarks, workspace paths and update folders | Local storage in the app’s WebView |
+| Appearance, layout, plain-text snippets, bookmarks, alert thresholds, workspace paths, sync and update folders | Local storage in the app’s WebView |
 | SSH config backups | The ten most recent `config.bak-*` files beside `~/.ssh/config` |
 
 For compatibility, The Only SSH uses the original LinuxSSH connection files and credential service. Both apps can change the same saved connections. The new bundle identifier gives the app its own identity, so WebView preferences may start fresh.
@@ -152,7 +183,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
 
-The screenshot command replaces the seven previews in `docs/assets/`. On Unix, the SSH integration tests start a temporary loopback server when `sshd` and `ssh-keygen` are available. To run the two additional Linux tests, use a disposable account with a writable home directory. The tests upload, replace, and remove a test file and run the monitor.
+The screenshot command replaces the eight previews in `docs/assets/`. On Unix, the SSH integration tests start a temporary loopback server when `sshd` and `ssh-keygen` are available. To run the two additional Linux tests, use a disposable account with a writable home directory. The tests upload, replace, and remove a test file and run the monitor.
 
 ```sh
 THE_ONLY_SSH_TEST_REMOTE=127.0.0.1:2222:demo:/path/to/test_key \

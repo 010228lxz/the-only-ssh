@@ -51,6 +51,7 @@ function SideMonitorPanel() {
   const host = hosts.find((h) => h.id === active?.hostId);
   const m = active ? monitor[active.hostId] : undefined;
   if (!active?.connected) return null;
+  if (active.local) return <div className="local-note">Local Terminal<br /><small>Running on this computer</small></div>;
   const st = m?.stats;
   const memPct = st && st.mem_total ? (st.mem_used / st.mem_total) * 100 : 0;
   const swapPct = st && st.swap_total ? (st.swap_used / st.swap_total) * 100 : 0;
@@ -102,14 +103,17 @@ function SideMonitorPanel() {
 
             {st && tab === "mon" && (
               <>
-                <div className="sp-cpu-ring">
+                <button className="sp-cpu-ring" title="Inspect processes" onClick={() => {
+                  setView("monitor");
+                  requestAnimationFrame(() => document.querySelector(".proc-table")?.scrollIntoView({block:"nearest"}));
+                }}>
                   <div className="sp-cpu-trend">
                     <span className="sp-label">
                       CPU<span>{st.cpu.toFixed(0)}%</span>
                     </span>
                     <Sparkline data={m!.cpuHist} max={100} color="#0a84ff" id="sp-cpu" />
                   </div>
-                </div>
+                </button>
                 <BarRow
                   label="Memory"
                   pct={memPct}
@@ -182,8 +186,13 @@ function SideMonitorPanel() {
                   {st.dirs.map((d) => {
                     const pct = d.total ? (d.used / d.total) * 100 : 0;
                     return (
-                      <div
+                      <button
                         className="sp-dir-row"
+                        onClick={() => {
+                          const state = useStore.getState();
+                          state.setFilesMode(active.fileMode === "tab" ? "tab" : "dock");
+                          void state.listFiles(active.id,d.name);
+                        }}
                         key={d.name}
                         title={`${d.name} contents use ${fmtSize(d.used)} (du, does not cross mount points) · its filesystem has ${fmtSize(d.avail)} free of ${fmtSize(d.total)} (df)`}
                       >
@@ -197,7 +206,7 @@ function SideMonitorPanel() {
                         <div className="side-bar">
                           <div className="side-bar-fill dir" style={{ width: `${Math.min(100, pct)}%` }} />
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

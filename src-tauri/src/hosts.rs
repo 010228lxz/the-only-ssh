@@ -50,6 +50,12 @@ pub struct Host {
     pub key_path: Option<String>,
     #[serde(default)]
     pub save_password: bool,
+    #[serde(default)]
+    pub jump_ids: Vec<String>,
+    #[serde(default)]
+    pub auto_reconnect: bool,
+    #[serde(default)]
+    pub tmux: Option<String>,
 }
 
 /// What makes two saved hosts "the same connection". Different private keys or authentication
@@ -61,6 +67,7 @@ pub struct Identity {
     port: u16,
     username: String,
     uses_key: bool,
+    jump_ids: Vec<String>,
     key_path: Option<String>,
 }
 
@@ -74,6 +81,28 @@ fn normalize_path_for_identity(p: &str) -> String {
 }
 
 impl Host {
+    pub fn validate_route(&self) -> AppResult<()> {
+        if self.jump_ids.len() > 4
+            || self
+                .jump_ids
+                .iter()
+                .enumerate()
+                .any(|(i, id)| id.is_empty() || id == &self.id || self.jump_ids[..i].contains(id))
+        {
+            return Err("Choose up to four distinct jump hosts, excluding the destination".into());
+        }
+        if self.tmux.as_ref().is_some_and(|n| {
+            n.is_empty()
+                || n.len() > 64
+                || n.starts_with('-')
+                || !n
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        }) {
+            return Err("Use a tmux name of 1–64 letters, numbers, underscores or hyphens without a leading hyphen".into());
+        }
+        Ok(())
+    }
     pub fn uses_key(&self) -> bool {
         self.auth == "key"
     }
@@ -85,6 +114,7 @@ impl Host {
             port: self.port,
             username: self.username.trim().to_string(),
             uses_key,
+            jump_ids: self.jump_ids.clone(),
             key_path: if uses_key {
                 self.key_path
                     .as_deref()
@@ -98,12 +128,13 @@ impl Host {
 
     /// The parts a stored secret is only valid for: if one changes, the secret must not be
     /// sent to the new target.
-    fn secret_target(&self) -> (String, u16, String, bool) {
+    fn secret_target(&self) -> (String, u16, String, bool, &[String]) {
         (
             self.host.trim().to_ascii_lowercase(),
             self.port,
             self.username.trim().to_string(),
             self.uses_key(),
+            &self.jump_ids,
         )
     }
 }
@@ -338,6 +369,7 @@ impl HostStore {
             None if host.id.is_empty() => host.id = uuid::Uuid::new_v4().to_string(),
             None => {}
         }
+        host.validate_route()?;
         if host.name.trim().is_empty() {
             host.name = host.host.clone();
         }
@@ -418,6 +450,9 @@ mod tests {
             auth: "password".into(),
             key_path: None,
             save_password: true,
+            jump_ids: vec![],
+            auto_reconnect: false,
+            tmux: None,
         }
     }
 
@@ -427,6 +462,30 @@ mod tests {
             key_path: Some(key.into()),
             ..host(addr, user)
         }
+    }
+
+    #[test]
+    fn routed_hosts_are_distinct_and_changes_invalidate_secrets() {
+        let (_dir, store, secrets) = store();
+        let gateway = store.save(host("gateway", "alex"), None).unwrap();
+        let direct = store
+            .save(host("private", "alex"), Some("direct".into()))
+            .unwrap();
+        let mut routed = host("private", "alex");
+        routed.auto_reconnect = true;
+        routed.tmux = Some("dev".into());
+        routed.jump_ids = vec![gateway.id.clone()];
+        let mut saved = store.save(routed, Some("via".into())).unwrap();
+        assert_ne!(direct.id, saved.id);
+        assert_eq!(store.get(&saved.id).unwrap().unwrap(), saved);
+        saved.jump_ids.push(gateway.id);
+        assert!(saved.validate_route().is_err());
+        saved.jump_ids = vec![saved.id.clone()];
+        assert!(saved.validate_route().is_err());
+        saved.jump_ids = vec!["second".into()];
+        store.save(saved.clone(), None).unwrap();
+        assert_eq!(secrets.get(&saved.id), None);
+        assert_eq!(secrets.get(&direct.id).as_deref(), Some("direct"));
     }
 
     #[test]

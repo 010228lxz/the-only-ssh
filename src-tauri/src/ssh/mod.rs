@@ -17,7 +17,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
+mod admin;
 mod connect;
+mod tunnels;
+pub use admin::AdminAction;
+pub use tunnels::TunnelAction;
 mod files;
 pub use files::FileAction;
 mod transfer;
@@ -27,7 +31,7 @@ mod worker;
 #[cfg(all(test, unix))]
 mod tests;
 
-pub use connect::{connect, AcceptedKey, ConnectParams, Timeouts};
+pub use connect::{connect, connect_via, AcceptedKey, ConnectParams, Timeouts};
 
 use crate::error::AppResult;
 
@@ -253,6 +257,15 @@ pub enum ConflictPolicy {
 }
 
 pub enum Cmd {
+    Tunnel {
+        action: TunnelAction,
+        reply: oneshot::Sender<AppResult<serde_json::Value>>,
+    },
+    Admin {
+        action: AdminAction,
+        reply: oneshot::Sender<AppResult<serde_json::Value>>,
+    },
+
     File {
         action: FileAction,
         reply: oneshot::Sender<AppResult<serde_json::Value>>,

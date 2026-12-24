@@ -1,3 +1,4 @@
+import { advanced } from "./advanced.mjs";
 import { files } from "./files.mjs";
 import { productivity } from "./productivity.mjs";
 import assert from "node:assert/strict";
@@ -53,6 +54,12 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
         background:#ff5f57; box-shadow:20px 0 #febc2e,40px 0 #28c840; border-radius:50%;
       }` });
       await shot("main-light");
+      await page.getByRole("button", {name:"Server Tools",exact:true}).click();
+      await page.getByRole("button", {name:"Docker",exact:true}).click();
+      await page.getByTitle("View logs for atlas").waitFor();
+      await page.mouse.move(0,0);
+      await shot("server-tools");
+      await page.keyboard.press("Escape");
       await settings.click();
       await page.getByText("Current version v" + config.version).waitFor();
       await page.mouse.move(0, 0);
@@ -134,6 +141,8 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     }
     await files(page);
     await productivity(page, capture ? shot : null);
+    assert.deepEqual(await page.evaluate(() => window.violations), []);
+    await advanced(page);
     assert.deepEqual(await page.evaluate(() => window.violations), []);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " passed");

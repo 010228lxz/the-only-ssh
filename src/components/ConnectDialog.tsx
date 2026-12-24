@@ -79,47 +79,59 @@ export default function ConnectDialog() {
 
   const set = <K extends keyof Host>(k: K, v: Host[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const known = new Set(hosts.map(hostIdentity));
-  const isImported = (e: SshConfigEntry) => known.has(hostIdentity(hostFromConfig(e, "")));
-
+  const route = form.jump_ids ?? [];
+  const resolve = (e: SshConfigEntry, available: Host[]) => {
+    const ids: string[] = [];
+    if (e.proxy_jump && e.proxy_jump.toLowerCase() !== "none") {
+      for (const ref of e.proxy_jump.split(",")) {
+        const matches = available.filter(h => h.name === ref.trim());
+        if (matches.length !== 1) return null;
+        const hop = matches[0];
+        if (!ids.length) ids.push(...(hop.jump_ids ?? []));
+        if (hop.jump_ids?.length && ids.join(",") !== hop.jump_ids.join(",")) return null;
+        if (ids.includes(hop.id) || ids.length >= 4) return null;
+        ids.push(hop.id);
+      }
+    }
+    return { ...hostFromConfig(e, "SSH Config"), jump_ids: ids };
+  };
+  const isImported = (e: SshConfigEntry) => {
+    const profile = resolve(e, hosts);
+    return profile && hosts.some(h => hostIdentity(h) === hostIdentity(profile));
+  };
   const pickConfig = (e: SshConfigEntry) => {
+    const profile = resolve(e, hosts);
+    if (!profile) {
+      setError(`Save each jump host first using its exact alias (${e.proxy_jump}). The route could not be resolved.`);
+      return;
+    }
+    setError(null);
     setCfgOpen(false);
     setPassword("");
-    setForm((f) => ({
-      ...f,
-      id: "",
-      name: e.alias,
-      host: e.host_name,
-      port: e.port,
-      username: e.user ?? f.username,
-      auth: e.identity_file ? "key" : "password",
-      key_path: e.identity_file,
-    }));
-    if (e.proxy_jump) {
-      showToast(`"${e.alias}" uses the jump host ${e.proxy_jump}, which is not supported yet. Trying a direct connection.`);
-    }
+    setForm(f => ({ ...profile, username: e.user ?? f.username, group: f.group }));
   };
 
   const importAll = async () => {
-    // Several aliases can describe the same connection; import the first of each
-    const seen = new Set<string>();
-    const fresh = cfgEntries.filter((e) => {
-      const id = hostIdentity(hostFromConfig(e, ""));
-      if (known.has(id) || seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-    if (fresh.length === 0) {
-      showToast("All hosts in your SSH config have already been imported");
-      return;
-    }
+    const available = [...hosts];
+    let pending = [...cfgEntries];
     setBusy(true);
     try {
-      for (const e of fresh) {
-        await saveHost(hostFromConfig(e, "SSH Config"));
+      while (pending.length) {
+        const deferred = [];
+        for (const e of pending) {
+          const profile = resolve(e, available);
+          if (!profile) deferred.push(e);
+          else if (!available.some(h => hostIdentity(h) === hostIdentity(profile))) {
+            available.push(await saveHost(profile));
+          }
+        }
+        if (deferred.length === pending.length) break;
+        pending = deferred;
       }
-      showToast(`Imported ${fresh.length} host${fresh.length === 1 ? "" : "s"}`);
-      closeDialog();
+      const count = available.length - hosts.length;
+      showToast(`Imported ${count} host${count === 1 ? "" : "s"}`);
+      if (pending.length) setError(`Skipped unresolved jump routes for ${pending.map(e => e.alias).join(", ")}. Save the jump hosts first.`);
+      else closeDialog();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -146,7 +158,11 @@ export default function ConnectDialog() {
         return;
       }
       setBusy(true);
-      await connect(form.id, password, dialog.options);
+      if (dialog.targetId) {
+        await connect(dialog.targetId, dialog.targetPassword, {
+          ...dialog.options, hopPasswords: { ...dialog.options?.hopPasswords, [form.id]: password }
+        });
+      } else await connect(form.id, password, dialog.options);
       setBusy(false);
       return;
     }
@@ -190,6 +206,7 @@ export default function ConnectDialog() {
         </div>
         {authMode && (
           <div className="modal-sub">
+            {dialog.targetId && <strong>Jump host · </strong>}
             {form.auth === "key" ? "Enter the key passphrase for" : "Enter the password for"} {form.username}@{form.host}:{form.port}
           </div>
         )}
@@ -222,7 +239,7 @@ export default function ConnectDialog() {
                     key={e.alias}
                     className={`cfg-item ${isImported(e) ? "imported" : ""}`}
                     onClick={() => pickConfig(e)}
-                    title={`${e.user ? e.user + "@" : ""}${e.host_name}:${e.port}${e.identity_file ? `\nPrivate key: ${e.identity_file}` : ""}${e.proxy_jump ? `\nJump host: ${e.proxy_jump} (not supported yet)` : ""}`}
+                    title={`${e.user ? e.user + "@" : ""}${e.host_name}:${e.port}${e.identity_file ? `\nPrivate key: ${e.identity_file}` : ""}${e.proxy_jump ? `\nJump host: ${e.proxy_jump}` : ""}`}
                   >
                     <span className="cfg-alias">{e.alias}</span>
                     <span className="cfg-addr">
@@ -307,6 +324,27 @@ export default function ConnectDialog() {
           </label>
         )}
 
+        {!authMode && <details className="route-options" open={!!dialog.host?.jump_ids?.length || undefined}>
+          <summary>Connection options{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}</summary>
+          <div className="route-chain">
+            <span>This computer</span>
+            {route.map((id,i) => <span key={id}>→ <button className="btn-mini" title="Remove jump host"
+              onClick={() => set("jump_ids", route.filter((_,j) => i !== j))}>
+              {hosts.find(h => h.id === id)?.name ?? "Missing host"} ×</button></span>)}
+            <span>→ {form.name || form.host || "Destination"}</span>
+          </div>
+          {route.length < 4 && <select aria-label="Add jump host" value="" onChange={e => set("jump_ids",[...route,e.target.value])}>
+            <option value="" disabled>Add jump host…</option>
+            {hosts.filter(h => h.id !== form.id && !route.includes(h.id)).map(h =>
+              <option key={h.id} value={h.id}>{h.name} · {h.username}@{h.host}</option>)}
+          </select>}
+          <label className="check-row"><input type="checkbox" checked={!!form.auto_reconnect}
+            onChange={e => set("auto_reconnect",e.target.checked)}/>Reconnect after network loss</label>
+          <label className="field"><span>Attach to tmux on login</span>
+            <input placeholder="Optional session name" maxLength={64} value={form.tmux ?? ""} onChange={e => set("tmux",e.target.value || null)} />
+          </label>
+          <small>Leave blank for a standard shell. Named sessions require tmux on the server.</small>
+        </details>}
         <ConnectionError />
         {error && <div className="form-error">{error}</div>}
 

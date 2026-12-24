@@ -1,3 +1,4 @@
+import { useAlerts } from "./alerts";
 import { create } from "zustand";
 import * as api from "./api";
 import { errorMessage, toAppError, type AppError } from "./errors";
@@ -17,6 +18,8 @@ import { addPane, leaves, readSnippets, readWorkspaces, updateTabs,
   type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
 
 export type Tool =
+  | { kind: "operations"; sid: string; page?: "Tunnels" | "Docker" | "Services" | "Alerts" }
+  | { kind: "sync" }
   | { kind: "palette"; query?: string }
   | { kind: "snippet"; edit?: Snippet }
   | { kind: "insert"; snippet: Snippet; sid: string }
@@ -35,6 +38,8 @@ export interface DialogState {
   mode: "new" | "edit" | "auth";
   host: Host | null;
   options?: ConnectOptions;
+  targetId?: string;
+  targetPassword?: string;
 }
 
 /** A host key the user has to decide about before the connection continues. */
@@ -56,6 +61,9 @@ export interface ConnectOptions {
   reuse?: boolean;
   replaceId?: string;
   accept?: AcceptedKey;
+  acceptFor?: string;
+  hopPasswords?: Record<string, string>;
+  automatic?: boolean;
   split?: Split;
   path?: string;
   cwd?: string;
@@ -121,7 +129,7 @@ interface Store {
   monCollapsed: boolean;
   view: "terminal" | "monitor" | "sftp";
   setFilesMode(mode: import("./types").FileMode, sid?: string): void;
-  patchSession(sid: string, patch: Partial<Pick<SessionInfo,"fileSplit"|"follow"|"editing"|"showHidden">>): void;
+  patchSession(sid: string, patch: Partial<Pick<SessionInfo,"fileSplit"|"follow"|"editing"|"showHidden"|"retry"|"closedMessage">>): void;
   // Monitor data is keyed by hostId: tabs of the same host share it and switching tabs does not reset it
   monitor: Record<string, MonitorState>;
 
@@ -204,7 +212,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   restore(workspace) {
     if (get().restoring || get().connecting.length) return;
-    if (workspace.panes.some(p => !get().hosts.some(h => h.id === p.hostId))) {
+    if (workspace.panes.some(p => p.hostId !== "@local" && !get().hosts.some(h => h.id === p.hostId))) {
       get().showToast("A host in this workspace has been deleted. Save a new layout to replace it.");
       return;
     }
@@ -330,14 +338,23 @@ export const useStore = create<Store>((set, get) => ({
     const host = get().hosts.find((h) => h.id === hostId);
     // Only one connection can own a host-key or credential sheet at a time.
     const key = replaceId ?? `host:${hostId}`;
-    if (get().connecting.length) return false;
+    if (get().connecting.length || previous?.retry?.running) return false;
+    if (previous && !opts.automatic) get().patchSession(previous.id, { retry: undefined });
+    const local = hostId === "@local";
+    const retry = previous?.retry;
+    if (opts.automatic && (!previous || !retry || previous.connected)) return false;
     const attempt = [key];
-    set({ connecting: attempt, connectionError: null });
+    if (opts.automatic && previous && retry) {
+      get().patchSession(previous.id, { retry: { ...retry, running: true } });
+    } else set({ connecting: attempt, connectionError: null });
+    const currentAttempt = () => opts.automatic
+      ? get().sessions.some(x => x.id === replaceId && x.retry?.running && x.retry.due === retry?.due && !x.editing)
+      : get().connecting === attempt;
     const path = opts.path || (replaceId && get().files[replaceId]?.path) || ".";
     let connectedId: string | undefined;
     try {
-      const r = await api.connectHost(hostId, password, 80, 24, accept);
-      if (get().connecting !== attempt || (replaceId && !get().sessions.some((x) => x.id === replaceId))) {
+      const r = local ? await api.openLocal() : await api.connectHost(hostId, password, 80, 24, accept, opts.acceptFor, opts.hopPasswords);
+      if (!currentAttempt() || (replaceId && !get().sessions.some((x) => x.id === replaceId))) {
         // The tab was closed while the connection was being made: do not bring it back
         discardPending(r.session_id);
         earlyClosed.delete(r.session_id);
@@ -345,13 +362,13 @@ export const useStore = create<Store>((set, get) => ({
         return false;
       }
       const session: SessionInfo = {
-        id: r.session_id,
+        id: r.session_id, local,
         hostId: r.host_id,
         title: r.title,
         latency: r.latency_ms,
         connected: true,
         restoreCwd: opts.cwd,
-        fileMode: previous?.fileMode, fileSplit: previous?.fileSplit, follow: previous?.follow,
+        fileMode: local ? 'hidden' : previous?.fileMode, showHidden: previous?.showHidden, fileSplit: previous?.fileSplit, follow: previous?.follow,
       };
       set((s) => {
         const at = replaceId ? s.sessions.findIndex((x) => x.id === replaceId) : -1;
@@ -359,8 +376,10 @@ export const useStore = create<Store>((set, get) => ({
           at >= 0 ? s.sessions.map((x, i) => (i === at ? session : x)) : [...s.sessions, session];
         const files = { ...s.files };
         if (replaceId) delete files[replaceId];
-        files[session.id] = { path, entries: [], loading: true, error: null };
-        return { sessions, tabs: addPane(s.tabs, session.id, opts.split, replaceId),
+        if (!local) files[session.id] = { path, entries: [], loading: true, error: null };
+        const tabs = addPane(s.tabs, session.id, opts.split, replaceId);
+        if (opts.automatic) return { sessions, tabs, files, activeId: s.activeId === replaceId ? session.id : s.activeId };
+        return { sessions, tabs,
           activeId: session.id, dialog: null, files, view: "terminal", finding: false, reveal: null };
       });
       if (replaceId) {
@@ -378,17 +397,27 @@ export const useStore = create<Store>((set, get) => ({
             [session.id]: { path: ".", entries: [], loading: false, error: "The connection was closed" },
           },
         }));
-      } else {
+      } else if (!local) {
         get().listFiles(session.id, path);
       }
       connectedId = session.id;
       return true;
     } catch (e) {
-      if (get().connecting !== attempt) return false;
+      if (!currentAttempt()) return false;
       const err = toAppError(e);
+      if (opts.automatic && previous && retry) {
+        const transient = ["timeout", "connect_failed", "session_closed", "io"].includes(err.kind);
+        const next = transient && retry.attempt < 5
+          ? { attempt: retry.attempt + 1, due: Date.now() + 2000 * 2 ** retry.attempt }
+          : undefined;
+        get().patchSession(previous.id, { retry: next, closedMessage: err.message });
+        if (!next) get().showToast(`${previous.title} · Automatic reconnect stopped. ${err.message}`);
+        return false;
+      }
       // Trust is granted only for one exact verification attempt.
-      const options = { ...opts, accept: undefined };
       const d = err.details ?? {};
+      const hop = get().hosts.find(h => h.id === d.hop_id);
+      const options = { ...opts, accept: undefined, acceptFor: hop?.id ?? hostId };
       switch (err.kind) {
         case "host_key_unknown":
         case "host_key_changed":
@@ -397,7 +426,7 @@ export const useStore = create<Store>((set, get) => ({
             hostKey: {
               kind: err.kind === "host_key_unknown" ? "unknown" : "changed",
               hostId,
-              hostName: host?.name ?? String(d.host ?? ""),
+              hostName: hop?.name ?? host?.name ?? String(d.host ?? ""),
               address: `${String(d.host ?? host?.host ?? "")}:${String(d.port ?? host?.port ?? "")}`,
               keyType: String(d.key_type ?? "unknown"),
               fingerprint: String(d.fingerprint ?? ""),
@@ -411,7 +440,8 @@ export const useStore = create<Store>((set, get) => ({
         case "password_required":
         case "auth_failed":
           if (host) {
-            set({ dialog: { mode: "auth", host, options },
+            set({ dialog: { mode: "auth", host: hop ?? host, options,
+              ...(hop ? { targetId: hostId, targetPassword: password } : {}) },
               connectionError: err.kind === "auth_failed" ? { hostId, error: err, options } : null });
             break;
           }
@@ -493,6 +523,7 @@ export const useStore = create<Store>((set, get) => ({
     set(s => ({ sessions: s.sessions.map(x => x.id === sid ? { ...x, ...patch } : x) }));
   },
   setFilesMode(mode, sid = get().activeId ?? "") {
+    if (get().sessions.find(x => x.id === sid)?.local) return;
     set(s => ({
       sessions: s.sessions.map(x => x.id === sid ? { ...x, fileMode: mode } : x),
       ...(sid === s.activeId ? { view: mode === "tab" ? "sftp" : "terminal", finding: false } : {}),
@@ -509,9 +540,11 @@ export const useStore = create<Store>((set, get) => ({
       if (reason !== "user") earlyClosed.set(sid, { reason, message });
       return;
     }
+    const retry = reason === "connection_lost" && !sess.local && get().hosts.find(h => h.id === sess.hostId)?.auto_reconnect
+      ? { attempt: 1, due: Date.now() + 2000 } : undefined;
     set((s) => ({
       sessions: s.sessions.map((x) =>
-        x.id === sid ? { ...x, connected: false, closedReason: reason, closedMessage: message } : x
+        x.id === sid ? { ...x, retry, connected: false, closedReason: reason, closedMessage: message } : x
       ),
     }));
     if (reason !== "user") get().showToast(closedText(sess.title, reason, message));
@@ -620,12 +653,16 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   setView(v) {
+    if (v !== "terminal" && get().sessions.find(x => x.id === get().activeId)?.local) return;
     set({ view: v, finding: false });
   },
 
   ingestStats(sid, stats) {
-    const hostId = get().sessions.find((x) => x.id === sid)?.hostId;
-    if (!hostId) return;
+    const session = get().sessions.find(x => x.id === sid);
+    if (!session?.connected || session.local) return;
+    const { hostId } = session;
+    const message = useAlerts.getState().check(hostId, stats);
+    if (message) get().showToast(`${session.title} · ${message}`);
     set((s) => {
       const m = s.monitor[hostId] ?? emptyMonitor();
       return {

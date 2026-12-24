@@ -71,6 +71,7 @@ function fmtUptime(sec: number): string {
 
 export default function MonitorPanel() {
   const { sessions, activeId, monitor, setActive, setView } = useStore();
+  const remote = sessions.filter(s => !s.local);
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const m = (active ? monitor[active.hostId] : null) ?? emptyMonitor();
 
@@ -98,13 +99,13 @@ export default function MonitorPanel() {
               <span>Load {st.load1.toFixed(2)} / {st.load5.toFixed(2)} / {st.load15.toFixed(2)}</span>
             </>
           )}
-          {sessions.length > 1 && (
+          {remote.length > 1 && (
             <select
               className="mon-select"
               value={active.id}
               onChange={(e) => setActive(e.target.value, "monitor")}
             >
-              {sessions.map((s) => (
+              {remote.map((s) => (
                 <option key={s.id} value={s.id}>{s.title}</option>
               ))}
             </select>

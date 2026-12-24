@@ -331,8 +331,10 @@ export default function TerminalArea() {
           {!s.connected ? <div className="term-banner">
             <span title={s.closedMessage ?? undefined}>{s.closedReason === "remote_closed" ? "Session ended" :
               s.closedReason === "internal_error" ? "Connection failed unexpectedly" : "Connection lost"}</span>
-            <button className="btn-mini" disabled={reconnecting} onClick={() => reconnect(s.id)}>
-              {reconnecting ? "Reconnecting…" : "Reconnect"}
+            {s.retry && <button className="btn-mini" onClick={() => useStore.getState().patchSession(s.id,{retry:undefined})}>
+              Stop retry {s.retry.attempt}/5</button>}
+            <button className="btn-mini" disabled={reconnecting || !!s.retry?.running} onClick={() => reconnect(s.id)}>
+              {reconnecting || s.retry?.running ? "Reconnecting…" : s.local ? "New Shell" : "Reconnect"}
             </button>
             <button className="btn-mini" onClick={() => closeSession(s.id)}>Close</button>
           </div> : <RestoreDirectory session={s} />}

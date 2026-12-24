@@ -41,6 +41,8 @@ pub(super) struct Worker {
     pending_input: Vec<u8>,
     pending_pos: usize,
     pending_resize: Option<(u32, u32)>,
+    tunnels: super::tunnels::Tunnels,
+    admin: Option<super::admin::Job>,
     mon: Option<Channel>,
     mon_state: MonState,
     pub(super) cancelled: HashSet<String>,
@@ -75,6 +77,8 @@ impl Worker {
             pending_input: Vec::new(),
             pending_pos: 0,
             pending_resize: None,
+            tunnels: Default::default(),
+            admin: None,
             mon: None,
             mon_state: MonState::default(),
             cancelled: HashSet::new(),
@@ -128,6 +132,8 @@ impl Worker {
                 message,
             },
         );
+        self.tunnels = Default::default();
+        self.admin = None;
         // Anything still waiting gets an answer instead of hanging.
         while let Ok(cmd) = self.rx.try_recv() {
             self.queue.push_back(cmd);
@@ -156,7 +162,7 @@ impl Worker {
     /// Answers a command that will never run.
     fn reject(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::File { reply, .. } => {
+            Cmd::Tunnel { reply, .. } | Cmd::Admin { reply, .. } | Cmd::File { reply, .. } => {
                 let _ = reply.send(Err(AppError::session_closed()));
             }
             Cmd::List { reply, .. } => {
@@ -193,6 +199,8 @@ impl Worker {
         self.apply_resize();
         self.pump_monitor();
         self.keepalive();
+        self.busy |= self.tunnels.pump(&self.session);
+        super::admin::Job::pump(&mut self.admin);
         loop {
             match self.rx.try_recv() {
                 Ok(cmd) => self.handle(cmd),
@@ -225,6 +233,18 @@ impl Worker {
                 });
                 if running || queued {
                     self.cancelled.insert(task_id);
+                }
+            }
+            Cmd::Tunnel { action, reply } => {
+                let result = self.blocking(|w| w.tunnels.action(&w.session, action));
+                self.answer(reply, result);
+            }
+            Cmd::Admin { action, reply } => {
+                if self.admin.is_some() {
+                    self.answer(reply, Err("A server operation is still running".into()))
+                } else {
+                    self.admin =
+                        self.blocking(|w| super::admin::Job::start(&w.session, action, reply));
                 }
             }
             Cmd::File { action, reply } => {

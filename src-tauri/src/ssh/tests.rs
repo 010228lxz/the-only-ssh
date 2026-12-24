@@ -91,6 +91,7 @@ impl Collector {
 // ---- A throw-away sshd ----
 
 struct ServerOptions {
+    fixture: bool,
     host_keys: Vec<&'static str>,
     listen: &'static str,
 }
@@ -98,6 +99,7 @@ struct ServerOptions {
 impl Default for ServerOptions {
     fn default() -> Self {
         Self {
+            fixture: false,
             host_keys: vec!["ed25519"],
             listen: "127.0.0.1",
         }
@@ -190,6 +192,25 @@ impl TestSshd {
             pid = d.join("sshd.pid").display(),
             auth = d.join("authorized_keys").display(),
         );
+        let config = if opts.fixture {
+            let script = d.join("fixture.sh");
+            fs::write(
+                &script,
+                r#"case "$SSH_ORIGINAL_COMMAND" in
+  "docker ps "*) printf '0123456789ab\tatlas\tatlas:latest\tUp 2 hours\n';;
+  "systemctl --no-ask-password restart atlas.service") printf 'restarted\n';;
+  "journalctl "*) printf 'journal unavailable\n' >&2; exit 1;;
+  "exec tmux new-session -A -s work") printf 'attached to work\n'; cat;;
+  "") cat;;
+  *) exit 2;;
+esac
+"#,
+            )
+            .ok()?;
+            format!("{config}ForceCommand /bin/sh '{}'\n", script.display())
+        } else {
+            config
+        };
         fs::write(d.join("sshd_config"), config).ok()?;
         let log = fs::File::create(d.join("sshd.log")).ok()?;
         let child = Command::new(&sshd_bin)
@@ -246,6 +267,9 @@ impl TestSshd {
             auth: "key".into(),
             key_path: Some(key.to_string_lossy().to_string()),
             save_password: false,
+            jump_ids: vec![],
+            auto_reconnect: false,
+            tmux: None,
         }
     }
 
@@ -843,6 +867,9 @@ fn a_server_that_never_answers_times_out_instead_of_hanging() {
         auth: "password".into(),
         key_path: None,
         save_password: false,
+        jump_ids: vec![],
+        auto_reconnect: false,
+        tmux: None,
     };
     let dir = tempfile::tempdir().unwrap();
     let known = Arc::new(KnownHosts::new(dir.path()));
@@ -1554,6 +1581,9 @@ fn remote_client() -> Option<(tempfile::TempDir, Client)> {
         auth: "key".into(),
         key_path: Some(parts[3].into()),
         save_password: false,
+        jump_ids: vec![],
+        auto_reconnect: false,
+        tmux: None,
     };
     let known_dir = tempfile::tempdir().unwrap();
     let known = Arc::new(KnownHosts::new(known_dir.path()));
@@ -1793,4 +1823,164 @@ fn inspector_and_resume_roundtrip() {
     assert!(!file.exists());
     assert!(root.join("moved").exists());
     c.close_and_wait();
+}
+
+#[test]
+fn loopback_forwarding_serves_local_dynamic_and_remote_and_releases_ports() {
+    use super::tunnels::Mode;
+    use std::io::{Read, Write};
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_d, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    for mode in [Mode::Local, Mode::Dynamic, Mode::Remote] {
+        let target = TcpListener::bind("127.0.0.1:0").unwrap();
+        let target_port = target.local_addr().unwrap().port();
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let rows = c
+            .ask(|reply| Cmd::Tunnel {
+                action: TunnelAction::Start {
+                    mode,
+                    port,
+                    host: "127.0.0.1".into(),
+                    target_port,
+                },
+                reply,
+            })
+            .unwrap();
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        if mode == Mode::Dynamic {
+            client.write_all(&[5, 1, 0]).unwrap();
+            let mut greeting = [0; 2];
+            client.read_exact(&mut greeting).unwrap();
+            assert_eq!(greeting, [5, 0]);
+            client.write_all(&[5, 1, 0, 1, 127, 0, 0, 1]).unwrap();
+            client.write_all(&target_port.to_be_bytes()).unwrap();
+            let mut reply = [0; 10];
+            client.read_exact(&mut reply).unwrap();
+            assert_eq!(reply[1], 0);
+        }
+        target.set_nonblocking(true).unwrap();
+        let start = Instant::now();
+        let mut peer = loop {
+            if let Ok((peer, _)) = target.accept() {
+                break peer;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "no forwarded connection"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        peer.set_nonblocking(false).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut data = [0; 5];
+        client.write_all(b"hello").unwrap();
+        peer.read_exact(&mut data).unwrap();
+        assert_eq!(&data, b"hello");
+        peer.write_all(b"world").unwrap();
+        client.read_exact(&mut data).unwrap();
+        assert_eq!(&data, b"world");
+        let id = rows[0]["id"].as_str().unwrap().to_string();
+        let rows = c
+            .ask(|reply| Cmd::Tunnel {
+                action: TunnelAction::Stop { id },
+                reply,
+            })
+            .unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 0);
+    }
+    c.close_and_wait();
+}
+
+#[test]
+fn loopback_jump_requires_trust_for_each_hop_then_serves_sftp() {
+    let jump = sshd_or_skip!(ServerOptions::default());
+    let gateway = sshd_or_skip!(ServerOptions::default());
+    let target = sshd_or_skip!(ServerOptions::default());
+    let (_d, known) = trusted_known(&target);
+    let mut hop = jump.host();
+    hop.id = "gateway".into();
+    let mut host = target.host();
+    let mut second = gateway.host();
+    second.id = "inner".into();
+    second.jump_ids = vec![hop.id.clone()];
+    host.jump_ids = vec![hop.id.clone(), second.id.clone()];
+    let events = Arc::new(Collector::default());
+    let attempt = || {
+        connect_via(
+            events.clone(),
+            known.clone(),
+            ConnectParams {
+                host: host.clone(),
+                secret: None,
+                cols: 80,
+                rows: 24,
+                accept: None,
+                timeouts: Timeouts::default(),
+            },
+            vec![(hop.clone(), None), (second.clone(), None)],
+            None,
+        )
+    };
+    let err = attempt().err().unwrap();
+    assert_eq!(err.kind, ErrorKind::HostKeyUnknown);
+    assert_eq!(err.details.unwrap()["hop_id"], "gateway");
+    jump.trust(&known, &hop, "ed25519");
+    let err = attempt().err().unwrap();
+    assert_eq!(err.kind, ErrorKind::HostKeyUnknown);
+    assert_eq!(err.details.unwrap()["hop_id"], "inner");
+    gateway.trust(&known, &second, "ed25519");
+    let out = attempt().unwrap();
+    let c = Client {
+        events,
+        sid: out.session_id,
+        handle: SessionHandle::new(out.tx, out.closer.clone(), host.id),
+        closer: out.closer,
+    };
+    c.list(Path::new(".")).unwrap();
+    c.close_and_wait();
+}
+
+#[test]
+fn loopback_tmux_and_admin_commands_use_separate_channels() {
+    let server = sshd_or_skip!(ServerOptions {
+        fixture: true,
+        ..Default::default()
+    });
+    let (_d, known) = trusted_known(&server);
+    let mut host = server.host();
+    host.tmux = Some("work;exit".into());
+    assert!(server
+        .connect(&known, &host, None, None, Timeouts::default())
+        .is_err());
+    host.tmux = Some("work".into());
+    let client = server
+        .connect(&known, &host, None, None, Timeouts::default())
+        .unwrap();
+    assert!(client.terminal_contains("attached to work", Duration::from_secs(5)));
+    let run = |scope: &str, operation: &str, id: &str| {
+        let action = serde_json::from_value(
+            serde_json::json!({"scope":scope,"operation":operation,"id":id}),
+        )
+        .unwrap();
+        client.ask(|reply| Cmd::Admin { action, reply })
+    };
+    let response = run("docker", "list", "").unwrap();
+    assert!(response.as_str().unwrap().contains("atlas:latest"));
+    assert!(run("services", "logs", "atlas.service")
+        .unwrap_err()
+        .message
+        .contains("journal unavailable"));
+    assert_eq!(
+        run("services", "restart", "atlas.service").unwrap(),
+        "restarted\n"
+    );
+    client.close_and_wait();
 }

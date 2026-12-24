@@ -33,8 +33,15 @@ export const connectHost = (
   password: string | undefined,
   cols: number,
   rows: number,
-  accept?: AcceptedKey
-) => invoke<ConnectResult>("connect_host", { hostId, password: password ?? null, cols, rows, accept: accept ?? null });
+  accept?: AcceptedKey,
+  acceptFor?: string,
+  hopPasswords?: Record<string, string>
+) => invoke<ConnectResult>("connect_host", { hostId, password: password ?? null, cols, rows, accept: accept ?? null, acceptFor, hopPasswords });
+
+export async function openLocal(): Promise<ConnectResult> {
+  const session_id = await invoke<string>("open_local", { cols: 80, rows: 24 });
+  return { session_id, host_id: "@local", title: "Local Terminal", latency_ms: 0 };
+}
 
 export const termWrite = (sessionId: string, data: string) =>
   invoke<void>("term_write", { sessionId, data });

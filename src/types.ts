@@ -10,12 +10,17 @@ export interface Host {
   auth: "password" | "key";
   key_path?: string | null;
   save_password: boolean;
+  jump_ids?: string[];
+  auto_reconnect?: boolean;
+  tmux?: string | null;
 }
 
 export type CloseReason = "user" | "remote_closed" | "connection_lost" | "internal_error";
 
 export type FileMode = "hidden" | "dock" | "tab";
 export interface SessionInfo {
+  local?: boolean;
+  retry?: { attempt: number; due: number; running?: boolean };
   fileMode?: FileMode;
   fileSplit?: number;
   follow?: boolean;

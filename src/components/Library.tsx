@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, CodeXml, LayoutGrid, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { Activity, Wrench, CodeXml, LayoutGrid, Pencil, Plus, Server, Trash2 } from "lucide-react";
 import { useStore } from "../store";
 import { type Snippet, type Workspace, capture } from "../layout";
 import { terminals } from "../util";
@@ -13,9 +13,12 @@ const sections = [
 
 export function SidebarMenu() {
   const mode = useStore(s => s.sideMode);
+  const active = useStore(s => s.sessions.find(x => x.id === s.activeId));
   return <nav className="side-nav" aria-label="Sidebar sections">
     {sections.map(({ key, name, icon: Icon }) => <button key={key} aria-pressed={mode === key}
       onClick={() => useStore.setState({ sideMode: key })}><Icon size={17} />{name}</button>)}
+    {active?.connected && !active.local && <button onClick={() => useStore.getState().openTool({kind:"operations",sid:active.id})}>
+      <Wrench size={17}/>Server Tools</button>}
   </nav>;
 }
 

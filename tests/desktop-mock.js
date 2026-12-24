@@ -13,6 +13,7 @@ const listing = {
   [directory]: ["assets", "config", "logs", "public", "app.py", "deploy.sh", "README.md"],
 };
 let sequence = 0;
+let tunnels=[];
 const connections = new Map();
 window.calls = [];
 window.failures = [];
@@ -21,6 +22,22 @@ mockIPC((cmd, args) => {
   window.calls.push({ cmd, ...args });
   switch (cmd) {
     case "list_hosts": return hosts;
+    case "open_local": return "local-" + (++sequence);
+    case "tunnel": {
+      const action=args.action;
+      if(action.kind==="start")tunnels.push({...action,id:String(tunnels.length+1),clients:0});
+      if(action.kind==="stop")tunnels=tunnels.filter(t=>t.id!==action.id);
+      return tunnels.slice();
+    }
+    case "admin":
+      if(args.action.operation==="logs")return "Listening on port 8000";
+      if(args.action.operation!=="list")return "";
+      return args.action.scope==="docker"
+        ? "abc012345678\tatlas\tatlas:latest\tUp 2 hours\nabc012345679\tpostgres\tpostgres:16\tUp 3 days\nabc012345680\tworker\tatlas:latest\tExited (0)"
+        : "nginx.service loaded active running Web server\nbackup.service loaded inactive dead Backup schedule";
+    case "sync_file":
+      if(args.save)window.shared=args.save;
+      return window.shared??null;
     case "plugin:app|version": return window.version;
     case "read_ssh_config": return {
       entries: hosts.map(h => ({
@@ -105,6 +122,7 @@ mockIPC((cmd, args) => {
             name, used: [21, 12, 8, 5, 2][j] * gb, total: 120 * gb, avail: 71 * gb,
           })),
         };
+        window.stats=stats;
         window.emit("monitor:stats", { session_id: args.sessionId, stats });
       }
       const prompt = "\x1b[1;32malex@web-01\x1b[0m:\x1b[1;34m/srv/atlas\x1b[0m$ ";

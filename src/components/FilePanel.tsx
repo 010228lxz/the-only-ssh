@@ -638,7 +638,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
         ) : menu?.kind === "server" ? (
           <>
             {sessions
-              .filter((s) => s.connected && s.id !== sid)
+              .filter((s) => s.connected && !s.local && s.id !== sid)
               .map((s) => (
                 <button key={s.id} onClick={() => stage("copy", s.id)}>
                   {s.title} · {files[s.id]?.path}
@@ -670,7 +670,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               <>
                 <button onClick={copy}>Copy {chosen.length > 1 ? chosen.length + " Items" : ""}</button>
                 <button onClick={() => stage("duplicate")}>Duplicate</button>
-                {sessions.some((s) => s.connected && s.id !== sid) && (
+                {sessions.some((s) => s.connected && !s.local && s.id !== sid) && (
                   <button
                     onClick={() => {
                       const at = menu!.at;

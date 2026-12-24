@@ -138,7 +138,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className="modal settings-modal">
-        <div className="modal-title">Settings</div>
+        <div className="modal-title op-line">Settings<button className="btn-ghost" onClick={() => {onClose(); useStore.getState().openTool({kind:"sync"});}}>Folder Sync…</button></div>
 
         <div className="set-section">Appearance</div>
         <div className="seg">

@@ -1,3 +1,5 @@
+import Operations from "./Operations";
+import FolderSync from "./FolderSync";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowDownUp, CodeXml, Columns2, File, FileCode, Folder, LayoutGrid,
@@ -65,6 +67,14 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     for (const s of snippets) add(s.name, "Snippet · " + (s.folder || "Insert"), CodeXml,
       () => openTool({ kind: "insert", snippet: s, sid: activeId }));
     add("New Terminal", active.title, Plus, () => connect(active.hostId, undefined, { reuse: false }));
+    add("Split Right · Local Terminal", "This computer", Columns2, () => splitPane("right","@local"));
+    if (!active.local) {
+    if (active.connected) {
+      for (const page of ["Tunnels","Docker","Services","Alerts"] as const) {
+        add(page, "Server Tools · " + ({ Tunnels:"Port forwarding SOCKS5", Docker:"Containers", Services:"systemd", Alerts:"Resource thresholds" })[page],
+          Server, () => openTool({kind:"operations",sid:activeId,page}));
+      }
+    }
     add("Dock SFTP Below Terminal", shortcut + "J", Folder, () => useStore.getState().setFilesMode("dock"));
     add("Open in SFTP Tab", isMac() ? "⇧⌘J" : "View", Folder, () => useStore.getState().setFilesMode("tab"));
     add("Hide SFTP", "View", Folder, () => useStore.getState().setFilesMode("hidden"));
@@ -74,14 +84,17 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
         requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("file-command", {detail: action})));
       });
     }
+    }
     add("Toggle Sidebar", "View", PanelLeft, toggleSidebar);
     add("Show Hosts", "Sidebar", Server, () => show("hosts"));
     add("Show Snippets", "Sidebar", CodeXml, () => show("snippets"));
     add("Show Workspaces", "Sidebar", LayoutGrid, () => show("workspaces"));
     add("Show Monitor", "Sidebar", Activity, () => show("monitor"));
-    add(view === "monitor" ? "Back to Terminal" : "Open Full Monitor", "View", Activity,
+    if (!active.local) add(view === "monitor" ? "Back to Terminal" : "Open Full Monitor", "View", Activity,
       () => setView(view === "monitor" ? "terminal" : "monitor"));
   }
+  add("Local Terminal", "This computer", SquareTerminal, () => connect("@local",undefined,{reuse:false}));
+  add("Folder Sync", "Settings and host metadata", Folder, () => openTool({kind:"sync"}));
   add("New Connection", "SSH", Plus, () => openDialog({ mode: "new", host: null }));
   add("Settings", "Appearance and connections", Settings, settings);
   add("Edit SSH Config", "~/.ssh/config", FileCode, config);
@@ -150,6 +163,8 @@ export function Commands(props: Actions) {
   }, [tool, openTool]);
   if (!tool) return null;
   return <div className="modal-mask tools" onMouseDown={e => { if (e.target === e.currentTarget) openTool(null); }}>
+    {tool.kind === "operations" && <Operations {...tool} />}
+    {tool.kind === "sync" && <FolderSync />}
     {tool.kind === "palette" && <Palette {...props} initial={tool.query} />}
     {tool.kind === "snippet" && <SnippetForm edit={tool.edit} />}
     {tool.kind === "insert" && <InsertSnippet {...tool} />}

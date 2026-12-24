@@ -5,10 +5,12 @@ mod events;
 mod fsutil;
 mod hosts;
 mod knownhosts;
+mod local;
 mod monitor;
 mod ssh;
 mod sshconfig;
 mod staging;
+mod sync;
 mod updater;
 
 use error::{AppError, AppResult, ErrorKind};
@@ -159,6 +161,7 @@ async fn delete_host(state: State<'_, AppState>, id: String) -> AppResult<()> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn connect_host(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -167,11 +170,30 @@ async fn connect_host(
     cols: u32,
     rows: u32,
     accept: Option<AcceptedKey>,
+    accept_for: Option<String>,
+    hop_passwords: Option<HashMap<String, String>>,
 ) -> AppResult<Value> {
     let host = state
         .hosts
         .get(&host_id)?
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "This host no longer exists"))?;
+    host.validate_route()?;
+    let mut hops = Vec::new();
+    let mut remember = Vec::new();
+    for id in &host.jump_ids {
+        let hop = state.hosts.get(id)?.ok_or_else(|| {
+            AppError::other("A jump host was removed. Edit the connection route.")
+        })?;
+        let supplied = hop_passwords
+            .as_ref()
+            .and_then(|values| values.get(id))
+            .filter(|s| !s.is_empty())
+            .cloned();
+        if let Some(secret) = supplied.as_ref().filter(|_| hop.save_password) {
+            remember.push((id.clone(), secret.clone()))
+        }
+        hops.push((hop, supplied.or_else(|| state.hosts.secret(id))));
+    }
     let provided = password.filter(|p| !p.is_empty());
     let secret = provided.clone().or_else(|| state.hosts.secret(&host.id));
     let events: Events = Arc::new(app);
@@ -184,14 +206,23 @@ async fn connect_host(
         accept,
         timeouts: Timeouts::default(),
     };
-    let outcome = tokio::task::spawn_blocking(move || ssh::connect(events, known, params))
-        .await
-        .map_err(|e| AppError::other(e.to_string()))??;
+    let outcome = tokio::task::spawn_blocking(move || {
+        if hops.is_empty() && accept_for.is_none() {
+            ssh::connect(events, known, params)
+        } else {
+            ssh::connect_via(events, known, params, hops, accept_for)
+        }
+    })
+    .await
+    .map_err(|e| AppError::other(e.to_string()))??;
     // A password is only remembered once it has been accepted by the server.
     if let Some(p) = &provided {
         if host.save_password {
             let _ = state.hosts.remember_secret(&host.id, p);
         }
+    }
+    for (id, secret) in remember {
+        let _ = state.hosts.remember_secret(&id, &secret);
     }
     state.sessions().insert(
         outcome.session_id.clone(),
@@ -206,22 +237,42 @@ async fn connect_host(
 }
 
 #[tauri::command]
-async fn term_write(state: State<'_, AppState>, session_id: String, data: String) -> AppResult<()> {
+async fn term_write(
+    local: State<'_, local::Shells>,
+    state: State<'_, AppState>,
+    session_id: String,
+    data: String,
+) -> AppResult<()> {
+    if local::owns(&session_id) {
+        return local.write(&session_id, &data);
+    }
     send(&state, &session_id, Cmd::Input(data.into_bytes()))
 }
 
 #[tauri::command]
 async fn term_resize(
+    local: State<'_, local::Shells>,
     state: State<'_, AppState>,
     session_id: String,
     cols: u32,
     rows: u32,
 ) -> AppResult<()> {
+    if local::owns(&session_id) {
+        return local.resize(&session_id, cols, rows);
+    }
     send(&state, &session_id, Cmd::Resize(cols, rows))
 }
 
 #[tauri::command]
-async fn disconnect(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
+async fn disconnect(
+    local: State<'_, local::Shells>,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<()> {
+    if local::owns(&session_id) {
+        local.close(&session_id);
+        return Ok(());
+    }
     let handle = state.sessions().remove(&session_id);
     if let Some(h) = handle {
         h.close();
@@ -241,6 +292,32 @@ async fn monitor_stop(state: State<'_, AppState>, session_id: String) -> AppResu
 
 /// The worker bounds every request itself; this is only a backstop for the UI.
 const SFTP_REPLY_LIMIT: Duration = Duration::from_secs(90);
+
+#[tauri::command]
+async fn tunnel(
+    state: State<'_, AppState>,
+    session_id: String,
+    action: ssh::TunnelAction,
+) -> AppResult<Value> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::Tunnel {
+        action,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+async fn admin(
+    state: State<'_, AppState>,
+    session_id: String,
+    action: ssh::AdminAction,
+) -> AppResult<Value> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::Admin {
+        action,
+        reply,
+    })
+    .await
+}
 
 #[tauri::command]
 async fn file_action(
@@ -415,6 +492,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())
+        .manage(local::Shells::default())
         .manage(staging::Scratch::default())
         .setup(|app| {
             #[cfg(windows)]
@@ -444,6 +522,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            local::open_local,
+            sync::sync_file,
             list_hosts,
             read_ssh_config,
             read_ssh_config_raw,
@@ -455,6 +535,8 @@ fn main() {
             term_write,
             term_resize,
             disconnect,
+            tunnel,
+            admin,
             file_action,
             staging::local_files,
             sftp_list,

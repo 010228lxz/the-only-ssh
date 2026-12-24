@@ -100,7 +100,8 @@ fn extract(input: &Path, output: &Path) -> AppResult<()> {
     let mut limit = 512 * 1024 * 1024u64;
     for index in 0..zip.len() {
         let mut item = zip.by_index(index).map_err(zip_error)?;
-        let name = item.name().trim_end_matches('/');
+        let raw_name = item.name().map_err(zip_error)?;
+        let name = raw_name.trim_end_matches('/');
         if item.is_symlink()
             || item.enclosed_name().is_none()
             || name.contains('\\')

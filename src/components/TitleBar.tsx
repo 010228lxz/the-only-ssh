@@ -208,7 +208,7 @@ export default function TitleBar({
             ref={addMenuRef}
             style={{ top: addPos.top, left: addPos.left, width: 260 }}
           >
-            {active && (
+            {active && !active.local && (
               <div
                 className="tb-menu-item tb-menu-add"
                 onClick={() => {
@@ -219,6 +219,10 @@ export default function TitleBar({
                 <span className="plus">+</span> New terminal on this host ({active.title})
               </div>
             )}
+            <button className="tb-menu-item tb-menu-add" onClick={() => {
+              setAddOpen(false);
+              void connect("@local", undefined, { reuse: false });
+            }}><span className="plus">+</span> Local Terminal</button>
             {hosts.length > 0 && <div className="tb-menu-sep" />}
             {hosts.map((h) => (
               <div
@@ -271,7 +275,7 @@ export default function TitleBar({
           <Columns2 size={18} />
         </button>
       )}
-      {active && (
+      {active && !active.local && (
         <>
           <button
             className="tb-switch-btn file-switch"

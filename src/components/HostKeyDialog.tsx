@@ -37,6 +37,7 @@ export default function HostKeyDialog() {
     <div className="modal-mask">
       <div className={`modal hostkey-modal ${changed ? "danger" : ""}`}>
         <div className="modal-title">{changed ? "Host key changed" : "Trust this host?"}</div>
+        {hostKey.options.acceptFor && hostKey.options.acceptFor !== hostKey.hostId && <b>Jump host · {hostKey.hostName}</b>}
         <div className="modal-sub">
           {changed ? (
             <>

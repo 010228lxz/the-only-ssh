@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+
+export async function advanced(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const calls = (cmd) => page.evaluate((cmd) => window.calls.filter((c) => c.cmd === cmd), cmd);
+  const close = () => page.keyboard.press("Escape");
+  const event = (name, data) => page.evaluate(([name, data]) => window.emit(name, data), [name, data]);
+  await page.reload();
+  await button("Local Terminal").click();
+  await page.getByText("Local shell", { exact: true }).waitFor();
+  await page.keyboard.press("Control+Shift+j");
+  assert.equal(await page.locator(".files-card:visible").count(), 0);
+  assert.equal((await calls("sftp_list")).length, 0);
+  assert.equal((await calls("monitor_start")).length, 0);
+  await page.locator(".tb-tab button").first().click();
+  await button("New Connection").click();
+  await page.getByPlaceholder("IP or domain name").fill("192.0.2.100");
+  await page.getByPlaceholder("e.g. prod-web-01", { exact: false }).fill("Private host");
+  await page.getByText("Connection options", { exact: true }).click();
+  await page.getByLabel("Add jump host").selectOption("0");
+  await page.getByLabel("Reconnect after network loss").check();
+  await page.getByPlaceholder("Optional session name").fill("dev");
+  await page.getByPlaceholder("Enter password").fill("destination");
+  await page.evaluate(() =>
+    window.failures.push(
+      {
+        kind: "host_key_unknown",
+        message: "Trust",
+        details: { host: "192.0.2.24", port: 22, hop_id: "0", fingerprint: "SHA256:gateway" },
+      },
+      { kind: "password_required", message: "Sign in", details: { hop_id: "0" } },
+    ),
+  );
+  await button("Save and Connect").click();
+  await button("Trust and connect").click();
+  await page.getByPlaceholder("Enter the key passphrase").fill("gateway");
+  await button("Connect").click();
+  await page.getByTitle("Inspect processes").click();
+  await page.locator(".proc-table").waitFor();
+  await page.getByText("Back to terminal", { exact: false }).click();
+  await page.locator(".sp-dir-row").filter({ hasText: "/var" }).click();
+  assert.equal((await calls("sftp_list")).at(-1).path, "/var");
+  await button("Server Tools").click();
+  const attempts = await calls("connect_host");
+  assert.equal(attempts[1].acceptFor, "0");
+  assert.equal(attempts[2].password, "destination");
+  assert.equal(attempts[2].hopPasswords["0"], "gateway");
+  const profile = (await calls("save_host")).at(-1).host;
+  assert.deepEqual(profile.jump_ids, ["0"]);
+  assert.equal(profile.tmux, "dev");
+  const sid = (await calls("monitor_start")).at(-1).sessionId;
+  await button("Start Tunnel").click();
+  await page.getByText("0 connected").waitFor();
+  await button("Stop").click();
+  await page.getByText("No active tunnels on this terminal").waitFor();
+  await button("Docker").click();
+  await page.getByTitle("View logs for atlas").click();
+  await page.getByText("Listening on port 8000").waitFor();
+  await page.locator(".ops").getByText("Back", { exact: true }).click();
+  await button("Restart").first().click();
+  await button("Cancel").click();
+  assert.equal((await calls("admin")).filter((c) => c.action.operation === "restart").length, 0);
+  await button("Services").click();
+  await page.getByPlaceholder("Filter systemd services").fill("backup");
+  await button("Start").click();
+  await button("Confirm Start").click();
+  await button("Start").waitFor();
+  assert.ok(
+    (await calls("admin")).some((c) => c.action.operation === "start" && c.action.id === "backup.service"),
+  );
+  await button("Alerts").click();
+  await page.getByLabel("CPU threshold").fill("85");
+  await button("Save Alerts").click();
+  await page.evaluate((sid) => {
+    for (const cpu of [90, 92]) window.emit("monitor:stats", { session_id: sid, stats: { ...window.stats, cpu } });
+  }, sid);
+  await page
+    .locator(".op-list")
+    .getByText(/CPU 90%/)
+    .waitFor();
+  assert.equal(await page.locator(".op-list > div").count(), 1);
+  await close();
+  await page.getByTitle("New terminal", { exact: true }).click();
+  await page.locator(".tb-menu").getByText("Local Terminal", { exact: false }).click();
+  await page.getByText("Local shell", { exact: true }).waitFor();
+  await event("term:closed", { session_id: sid, reason: "connection_lost" });
+  await page.waitForFunction(() => window.calls.filter((c) => c.cmd === "connect_host").length === 4);
+  await page.getByText("Local shell", { exact: true }).waitFor();
+  assert.equal((await calls("connect_host")).at(-1).hostId, "3");
+  const second = (await calls("monitor_start")).at(-1).sessionId;
+  assert.notEqual(sid, second);
+  await event("term:closed", { session_id: second, reason: "remote_closed" });
+  await page.locator(".tb-tab").first().click();
+  await page.getByText("Session ended", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Stop retry", { exact: false }).count(), 0);
+  await page.getByTitle("Settings", { exact: true }).click();
+  await button("Folder Sync…").click();
+  await button("Choose Folder").click();
+  await button("Publish to Folder").click();
+  await page.getByText(/Published to/).waitFor();
+  const shared = await page.evaluate(() => window.shared);
+  assert.equal(shared.hosts.length, 3);
+  for (const h of shared.hosts)
+    assert.deepEqual(Object.keys(h).sort(), ["group", "host", "name", "port", "username"]);
+  await page.evaluate(() => {
+    window.shared.hosts.push({
+      name: "Laptop",
+      username: "alice",
+      host: "192.0.2.73",
+      port: 2222,
+      group: "Office",
+    });
+  });
+  await page.getByRole("dialog", { name: "Folder Sync" }).getByRole("button", { name: "Refresh" }).click();
+  await page.getByText("Laptop", { exact: true }).waitFor();
+  await button("Apply to This Computer").click();
+  await page.getByText(/1 host added/).waitFor();
+  assert.equal((await calls("save_host")).at(-1).host.save_password, false);
+  await button("Disconnect").click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("linuxssh.syncFolder")), null);
+}

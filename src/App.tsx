@@ -58,7 +58,7 @@ export default function App() {
   const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, openDialog, view, sidebarWidth, setSidebarWidth, hosts, hostsError, connect } = useStore();
   const { sidebar, activeId, connectionError, tool, restoring, workspaces, restore, connecting, openTool } = useStore();
   const active = sessions.find(s => s.id === activeId);
-  const dock = (active?.fileMode ?? "dock") === "dock";
+  const dock = !active?.local && (active?.fileMode ?? "dock") === "dock";
   const filesVisible = view === "sftp" || (view === "terminal" && dock);
   const mainRef = useRef<HTMLDivElement>(null);
   const [cfgOpen, setCfgOpen] = useState(false);
@@ -156,7 +156,7 @@ export default function App() {
   useEffect(() => {
     const desired = new Map<string, string>();
     for (const s of useStore.getState().sessions) {
-      if (s.connected && !desired.has(s.hostId)) desired.set(s.hostId, s.id);
+      if (s.connected && !s.local && !desired.has(s.hostId)) desired.set(s.hostId, s.id);
     }
     const wanted = new Set(desired.values());
     const cur = monitoredRef.current;
@@ -176,6 +176,18 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionsKey]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const st = useStore.getState();
+      if (!navigator.onLine || st.dialog || st.restoring || st.hostKey || st.connecting.length || st.connectionError) return;
+      const item = st.sessions.find(s => s.retry && !s.connected && !s.editing && !s.retry.running && s.retry.due <= Date.now());
+      if (!item) return;
+      if (!st.hosts.find(h => h.id === item.hostId)?.auto_reconnect) return st.patchSession(item.id, { retry: undefined });
+      void st.connect(item.hostId, undefined, { automatic: true, reuse: false, replaceId: item.id });
+    }, 500);
+    return () => clearInterval(timer);
+  }, []);
 
   const startDrag = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -249,7 +261,7 @@ export default function App() {
                   <div className="divider-grip" />
                 </div>
                 <div className="files-region" ref={node => node?.toggleAttribute("inert", !filesVisible)}>
-                  {sessions.map(s => <FilePanel key={s.id} session={s} ask={ask} />)}
+                  {sessions.filter(s => !s.local).map(s => <FilePanel key={s.id} session={s} ask={ask} />)}
                 </div>
               </div>
               {view === "monitor" && <MonitorPanel />}
@@ -280,9 +292,10 @@ export default function App() {
                   <LayoutGrid size={15} /><span className="welcome-host-name">{w.name}</span>
                 </button>)}
               </div>}
+              <div className="start-actions"><button className="btn-ghost" onClick={() => connect("@local", undefined, { reuse: false })}>Local Terminal</button>
               <button className="btn-primary" onClick={() => openDialog({ mode: "new", host: null })}>
                 New Connection
-              </button>
+              </button></div>
               <button className="welcome-tip" onClick={() => openTool({ kind: "palette" })}>
                 <Search size={14} /> Search hosts and commands <kbd>{isMac() ? "⌘K" : "Ctrl ⇧ K"}</kbd>
               </button>
