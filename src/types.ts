@@ -102,6 +102,7 @@ export interface TermClosedPayload {
 
 export interface ProgressPayload {
   retry?: { session_id: string; remote: string; local: string; conflict: string };
+  uploaded?: { session_id: string; remote: string };
   task_id: string;
   name: string;
   kind: "download" | "upload";

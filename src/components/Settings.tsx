@@ -6,6 +6,8 @@ import { useStore } from "../store";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import Appearance from "./Appearance";
+import { RecoverySetting } from "./Recovery";
+import { SavedDrafts } from "./DraftMenu";
 import Shortcuts from "./Shortcuts";
 import { cmpVer, isWindows } from "../util";
 import type { Host, UpdateInfo } from "../types";
@@ -162,6 +164,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         {page === "Appearance" && <Appearance />}
         {page === "Shortcuts" && <Shortcuts />}
         {page === "Connections" && <>
+        <RecoverySetting />
         {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
         <div className="set-hosts">
           {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}
@@ -220,7 +223,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="set-hint">Renaming only changes the display name and tab title. Deleting removes the connection and its saved credentials and closes its open sessions.</div>
-
+        <SavedDrafts />
         </>}
         {page === "Updates" && <>
         <div className="set-upd">

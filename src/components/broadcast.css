@@ -1,0 +1,35 @@
+.modal.broadcast {
+  width: min(590px, 92vw); display: flex; flex-direction: column; gap: 16px;
+  font-size: 14px; line-height: 1.45;
+}
+.broadcast header, .broadcast footer, .broadcast-heading, .broadcast-targets label, .broadcast .sent {
+  display: flex; align-items: center; gap: 12px;
+}
+.broadcast h2 { font-size: 20px; font-weight: 620; margin: 0; flex: 1; letter-spacing: -.45px; }
+.broadcast header > svg, .broadcast .sent { color: var(--accent); }
+.broadcast header button { width: 32px; height: 32px; }
+.broadcast footer { justify-content: flex-end; }
+.broadcast textarea, .broadcast pre {
+  width: 100%; display: block; min-height: 78px; max-height: 160px; overflow: auto; margin: 8px 0 0;
+  font: 14px/1.6 SFMono-Regular, Menlo, Consolas, monospace; padding: 12px 14px; resize: vertical;
+  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.broadcast textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.broadcast pre { background: var(--list); margin: 0; resize: none; }
+.broadcast .broadcast-heading { justify-content: space-between; }
+.broadcast .broadcast-targets {
+  flex: 0 1 auto; min-height: 68px; max-height: 32vh; overflow-y: auto;
+  border-radius: 12px; background: var(--list); margin-top: -6px;
+}
+.broadcast-targets label { padding: 12px 16px; }
+.broadcast-targets label:has(input) { cursor: pointer; }
+.broadcast-targets label:has(input):hover { background: var(--row); }
+.broadcast-targets label + label { border-top: 1px solid var(--line); }
+.broadcast-targets label > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.broadcast-targets input { accent-color: var(--accent); height: 17px; width: 17px; margin: 0; }
+.broadcast-targets strong { font-weight: 550; }
+.broadcast-targets small { display: block; color: var(--text-3); font-size: 13px; }
+.broadcast .sent { gap: 5px; }
+.broadcast p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+.broadcast [role=alert], .broadcast .failed { color: var(--red); }

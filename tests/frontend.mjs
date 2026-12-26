@@ -1,3 +1,11 @@
+import { fileRecovery } from "./file-recovery.mjs";
+import { broadcastNotifications } from "./broadcast-notifications.mjs";
+import { customization } from "./customization.mjs";
+import { logs } from "./logs.mjs";
+import { tunnelProfiles } from "./tunnel-profiles.mjs";
+import { sessionSafety } from "./session-safety.mjs";
+import { monitorUpload } from "./monitor-upload.mjs";
+import { recoveryWindows } from "./recovery-windows.mjs";
 import { appearance } from "./appearance.mjs";
 import { paneDrag } from "./pane-drag.mjs";
 import { shortcuts } from "./shortcuts.mjs";
@@ -15,11 +23,12 @@ const capture = process.argv.includes("--screenshots");
 for (const engine of capture ? [chromium] : [chromium, webkit]) {
   const browser = await engine.launch();
   try {
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       viewport: { width: 1440, height: 810 }, timezoneId: "UTC", colorScheme: "light",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
       reducedMotion: "reduce", deviceScaleFactor: 2,
     });
+    const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", (e) => { errors.push(e.message); console.error(e.message); });
@@ -28,7 +37,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       window.violations = [];
       document.addEventListener("securitypolicyviolation", (e) => window.violations.push(e.violatedDirective));
     }, config.version);
-    await page.route("**/*", (route) => {
+    await page.context().route("**/*", (route) => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/") return route.fulfill({
         body: html, contentType: "text/html", headers: { "Content-Security-Policy": config.app.security.csp },
@@ -51,6 +60,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
     await appearance(page, preview);
+    await customization(page, preview);
     await shortcuts(page);
     if (preview && !capture) {
       await page.getByTitle("Settings", {exact:true}).click();
@@ -178,6 +188,13 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     assert.deepEqual(await page.evaluate(() => window.violations), []);
     await advanced(page);
     await paneDrag(page, preview);
+    await sessionSafety(page);
+    await recoveryWindows(page, preview);
+    await fileRecovery(page, preview);
+    await broadcastNotifications(page, preview);
+    await logs(page, preview);
+    await tunnelProfiles(page, preview);
+    await monitorUpload(page);
     assert.deepEqual(await page.evaluate(() => window.violations), []);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " passed");

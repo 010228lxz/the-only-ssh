@@ -13,6 +13,7 @@ mod ssh;
 mod sshconfig;
 mod staging;
 mod sync;
+mod terminal_window;
 mod updater;
 
 use error::{AppError, AppResult, ErrorKind};
@@ -493,6 +494,8 @@ async fn open_release_page(state: State<'_, AppState>) -> AppResult<()> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .on_window_event(terminal_window::lifecycle)
         .manage(AppState::new())
         .manage(local::Shells::default())
         .manage(staging::Scratch::default())
@@ -527,6 +530,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(target_os = "macos")]
             mac_menu::set_font_menu_shortcuts,
+            terminal_window::terminal_window,
             local::open_local,
             sync::sync_file,
             list_hosts,

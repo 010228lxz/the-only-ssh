@@ -1,0 +1,19 @@
+.floating-terminal header, .floating-terminal header button, .window-placeholder button {
+  display: flex; align-items: center; gap: 10px; font-size: 14px;
+}
+.floating-terminal header {
+  padding: 10px 16px 10px 20px; border-bottom: 1px solid var(--line); background: var(--bg);
+}
+.floating-terminal header strong { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.floating-terminal header button, .window-placeholder button {
+  padding: 10px 12px; color: var(--text-2); background: var(--glass); border: 0; border-radius: 10px;
+}
+.floating-terminal header button:hover, .window-placeholder button:hover { background: var(--raised); }
+.floating-terminal .pane-title { cursor: default; }
+.window-placeholder {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
+  flex-wrap: wrap; background: var(--workspace); padding: 16px; color: var(--text); font-size: 15px;
+}
+.window-placeholder strong { font-weight: 500; }
+.tb-tab.away { color: var(--accent); }
+.dragging-pane .tb-switch-btn[data-float] { color: var(--accent); background: var(--accent-soft); }

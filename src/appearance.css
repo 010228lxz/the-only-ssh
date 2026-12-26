@@ -89,11 +89,10 @@
   box-shadow: none;
 }
 :root[data-ui-theme=glass] :is(.titlebar,.side-drawer,.statusbar,.modal,.section-menu,.tb-menu,.tx-menu,.files-card,.welcome,.mon-wrap),
-:root[data-terminal-theme=glass] .terminal-card {
+:root[data-translucent-terminal=true] .terminal-card {
   -webkit-backdrop-filter: blur(36px) saturate(85%);
   backdrop-filter: blur(36px) saturate(85%);
 }
-:root[data-terminal-theme=glass] :is(.terminal-card,.font-preview) { background: rgb(16 22 31 / 85%); }
 :root[data-ui-theme=glass] .modal-mask {
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -105,8 +104,8 @@
     --bg:#1a1b1f; --side-bg:#1e1f23; --workspace:#151619; --sheet:#24252a; --panel:#24252a;
   }
   :root[data-ui-theme=glass] .modal-mask { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  :root[data-terminal-theme=glass] :is(.terminal-card,.font-preview) {
-    background: #10161f; -webkit-backdrop-filter: none; backdrop-filter: none;
+  :root[data-translucent-terminal=true] :is(.terminal-card,.font-preview) {
+    background: var(--term-opaque); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
 
@@ -156,3 +155,30 @@ button[aria-pressed=true] .swatch { outline: 2px solid var(--accent); outline-of
 .settings-tabs button:hover, .font-stepper button:hover:enabled { background: var(--raised); }
 .font-preview { padding: 18px 20px; border-radius: 12px; font: 16px/1.4 var(--mono); background: var(--term-bg); white-space: nowrap; overflow: auto; margin-top: 14px; border: 1px solid var(--line); }
 .sample-cursor { display: inline-block; width: .6em; height: 1.1em; margin-left: .15em; vertical-align: text-bottom; }
+.appearance h3 small {
+  float: right; color: var(--accent); font-weight: 500; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.terminal-options > label, .scheme-row, .scheme-remove, .terminal-options button {
+  display: flex; align-items: center; gap: 10px;
+}
+.font-stepper .options-toggle[aria-expanded=true] { color: var(--accent); background: var(--accent-soft); }
+.options-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.terminal-options { display: grid; gap: 18px; margin-top: 15px; border-top: 1px solid var(--line); padding-top: 16px; }
+.terminal-options > label span, .scheme-row label { width: 160px; flex: none; }
+.terminal-options input, .terminal-options select { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.terminal-options :is(input[type=text],select,button) {
+  height: 36px; padding-inline: 11px; border: 1px solid transparent; border-radius: 9px;
+  font: inherit; background: var(--field); color: var(--text);
+}
+.terminal-options select option { background: var(--card); }
+.terminal-options button { background: var(--glass); gap: 7px; font-size: 13px; }
+.terminal-options button:hover { background: var(--raised); }
+.terminal-options output { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.terminal-options small { color: var(--text-3); font-size: 13px; line-height: 1.5; margin-top: -8px; }
+.terminal-options .opacity-hint { display: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .terminal-options .opacity-hint { display: block; }
+}
+.appearance [role=alert], .scheme-remove button:last-child { color: var(--red); }
+.scheme-remove span { flex: 1; overflow-wrap: anywhere; }
+.terminal-options .options-reset { justify-self: end; }

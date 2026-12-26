@@ -3,6 +3,7 @@ import { create } from "zustand";
 import * as api from "./api";
 import { errorMessage, toAppError, type AppError } from "./errors";
 import { discardPending, normalizeGroup } from "./util";
+import { sessionEndpoint, sessionRoute } from "./sessionSafety";
 import type {
   AcceptedKey,
   CloseReason,
@@ -18,6 +19,7 @@ import { addPane, leaves, movePane, readSnippets, readWorkspaces, updateTabs, ty
   type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
 
 export type Tool =
+  | { kind: "broadcast" }
   | { kind: "operations"; sid: string; page?: "Tunnels" | "Docker" | "Services" | "Alerts" }
   | { kind: "sync" }
   | { kind: "palette"; query?: string }
@@ -145,7 +147,7 @@ interface Store {
   closeSession(sid: string): Promise<void>;
   setActive(sid: string, view?: Store["view"]): void;
   markClosed(sid: string, reason?: CloseReason, message?: string | null): void;
-  listFiles(sid: string, path: string, direction?: "back" | "forward"): Promise<void>;
+  listFiles(sid: string, path: string, direction?: "back" | "forward" | "refresh"): Promise<void>;
   upsertTransfer(t: TransferInput): void;
   clearTransfers(): void;
   openDialog(d: DialogState): void;
@@ -157,13 +159,33 @@ interface Store {
   setView(v: "terminal" | "monitor"): void;
   ingestStats(sid: string, stats: MonitorStats): void;
   setMonitorError(sid: string, error: string): void;
-  setMonitorRunning(sid: string, running: boolean): void;
+  resetMonitor(hostId: string, running: boolean): void;
 }
 
 let toastTimer: number | undefined;
 
 // `term:closed` can arrive before `connect` has added the session to the store
 const earlyClosed = new Map<string, { reason: CloseReason; message: string | null }>();
+
+// Keep the route reserved through the actual IPC call, even after Stop Waiting.
+// The visible connecting state also omits automatic reconnects.
+const pendingRoutes = new Set<string[]>();
+const savingHosts = new Set<string>();
+
+function checkHostChange(state: Store, id: string, deleting = false) {
+  if ([...pendingRoutes].some(route => route.includes(id))) {
+    throw new Error("Wait for the pending connection to finish before changing this host.");
+  }
+  const inUse = state.sessions.some(s => {
+    if (s.hostId === id) return !deleting;
+    return state.hosts.find(h => h.id === s.hostId)?.jump_ids?.includes(id);
+  });
+  if (inUse) {
+    throw new Error(deleting
+      ? "Close the sessions using this jump host before deleting it."
+      : "Close all sessions using this host before changing its address, port, username or route. You can also create a separate connection.");
+  }
+}
 
 const savedSideW = Number(localStorage.getItem("linuxssh.sidebarWidth"));
 
@@ -289,7 +311,19 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   async saveHost(h) {
-    const saved = await api.saveHost(h);
+    if (savingHosts.has(h.id)) throw new Error("Wait for the previous change to finish.");
+    if (h.id) {
+      const current = get().hosts.find(x => x.id === h.id);
+      if (!current) throw new Error("This host no longer exists.");
+      if (sessionEndpoint(current) !== sessionEndpoint(h)) checkHostChange(get(), h.id);
+      savingHosts.add(h.id);
+    }
+    let saved: Host;
+    try {
+      saved = await api.saveHost(h);
+    } finally {
+      savingHosts.delete(h.id);
+    }
     set((s) => {
       const idx = s.hosts.findIndex((x) => x.id === saved.id);
       const hosts = [...s.hosts];
@@ -303,11 +337,17 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   async deleteHost(id) {
-    // Disconnect the host's online sessions first so no SSH channel or monitor is left behind
+    if (savingHosts.has(id)) throw new Error("Wait for the previous change to finish.");
+    checkHostChange(get(), id, true);
     const sess = get().sessions.filter((x) => x.hostId === id);
     if (sess.some(s => s.editing)) throw new Error("Close the open file editor before deleting this host");
-    await Promise.all(sess.map((x) => api.disconnect(x.id).catch(() => {})));
-    await api.deleteHost(id);
+    // delete_host closes the sessions only after the profile was removed.
+    savingHosts.add(id);
+    try {
+      await api.deleteHost(id);
+    } finally {
+      savingHosts.delete(id);
+    }
     sess.forEach((x) => discardPending(x.id));
     set((s) => {
       const sessions = s.sessions.filter((x) => x.hostId !== id);
@@ -344,6 +384,14 @@ export const useStore = create<Store>((set, get) => ({
       return true;
     }
     const host = get().hosts.find((h) => h.id === hostId);
+    const route = host ? sessionRoute(host) : [hostId];
+    if (route.some(id => savingHosts.has(id))) {
+      if (!opts.automatic) {
+        if (opts.restoring) set({ restoring: null });
+        get().showToast("Wait for the host change to finish before connecting.");
+      }
+      return false;
+    }
     // Only one connection can own a host-key or credential sheet at a time.
     const key = replaceId ?? `host:${hostId}`;
     if (get().connecting.length || previous?.retry?.running) return false;
@@ -352,11 +400,13 @@ export const useStore = create<Store>((set, get) => ({
     const retry = previous?.retry;
     if (opts.automatic && (!previous || !retry || previous.connected)) return false;
     const attempt = [key];
-    if (opts.automatic && previous && retry) {
-      get().patchSession(previous.id, { retry: { ...retry, running: true } });
+    pendingRoutes.add(route);
+    const runningRetry = opts.automatic && retry ? { ...retry, running: true } : undefined;
+    if (runningRetry && previous) {
+      get().patchSession(previous.id, { retry: runningRetry });
     } else set({ connecting: attempt, connectionError: null });
-    const currentAttempt = () => opts.automatic
-      ? get().sessions.some(x => x.id === replaceId && x.retry?.running && x.retry.due === retry?.due && !x.editing)
+    const currentAttempt = () => runningRetry
+      ? get().sessions.some(x => x.id === replaceId && x.retry === runningRetry && !x.editing)
       : get().connecting === attempt;
     const path = opts.path || (replaceId && get().files[replaceId]?.path) || ".";
     let connectedId: string | undefined;
@@ -374,7 +424,7 @@ export const useStore = create<Store>((set, get) => ({
       const session: SessionInfo = {
         id: r.session_id, local,
         hostId: r.host_id,
-        title: r.title,
+        title: get().hosts.find(h => h.id === r.host_id)?.name || r.title,
         latency: r.latency_ms,
         connected: true,
         restoreCwd: opts.cwd,
@@ -464,6 +514,12 @@ export const useStore = create<Store>((set, get) => ({
       }
       return false;
     } finally {
+      pendingRoutes.delete(route);
+      // An edit started while the retry was in flight. Resume once the draft
+      // is closed, without reviving retries stopped or replaced by the user.
+      if (runningRetry && previous && get().sessions.some(x => x.id === previous.id && x.retry === runningRetry)) {
+        get().patchSession(previous.id, { retry });
+      }
       if (get().connecting === attempt) {
         set({ connecting: [] });
         if (opts.restoring && connectedId) get().restoreNext(connectedId);
@@ -564,16 +620,21 @@ export const useStore = create<Store>((set, get) => ({
   async listFiles(sid, path, direction) {
     const previous = get().files[sid];
     if (!previous) return;
+    // Background upload refreshes must neither replace a pending navigation
+    // nor put the file list into a loading state that would block more drops.
+    const refreshing = direction === "refresh";
+    if (refreshing && (previous.loading || previous.path !== path)) return;
     set((s) => ({
       files: {
         ...s.files,
-        [sid]: { ...(s.files[sid] ?? { path: ".", entries: [] }), loading: true, error: null },
+        [sid]: { ...previous, loading: !refreshing, error: null },
       },
     }));
     const request = get().files[sid];
     try {
       const r = await api.sftpList(sid, path);
       if (get().files[sid] !== request) return;
+      if (refreshing && (r.path !== path || !get().sessions.some(s => s.id === sid && s.connected))) return;
       let { back = [], forward = [] } = previous;
       if (!previous.loading && !previous.error && previous.path !== r.path) {
         back = direction === "back" ? back.slice(0, -1) : [...back.slice(-99), previous.path];
@@ -700,18 +761,17 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => ({
       monitor: {
         ...s.monitor,
-        [hostId]: { ...(s.monitor[hostId] ?? emptyMonitor()), error, running: false },
+        [hostId]: { ...emptyMonitor(), error },
       },
     }));
   },
 
-  setMonitorRunning(sid, running) {
-    const hostId = get().sessions.find((x) => x.id === sid)?.hostId;
-    if (!hostId) return;
+  resetMonitor(hostId, running) {
+    if (!running && !get().monitor[hostId]) return;
     set((s) => ({
       monitor: {
         ...s.monitor,
-        [hostId]: { ...(s.monitor[hostId] ?? emptyMonitor()), running },
+        [hostId]: { ...emptyMonitor(), running },
       },
     }));
   },

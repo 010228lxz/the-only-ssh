@@ -7,7 +7,7 @@
 use super::worker::{closed_during_transfer, read_dir_raw, realpath_of, Worker};
 use super::{
     check_remote_path, code, file_name, io_error, is_not_found, join_remote, sftp_error, Cmd,
-    ConflictPolicy, Progress, RetryTransfer,
+    ConflictPolicy, Progress, RetryTransfer, UploadTarget,
 };
 use crate::error::{AppError, AppResult, ErrorKind};
 use crate::events::emit;
@@ -256,7 +256,12 @@ impl Worker {
         self.current_task = None;
         self.cancelled.remove(task_id);
         match result {
-            Ok(outcome) => self.emit_finished(&task, &outcome),
+            Ok(outcome) => {
+                // Staged copies refresh once the entire operation completes.
+                // Direct uploads can finish before the caller receives the task ID.
+                let uploaded = kind == "upload" && policy != ConflictPolicy::Strict;
+                self.emit_finished(&task, &outcome, uploaded.then_some(remote));
+            }
             Err(e) => {
                 self.note_failure(&e);
                 // The command returns a task ID before I/O finishes. Send the original
@@ -286,6 +291,7 @@ impl Worker {
             "transfer:progress",
             &Progress {
                 retry: None,
+                uploaded: None,
                 task_id: t.id,
                 name: t.name,
                 kind: t.kind,
@@ -300,12 +306,16 @@ impl Worker {
         );
     }
 
-    fn emit_finished(&self, t: &Task, o: &Outcome) {
+    fn emit_finished(&self, t: &Task, o: &Outcome, uploaded: Option<&str>) {
         emit(
             &self.events,
             "transfer:progress",
             &Progress {
                 retry: None,
+                uploaded: uploaded.map(|remote| UploadTarget {
+                    session_id: &self.sid,
+                    remote,
+                }),
                 task_id: t.id,
                 name: t.name,
                 kind: t.kind,
@@ -333,6 +343,7 @@ impl Worker {
             "transfer:progress",
             &Progress {
                 retry,
+                uploaded: None,
                 task_id,
                 name,
                 kind,

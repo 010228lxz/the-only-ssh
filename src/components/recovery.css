@@ -1,0 +1,18 @@
+.app .welcome { overflow: auto; justify-content: safe center; }
+.welcome > * { flex: none; }
+.welcome .welcome-logo-img { margin-top: auto; }
+.welcome .welcome-tip { margin-bottom: auto; }
+.resume-layout, .resume-drafts {
+  display: flex; gap: 14px; align-items: center; width: 424px; max-width: 80%;
+  border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 12px 16px;
+}
+.resume-layout > svg { color: var(--accent); }
+.resume-layout button:first-of-type { flex: 1; border: none; background: none; text-align: left; padding: 4px 0; font-size: 15px; font-weight: 550; }
+.resume-layout:has(button:first-of-type:enabled:hover) { border-color: var(--accent); }
+.resume-layout .icon-btn { width: 32px; height: 32px; }
+.resume-layout small, .recovery-setting small, .resume-drafts {
+  color: var(--text-3); font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere;
+}
+.resume-layout small, .recovery-setting small { display: block; margin-top: 4px; }
+.recovery-setting { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 20px; }
+.recovery-setting input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; margin: 1px 0 0; }

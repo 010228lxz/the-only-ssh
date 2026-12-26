@@ -6,10 +6,13 @@ import * as api from "../api";
 import { errorMessage } from "../errors";
 import { baseName, fmtPerm, fmtSize, fmtTime, joinRemote, parentDir } from "../util";
 import { compareDirectory, fileAction, stageFiles, useFileLibrary, validName } from "../fileTools";
+import { draftScope } from "../drafts";
+import { insertInTerminal } from "../floating";
+import DraftMenu from "./DraftMenu";
 import Inspector, { type Inspect } from "./Inspector";
 import Popover, { below, type Anchor } from "./Popover";
 import { terminals } from "../util";
-import { actionFor } from "../shortcuts";
+import { actionFor, useShortcutLabel } from "../shortcuts";
 import {
   Eye,
   Folder,
@@ -92,6 +95,12 @@ async function startUploads(sid: string, dir: string, paths: string[], ask: Ask)
 export default function FilePanel({ ask, session: active }: { ask: Ask; session: SessionInfo }) {
   const { sessions, activeId, files, listFiles, showToast, view, setFilesMode, patchSession } = useStore();
   const sid = active.id;
+  const previewLabel = useShortcutLabel("preview");
+  const [scope] = useState(() => {
+    const hosts = useStore.getState().hosts;
+    const profile = hosts.find(host => host.id === active.hostId);
+    return profile ? draftScope(profile, hosts) : "";
+  });
   const full = view === "sftp";
   const visible = activeId === sid && (full || (view === "terminal" && (active.fileMode ?? "dock") === "dock"));
   const fs = files[sid];
@@ -319,6 +328,15 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     else onDownload(f);
   };
 
+  function closeRemovedPreview(path: string) {
+    // A slow rename or deletion may complete after the user opened a new
+    // editor, or began typing into the previous one.
+    setInspector(current => {
+      if (current?.file.path !== path) return current;
+      return useStore.getState().sessions.find(s => s.id === sid)?.editing ? current : null;
+    });
+  }
+
   const onDelete = async (f: FileEntry) => {
     if (confirmDel !== f.path) {
       setConfirmDel(f.path);
@@ -328,7 +346,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     try {
       // A link to a folder is removed as a link, never as a folder
       await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
-      if (inspector?.file.path === f.path) setInspector(null);
+      closeRemovedPreview(f.path);
       showToast(`Deleted ${f.name}`);
       goto(fs.path);
     } catch (e) {
@@ -360,7 +378,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     if (dir && !state.files[target].loading) void state.listFiles(target, dir);
   };
   function inspect(file: FileEntry, mode: Inspect["mode"] = "preview") {
-    if (active.editing) return showToast("Save or close the open editor first");
+    if (useStore.getState().sessions.find(s => s.id === sid)?.editing)
+      return showToast("Save or close the open editor first");
     if (file.is_dir || file.is_symlink) mode = "info";
     setInspector({ file, mode });
     setDiff(null);
@@ -458,10 +477,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   }
   function insertCd() {
     if (!fs.path.startsWith("/") || /[\x00-\x1f\x7f-\x9f]/.test(fs.path)) return showToast("Invalid shell path");
-    const term = terminals.get(sid)?.term;
-    useStore.getState().setActive(sid);
-    term?.paste("cd -- '" + fs.path.replaceAll("'", "'\\''") + "'");
-    requestAnimationFrame(() => term?.focus());
+    insertInTerminal(sid, "cd -- '" + fs.path.replaceAll("'", "'\\''") + "'");
   }
   async function resume(f: FileEntry) {
     const dest = await openDialog({ title: "Choose the local partial download" });
@@ -578,6 +594,12 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           </button>
         </div>
         <div className="files-actions">
+          <DraftMenu scope={scope} visible={visible} ask={ask} recover={draft => {
+            if (active.editing) return showToast("Save or close the open editor first");
+            setDiff(null);
+            setInspector({ file: draft.file, mode: "edit", recovery: draft });
+            setExpanded(true);
+          }} />
           <button
             className="follow"
             title="Follow Shell"
@@ -651,7 +673,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             {one && (
               <>
                 <button onClick={() => inspect(one)}>
-                  Quick Look <small>Space</small>
+                  Quick Look {previewLabel && <small>{previewLabel}</small>}
                 </button>
                 {!one.is_dir && !one.is_symlink && <button onClick={() => inspect(one, "edit")}>Edit File</button>}
                 <button onClick={() => inspect(one, "info")}>Get Info</button>
@@ -695,7 +717,10 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                       })) === "overwrite"
                     )
                       void run(async () => {
-                        for (const f of chosen) await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
+                        for (const f of chosen) {
+                          await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
+                          closeRemovedPreview(f.path);
+                        }
                         setSelected([]);
                       });
                   }}
@@ -849,8 +874,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                                   path: f.path,
                                   to: joinRemote(fs.path, name),
                                 });
-                                setInspector(null);
-                                setSelected([joinRemote(fs.path, name)]);
+                                closeRemovedPreview(f.path);
+                                setSelected(current => current.length === 1 && current[0] === f.path
+                                  ? [joinRemote(fs.path, name)] : current);
                               });
                           }}
                         />
@@ -875,7 +901,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                       {confirmDel !== f.path && !f.is_dir && (
                         <button
                           className="icon-btn preview-btn"
-                          title="Quick Look (Space)"
+                          title={previewLabel ? `Quick Look (${previewLabel})` : "Quick Look"}
                           onClick={() => {
                             setSelected([f.path]);
                             inspect(f);
@@ -932,7 +958,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
         </div>
         {inspector && (
           <Inspector
-            key={inspector.file.path + ":" + inspector.mode}
+            key={JSON.stringify([inspector.file.path, inspector.mode, inspector.recovery?.id])}
+            scope={scope}
             item={inspector}
             sid={sid}
             ask={ask}

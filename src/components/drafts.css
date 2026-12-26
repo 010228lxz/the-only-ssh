@@ -1,0 +1,44 @@
+.files-actions .draft-list-button { color: var(--accent); background: var(--accent-soft); }
+.section-menu.floating-menu:has(.draft-list) { width: min(380px, 90vw); }
+.draft-list h3 { margin: 6px 10px 8px; font-size: 14px; }
+.draft-list > div { display: flex; align-items: center; }
+.draft-list button:first-child { display: block; min-width: 0; }
+.draft-list button:last-child { flex: none; width: 36px; }
+.draft-list button span { display: block; overflow-wrap: anywhere; }
+.draft-list button small { display: block; margin-top: 4px; }
+.saved-drafts { margin-top: 20px; }
+.saved-drafts h3 { margin: 0; font-size: 15px; }
+.saved-drafts p, .draft-details small { margin: 6px 0 10px; font-size: 13px; color: var(--text-3); }
+.saved-draft { padding: 8px 0; border-top: 1px solid var(--line); }
+.draft-actions, .draft-details { display: flex; gap: 10px; align-items: center; }
+.draft-details, .draft-confirm span {
+  flex: 1; min-width: 0; text-align: left; border: none; background: none; overflow-wrap: anywhere;
+}
+.draft-details { border-radius: 8px; padding: 6px 8px; }
+.draft-details:hover { background: var(--glass); }
+.draft-details small { display: block; margin: 4px 0 0; }
+.draft-actions .icon-btn { width: 32px; height: 32px; }
+.draft-confirm, .draft-view { margin: 8px 4px; }
+.draft-view textarea {
+  display: block; width: 100%; height: 140px; margin-bottom: 8px; padding: 10px 12px;
+  font: 13px/1.5 var(--mono); background: var(--field); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; resize: vertical; user-select: text;
+}
+.files-card .files-body:has(.draft-comparison) > :not(.inspector) { display: none; }
+.inspector:has(.draft-comparison,.draft-copy) { overflow: auto; }
+.draft-copy {
+  flex: 1; min-height: 70px; resize: none; border: none; padding: 12px;
+  background: var(--workspace); color: var(--text); font: 13px/1.5 var(--mono);
+}
+.draft-comparison { display: flex; flex-direction: column; flex: 1; min-height: 136px; }
+.draft-summary, .draft-headings { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.draft-summary span { flex: 1; line-height: 1.45; }
+.draft-headings { font-size: 12px; color: var(--text-2); gap: 56px; }
+.draft-headings b { flex: 1; }
+.draft-rows { flex: 1; overflow: auto; user-select: text; background: var(--workspace); }
+.draft-rows > div { display: grid; grid-template-columns: minmax(0,1fr) 32px minmax(0,1fr); }
+.draft-rows > div > div { display: flex; justify-content: center; background: var(--glass); }
+.draft-rows button { position: sticky; top: 0; }
+.draft-rows pre { margin: 0; padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/24px var(--mono); }
+.draft-rows .different pre:first-child { background: color-mix(in srgb, var(--sky) 13%, transparent); }
+.draft-rows .different pre:last-child { background: var(--accent-soft); }

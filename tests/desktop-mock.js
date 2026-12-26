@@ -1,7 +1,8 @@
 // Only loaded by the Playwright harness. No SSH server or local credentials are used.
 import { mockIPC, mockWindows } from "/mocks.js";
 
-mockWindows("main");
+const windowLabel = new URLSearchParams(location.search).get("window") ?? "main";
+mockWindows(windowLabel);
 const hosts = ["Web server", "Build server", "Analytics"].map((name, i) => ({
   id: String(i), name, group: "Default", host: ["192.0.2.24", "192.0.2.36", "192.0.2.52"][i],
   username: "alex", port: 22, auth: "key", key_path: "~/.ssh/id_ed25519", save_password: false,
@@ -13,7 +14,8 @@ const listing = {
   [directory]: ["assets", "config", "logs", "public", "app.py", "deploy.sh", "README.md"],
 };
 let sequence = 0;
-let tunnels=[];
+let tunnelSequence = 0;
+const tunnels = new Map();
 const connections = new Map();
 window.calls = [];
 window.failures = [];
@@ -22,12 +24,19 @@ mockIPC((cmd, args) => {
   window.calls.push({ cmd, ...args });
   switch (cmd) {
     case "list_hosts": return hosts;
+    case "plugin:notification|request_permission": return window.notificationPermission ?? "granted";
+    case "plugin:notification|notify": {
+      if (window.notificationFailure) throw new Error("Desktop alerts unavailable");
+      return null;
+    }
     case "open_local": return "local-" + (++sequence);
     case "tunnel": {
-      const action=args.action;
-      if(action.kind==="start")tunnels.push({...action,id:String(tunnels.length+1),clients:0});
-      if(action.kind==="stop")tunnels=tunnels.filter(t=>t.id!==action.id);
-      return tunnels.slice();
+      const {sessionId, action} = args;
+      let current = tunnels.get(sessionId) ?? [];
+      if (action.kind === "start") current.push({...action, id:String(++tunnelSequence), clients:0});
+      if (action.kind === "stop") current = current.filter(t=>t.id!==action.id);
+      tunnels.set(sessionId, current);
+      return current.slice();
     }
     case "admin":
       if(args.action.operation==="logs")return "Listening on port 8000";
@@ -143,3 +152,18 @@ mockIPC((cmd, args) => {
     }
   }
 }, { shouldMockEvents: true });
+
+// Tauri's built-in mock only implements broadcasts within one WebView.
+// Route targeted events between simulated native windows in the same context.
+const bridge = new BroadcastChannel("test-terminal-windows");
+bridge.onmessage = ({ data }) => {
+  if (data.target.label === windowLabel) window.emit(data.event, data.payload);
+};
+const invoke = window.__TAURI_INTERNALS__.invoke;
+window.__TAURI_INTERNALS__.invoke = (command, args, options) => {
+  if (command === "plugin:event|emit_to") {
+    bridge.postMessage(args);
+    return Promise.resolve();
+  }
+  return invoke(command, args, options);
+};

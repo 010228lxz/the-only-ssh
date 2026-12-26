@@ -1228,7 +1228,9 @@ fn single_file_download_is_atomic_and_cleans_up_after_a_failure() {
     let out = root.join("out.bin");
 
     let task = c.download(&root.join("remote.bin"), &out, ConflictPolicy::Fail);
-    assert_eq!(c.finish(&task)["error"], Value::Null);
+    let done = c.finish(&task);
+    assert_eq!(done["error"], Value::Null);
+    assert!(done.get("uploaded").is_none());
     assert_eq!(fs::read(&out).unwrap().len(), 300_000);
 
     // The existing local file is protected unless the user agreed to overwrite.
@@ -1257,7 +1259,10 @@ fn upload_replaces_files_atomically_and_honours_the_conflict_policy() {
     let remote = root.join("remote.txt");
 
     let task = c.upload(&local, &remote, ConflictPolicy::Fail);
-    assert_eq!(c.finish(&task)["error"], Value::Null);
+    let done = c.finish(&task);
+    assert_eq!(done["error"], Value::Null);
+    assert_eq!(done["uploaded"]["session_id"], c.sid);
+    assert_eq!(done["uploaded"]["remote"], remote.to_str().unwrap());
     assert_eq!(fs::read(&remote).unwrap(), b"new content");
     assert!(leftovers(&root).is_empty());
 
@@ -1266,6 +1271,7 @@ fn upload_replaces_files_atomically_and_honours_the_conflict_policy() {
     let task = c.upload(&local, &remote, ConflictPolicy::Fail);
     let refused = c.finish(&task);
     assert_eq!(refused["error_kind"], "already_exists", "{refused}");
+    assert!(refused.get("uploaded").is_none());
     assert_eq!(fs::read(&remote).unwrap(), b"original");
 
     let task = c.upload(&local, &remote, ConflictPolicy::Skip);
@@ -1275,7 +1281,10 @@ fn upload_replaces_files_atomically_and_honours_the_conflict_policy() {
     assert_eq!(fs::read(&remote).unwrap(), b"original");
 
     let task = c.upload(&local, &remote, ConflictPolicy::Overwrite);
-    assert_eq!(c.finish(&task)["error"], Value::Null);
+    let done = c.finish(&task);
+    assert_eq!(done["error"], Value::Null);
+    assert_eq!(done["uploaded"]["session_id"], c.sid);
+    assert_eq!(done["uploaded"]["remote"], remote.to_str().unwrap());
     assert_eq!(fs::read(&remote).unwrap(), b"new content");
     let mode = fs::metadata(&remote).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o751, "the permissions of the replaced file are kept");

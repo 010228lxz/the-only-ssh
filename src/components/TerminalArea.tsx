@@ -3,6 +3,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch } from "lucide-react";
 import { directoryFromOSC, leaves, type Pane, type Branch } from "../layout";
 import { startPaneDrag } from "../paneDrag";
+import { away, dockTab, focusWindow, initialScreen, isDetached, toMain, useDetached } from "../floating";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { useStore } from "../store";
@@ -11,7 +12,7 @@ import { actionFor, keyCombination } from "../shortcuts";
 import * as api from "../api";
 import type { SessionInfo } from "../types";
 
-import { terminalThemes, useAppearance } from "../theme";
+import { rendererTheme, terminalFont, useAppearance } from "../theme";
 
 function copySelection(term: Terminal) {
   const sel = term.getSelection();
@@ -36,13 +37,16 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
   useEffect(() => {
     const el = ref.current!;
     const appearance = useAppearance.getState();
+    const seed = initialScreen.get(session.id);
+    let initializing = !!seed;
     const term = new Terminal({
-      fontFamily: "SFMono-Regular, Menlo, Monaco, 'Cascadia Code', 'JetBrains Mono', Consolas, 'Courier New', monospace",
+      ...(seed && { cols: seed.cols, rows: seed.rows }),
+      fontFamily: terminalFont(appearance.fontFamily),
       fontSize: appearance.fontSize,
-      lineHeight: 1.32,
+      lineHeight: appearance.lineHeight,
       cursorBlink: false,
       scrollback: 8000,
-      theme: terminalThemes[appearance.palette],
+      theme: rendererTheme(appearance),
       allowTransparency: true,
       allowProposedApi: true,
     });
@@ -57,18 +61,28 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
         const st = useStore.getState();
         if (path && path !== r.cwd && st.sessions.find(s => s.id === session.id)?.follow &&
             path !== st.files[session.id]?.path) void st.listFiles(session.id, path);
-        r.cwd = path;
+        if (r.cwd !== path) {
+          r.cwd = path;
+          window.dispatchEvent(new Event("terminal-directory"));
+        }
       }
       return true;
     });
     term.open(el);
-    attachTerminal(session.id, term, fit, search);
-    requestAnimationFrame(() => {
-      try { fit.fit(); } catch { /* container not ready */ }
+    if (seed) term.write(seed.content, () => {
+      initializing = false;
+      fitVisible();
+      if (useStore.getState().activeId === session.id) term.focus();
+      initialScreen.delete(session.id);
+      if (!initialScreen.size) toMain({ type: "shown" });
     });
+    attachTerminal(session.id, term, fit, search);
+
 
     term.onData((d) => {
-      api.termWrite(session.id, d).catch(() => {});
+      if (initializing || away(session.id)) return;
+      if (isDetached) toMain({type:"input", id: session.id, data:d});
+      else api.termWrite(session.id, d).catch(() => {});
     });
 
     // Read the current bindings here so remapping never remounts a terminal.
@@ -87,12 +101,14 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
     term.onResize(({ cols, rows }) => {
       if (resizeTimer) window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        api.termResize(session.id, cols, rows).catch(() => {});
+        if (away(session.id)) return;
+        if (isDetached) toMain({type:"resize", id: session.id, cols, rows});
+        else api.termResize(session.id, cols, rows).catch(() => {});
       }, 150);
     });
 
     const fitVisible = () => {
-      if (el.offsetParent !== null && el.clientWidth && el.clientHeight && !el.closest(".term-region[inert]")) {
+      if (!initializing && !away(session.id) && el.offsetParent !== null && el.clientWidth && el.clientHeight && !el.closest(".term-region[inert]")) {
         fit.fit();
       }
     };
@@ -100,9 +116,12 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
     ro.observe(el);
     // Changing renderer options preserves scrollback, selection and the PTY.
     const unsubscribe = useAppearance.subscribe((next, last) => {
-      if (next.palette !== last.palette) term.options.theme = terminalThemes[next.palette];
-      if (next.fontSize !== last.fontSize) {
+      if (next.palette !== last.palette || next.opacity !== last.opacity ||
+          next.scheme !== last.scheme || next.synced !== last.synced) term.options.theme = rendererTheme(next);
+      if (next.fontSize !== last.fontSize || next.fontFamily !== last.fontFamily || next.lineHeight !== last.lineHeight) {
         term.options.fontSize = next.fontSize;
+        term.options.fontFamily = terminalFont(next.fontFamily);
+        term.options.lineHeight = next.lineHeight;
         fitVisible();
       }
     });
@@ -122,7 +141,7 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       const frame = requestAnimationFrame(() => {
         const r = terminals.get(session.id);
         if (r) {
-          try { r.fit.fit(); } catch { /* ignore */ }
+          if (away(session.id)) return;
           if (!document.querySelector(".modal-mask, .term-find, .files-card :is(input, textarea):focus")) {
             r.term.focus();
             ref.current?.closest("section")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -278,6 +297,9 @@ function PaneDivider({ branch, box }: { branch: Branch; box: Box }) {
 
 function PaneHeader({ session }: { session: SessionInfo }) {
   const { sessions, closeSession, detachPane, splitPane } = useStore();
+  if (isDetached) return <div className="pane-title">
+    <span className="dot on" /><span>{sessionTitle(sessions, session)}</span>
+  </div>;
   return <div className="pane-title" onPointerDown={e => startPaneDrag(e, session.id, false)}
     title="Drag to an edge to split, the center to swap, or the tab bar to detach">
     <span className={`dot ${session.connected ? "on" : ""}`} />
@@ -308,16 +330,17 @@ function RestoreDirectory({ session }: { session: SessionInfo }) {
 export default function TerminalArea() {
   const { tabs, sessions, activeId, setActive, closeSession, reconnect, connecting, finding, view } = useStore();
   const tab = tabs.find(t => activeId && leaves(t).includes(activeId));
+  const detached = useDetached(state => activeId ? state[activeId] : undefined);
   // A growing pane clamps its scrollbar before ResizeObserver runs. Fit
   // synchronously so xterm doesn't interpret that clamp as scrolling up.
   useLayoutEffect(() => {
-    if (!tab || view !== "terminal") return;
+    if (!tab || view !== "terminal" || detached) return;
     for (const sid of leaves(tab)) terminals.get(sid)?.fit.fit();
-  }, [tab, view]);
+  }, [tab, view, detached]);
   if (!tab) return null;
   const { boxes, dividers, minWidth, minHeight } = positions(tab);
   return <div className="terminal-card">
-    <div className="pane-scroll"><div className="pane-grid" style={{ minWidth, minHeight }}>
+    <div className="pane-scroll" style={detached ? {display:"none"} : undefined}><div className="pane-grid" style={{ minWidth, minHeight }}>
       {sessions.map(s => {
         const box = boxes.get(s.id);
         const active = s.id === activeId;
@@ -338,11 +361,16 @@ export default function TerminalArea() {
             </button>
             <button className="btn-mini" onClick={() => closeSession(s.id)}>Close</button>
           </div> : <RestoreDirectory session={s} />}
-          <div className="term-body"><TerminalView session={s} active={active && view === "terminal"} /></div>
+          <div className="term-body"><TerminalView session={s} active={active && view === "terminal" && !detached} /></div>
         </section>;
       })}
       {dividers.map(({branch, box}, i) => <PaneDivider key={i} branch={branch} box={box} />)}
     </div></div>
-    {finding && activeId && <FindBar key={activeId} sid={activeId} />}
+    {detached && activeId && <div className="window-placeholder">
+      <strong>Terminal in another window</strong>
+      <button onClick={() => focusWindow(activeId)}>Show window</button>
+      <button onClick={() => dockTab(activeId)}>Bring back</button>
+    </div>}
+    {!detached && finding && activeId && <FindBar key={activeId} sid={activeId} />}
   </div>;
 }

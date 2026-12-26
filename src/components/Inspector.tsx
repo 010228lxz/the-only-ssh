@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, File, Maximize2, Minimize2, X, ExternalLink } from "lucide-react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
@@ -9,10 +9,13 @@ import type { FileEntry } from "../types";
 import type { Ask } from "./ConflictDialog";
 import Popover, { below, type Anchor } from "./Popover";
 import SourceView from "./SourceView";
+import DraftComparison from "./DraftComparison";
+import { useDraftRecovery, type LocalDraft } from "../drafts";
 
-export type Inspect = { file: FileEntry; mode: "preview" | "edit" | "info" | "tail" };
+export type Inspect = { file: FileEntry; mode: "preview" | "edit" | "info" | "tail"; recovery?: LocalDraft };
 type Props = {
   sid: string;
+  scope: string;
   item: Inspect;
   ask: Ask;
   visible: boolean;
@@ -23,10 +26,12 @@ type Props = {
   expand: () => void;
 };
 
-export default function Inspector({ sid, item, ask, visible, close, step, refresh, expanded, expand }: Props) {
-  const { file: f, mode } = item;
+export default function Inspector({ sid, scope, item, ask, visible, close, step, refresh, expanded, expand }: Props) {
+  const { file: f, mode, recovery } = item;
   const [data, setData] = useState<ReadResult>();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(recovery?.text ?? "");
+  // Keep the original revision until the user explicitly accepts a merge.
+  const [compareBase, setCompareBase] = useState<string>();
   const [edit, setEdit] = useState(mode === "edit");
   const [tail, setTail] = useState(mode === "tail");
   const [error, setError] = useState("");
@@ -35,8 +40,11 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
   const [external, setExternal] = useState("");
   const [reload, setReload] = useState(0);
   const [width, setWidth] = useState(48);
-  const dirty = !!data?.revision && data.content !== draft;
-  const locked = dirty || saving || !!external;
+  const restoringDraft = useRef(!!recovery);
+  const recovering = restoringDraft.current && !data;
+  const dirty = !!compareBase || (!!data?.revision && data.content !== draft);
+  const locked = dirty || saving || !!external || recovering;
+  const local = useDraftRecovery(sid, scope, f, recovery, compareBase ?? data?.revision, draft, dirty);
   const extension = f.name.split(".").pop()!.toLowerCase();
   const scroll = useRef<HTMLDivElement>(null);
   const alive = useRef(true);
@@ -47,7 +55,7 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       alive.current = false;
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     useStore.getState().patchSession(sid, { editing: locked });
     return () => useStore.getState().patchSession(sid, { editing: false });
   }, [locked, sid]);
@@ -59,8 +67,16 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       try {
         const value = await fileAction<ReadResult>(sid, { kind: "read", path: f.path, tail });
         if (cancelled) return;
+        if (recovery && restoringDraft.current) {
+          if (!value.revision || value.content === undefined) {
+            setError("The remote file is no longer editable. Your local draft is available to copy.");
+            return;
+          }
+          if (recovery.revision !== value.revision && recovery.text !== value.content)
+            setCompareBase(recovery.revision);
+          restoringDraft.current = false;
+        } else setDraft(value.content ?? "");
         setData(value);
-        setDraft(value.content ?? "");
         setError("");
         if (tail) timer = window.setTimeout(load, 2000);
       } catch (e) {
@@ -72,10 +88,10 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [sid, f.path, mode, tail, tail && visible, reload]);
+  }, [sid, f.path, mode, tail, tail && visible, reload, recovery]);
 
   async function save(text = draft) {
-    if (!data?.revision || saving) return;
+    if (!data?.revision || saving || compareBase) return;
     setSaving(true);
     try {
       const result = await fileAction<{ revision: string; warning?: string }>(sid, {
@@ -90,7 +106,23 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       toast(result.warning || `Saved ${f.name}`);
       refresh();
     } catch (e) {
-      setError(errorMessage(e));
+      const message = errorMessage(e);
+      if (message.startsWith("The remote file changed.")) {
+        try {
+          const remote = await fileAction<ReadResult>(sid, { kind: "read", path: f.path });
+          if (!alive.current) return;
+          if (remote.revision && remote.content !== undefined && remote.revision !== data.revision) {
+            setCompareBase(data.revision);
+            setData(remote);
+            setError(external ? "The remote file changed. Stop syncing to review your draft." : "");
+            return;
+          }
+        } catch (readError) {
+          setError(message + " " + errorMessage(readError));
+          return;
+        }
+      }
+      setError(message);
     } finally {
       setSaving(false);
     }
@@ -130,7 +162,7 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
     [external],
   );
   useEffect(() => {
-    if (!external || saving || error) return;
+    if (!external || saving || error || compareBase) return;
     let cancelled = false;
     let candidate: string | undefined;
     let polling = false;
@@ -156,7 +188,18 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       cancelled = true;
       clearInterval(timer);
     };
-  }, [external, saving, error, draft, extension, data]);
+  }, [external, saving, error, draft, extension, data, compareBase]);
+  async function enableRecovery() {
+    const choice = await ask({
+      title: "Keep a local draft?",
+      message: "This file and path will be saved in plain text on this device as you edit. Avoid sensitive files. " +
+        "Drafts stay out of Folder Sync and are removed when saved to the server or discarded.",
+      names: [f.path],
+      allowSkip: false,
+      overwriteLabel: "Enable recovery",
+    });
+    if (choice === "overwrite" && alive.current) local.enable();
+  }
   async function discard(action: () => void) {
     if (saving) return;
     if (
@@ -165,14 +208,15 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
         title: external ? "Stop syncing and remove the temporary copy?" : "Discard your edits?",
         message: external
           ? "Save your work elsewhere first. Any pending edits in the other app will be lost."
-          : "Your changes have not been uploaded.",
+          : local.enabled ? "Your changes and the recovery copy on this device will be removed."
+            : "Your changes have not been uploaded.",
         names: [f.name],
         allowSkip: false,
         overwriteLabel: external ? "Stop Syncing" : "Discard",
       })) !== "overwrite"
     )
       return;
-    action();
+    if (local.clear()) action();
   }
   function resize(e: React.MouseEvent) {
     e.preventDefault();
@@ -192,13 +236,14 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
   const [uid, setUid] = useState(String(f.uid)),
     [gid, setGid] = useState(String(f.gid));
   const editable = !!data?.revision && !tail;
+  const comparing = !!compareBase && !external;
   useEffect(() => {
     if (!visible) setMenu(null);
   }, [visible]);
   return (
     <div
       ref={scroll}
-      className={`inspector ${expanded ? "wide" : ""}`}
+      className={`inspector ${expanded || comparing ? "wide" : ""}`}
       style={{ width: width + "%" }}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -209,14 +254,14 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
         }
       }}
     >
-      {!expanded && <div className="inspect-grip" onMouseDown={resize} title="Resize preview" />}
+      {!expanded && !comparing && <div className="inspect-grip" onMouseDown={resize} title="Resize preview" />}
       <header>
         <File size={15} />
         <strong title={f.path}>
           {dirty ? "● " : ""}
           {f.name}
         </strong>
-        {editable && !external && (
+        {editable && !external && !comparing && (
           <>
             <button
               className="icon-btn"
@@ -241,26 +286,32 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
           </>
         )}
         {external && (
-          <button className="btn-mini" onClick={() => void discard(() => setExternal(""))}>
+          <button className="btn-mini" onClick={() => void discard(() => {
+            setExternal("");
+            setEdit(true);
+            if (compareBase) setError("");
+          })}>
             Stop Syncing
           </button>
         )}
-        <button className="icon-btn" title={expanded ? "Restore preview" : "Expand preview"} onClick={expand}>
+        {!comparing && <button className="icon-btn" title={expanded ? "Restore preview" : "Expand preview"} onClick={expand}>
           {expanded ? <Minimize2 /> : <Maximize2 />}
-        </button>
+        </button>}
         <button className="icon-btn" title="Close preview" onClick={() => void discard(close)}>
           <X />
         </button>
       </header>
+      {local.failure && <div className="inspect-error" role="alert">{local.failure}</div>}
       {error && (
         <div className="inspect-error">
           {error}
-          {mode !== "info" && !external && (
+          {mode !== "info" && !external && !recovering && (
             <button
               className="btn-mini"
               onClick={() =>
                 void discard(() => {
                   setData(undefined);
+                  setCompareBase(undefined);
                   setReload((r) => r + 1);
                 })
               }
@@ -315,7 +366,11 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
       ) : (
         <>
           {data?.image && <img src={data.image} alt={f.name} />}
-          {data?.content !== undefined && (
+          {recovering && error && <textarea className="draft-copy" readOnly aria-label="Local draft" value={draft} />}
+          {comparing && data?.content !== undefined ? (
+            <DraftComparison remote={data.content} local={draft} change={setDraft}
+              accept={() => { setCompareBase(undefined); setEdit(true); }} />
+          ) : data?.content !== undefined && (
             <SourceView
               text={draft}
               extension={extension}
@@ -336,7 +391,9 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
               <ChevronRight />
             </button>
             <span>
-              {external
+              {local.enabled && !local.failure
+                ? "Saved locally"
+                : external
                 ? "External editor"
                 : tail
                   ? "Live · last 64 KiB"
@@ -344,6 +401,10 @@ export default function Inspector({ sid, item, ask, visible, close, step, refres
                     ? "Partial preview · read only"
                     : fmtSize(f.size)}
             </span>
+            {scope && dirty && !external && !local.enabled &&
+              <button className="btn-mini" disabled={saving} onClick={enableRecovery}>Keep local draft</button>}
+            {local.enabled && !local.failure &&
+              <button className="btn-mini" disabled={saving} onClick={close}>Keep &amp; Close</button>}
             {data?.content !== undefined && !locked && (
               <button
                 className="btn-mini"

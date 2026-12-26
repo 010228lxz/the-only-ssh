@@ -1,6 +1,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import FloatingTerminal from "./components/FloatingTerminal";
+import { isDetached } from "./floating";
 import { initTheme } from "./theme";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
@@ -10,7 +12,7 @@ import "./appearance.css";
 initTheme();
 
 createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
+  isDetached ? <FloatingTerminal /> : <React.StrictMode>
     <App />
   </React.StrictMode>
 );

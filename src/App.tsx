@@ -5,6 +5,9 @@ import { Commands, useShortcuts } from "./components/Commands";
 import { RetryConnection } from "./components/ConnectionError";
 import { LayoutGrid, Search } from "lucide-react";
 import TitleBar from "./components/TitleBar";
+import { SessionRecovery } from "./components/Recovery";
+import { watchSession } from "./recovery";
+import { watchDetached, receiveOutput } from "./floating";
 import Sidebar from "./components/Sidebar";
 import TerminalArea from "./components/TerminalArea";
 import ConflictDialog, { useConflictQueue, type Ask } from "./components/ConflictDialog";
@@ -17,9 +20,13 @@ import SshConfigEditor from "./components/SshConfigEditor";
 import Settings from "./components/Settings";
 import { useShortcutLabel } from "./shortcuts";
 import { useStore } from "./store";
+import { monitorSessions } from "./monitoring";
+import { watchNotifications } from "./notifications";
+import { watchTunnelProfiles } from "./tunnelProfiles";
+import { uploadRefreshQueue } from "./uploadRefresh";
 import * as api from "./api";
 import { errorMessage } from "./errors";
-import { DEFAULT_GROUP, b64ToBytes, writeTerm, isMac, terminals } from "./util";
+import { DEFAULT_GROUP, isMac, terminals } from "./util";
 import logo from "./assets/logo.png";
 import type {
   MonitorErrorPayload,
@@ -55,6 +62,10 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
 
 export default function App() {
   useShortcuts();
+  useEffect(watchSession, []);
+  useEffect(watchNotifications, []);
+  useEffect(watchTunnelProfiles, []);
+  useEffect(watchDetached, []);
   const paletteLabel = useShortcutLabel("palette");
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const { ask, prompt } = useConflictQueue();
@@ -71,6 +82,8 @@ export default function App() {
 
   useEffect(() => {
     loadHosts();
+    const monitors = monitorSessions();
+    const uploads = uploadRefreshQueue();
     const un: UnlistenFn[] = [];
     let disposed = false;
     const reg = (p: Promise<UnlistenFn>) => {
@@ -82,7 +95,7 @@ export default function App() {
 
     reg(
       listen<TermDataPayload>("term:data", (e) => {
-        writeTerm(e.payload.session_id, b64ToBytes(e.payload.data));
+        receiveOutput(e.payload);
       })
     );
     reg(
@@ -107,6 +120,9 @@ export default function App() {
           skippedTotal: p.skipped_total,
         });
         if (p.done && p.error_kind === "already_exists") void retryConflict(p, ask);
+        if (p.kind === "upload" && p.done && !p.error && p.uploaded) {
+          uploads.add(p.uploaded.session_id, p.uploaded.remote);
+        }
         if (p.done && !p.error && p.skipped_total > 0) {
           const first = p.skipped.slice(0, 2).join("; ");
           st.showToast(
@@ -116,19 +132,13 @@ export default function App() {
       })
     );
 
-    reg(
-      listen<MonitorStatsPayload>("monitor:stats", (e) => {
-        useStore.getState().ingestStats(e.payload.session_id, e.payload.stats);
-      })
-    );
-    reg(
-      listen<MonitorErrorPayload>("monitor:error", (e) => {
-        useStore.getState().setMonitorError(e.payload.session_id, e.payload.error);
-      })
-    );
+    reg(listen<MonitorStatsPayload>("monitor:stats", e => monitors.stats(e.payload)));
+    reg(listen<MonitorErrorPayload>("monitor:error", e => monitors.error(e.payload)));
 
     return () => {
       disposed = true;
+      monitors.dispose();
+      uploads.dispose();
       un.forEach((f) => f());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,36 +159,6 @@ export default function App() {
     });
     return () => { void unlisten.then(fn => fn()); };
   }, [hasDraft]);
-
-  const sessionsKey = sessions.map((s) => `${s.id}${s.connected ? "+" : "-"}`).join("|");
-  const monitoredRef = useRef<Set<string>>(new Set());
-
-  // Monitoring runs per host, continuously: it starts as soon as a connection is up and keeps
-  // collecting in the background, switching tabs only changes what is shown; tabs of the same
-  // host share one collection stream, and it stops when the session is disconnected or closed
-  useEffect(() => {
-    const desired = new Map<string, string>();
-    for (const s of useStore.getState().sessions) {
-      if (s.connected && !s.local && !desired.has(s.hostId)) desired.set(s.hostId, s.id);
-    }
-    const wanted = new Set(desired.values());
-    const cur = monitoredRef.current;
-    for (const sid of [...cur]) {
-      if (!wanted.has(sid)) {
-        cur.delete(sid);
-        api.monitorStop(sid).catch(() => {});
-        useStore.getState().setMonitorRunning(sid, false);
-      }
-    }
-    for (const sid of wanted) {
-      if (!cur.has(sid)) {
-        cur.add(sid);
-        useStore.getState().setMonitorRunning(sid, true);
-        api.monitorStart(sid).catch((e) => useStore.getState().setMonitorError(sid, errorMessage(e)));
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionsKey]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -283,6 +263,7 @@ export default function App() {
               <img className="welcome-logo-img" src={logo} alt="The Only SSH" />
               <div className="welcome-title">The Only SSH</div>
               <div className="welcome-sub">SSH terminal and remote files</div>
+              <SessionRecovery />
               <div className="welcome-group">
                 <div className="welcome-group-title">{defaultHosts.length ? DEFAULT_GROUP : "Connections"}</div>
                 {welcomeHosts.map((h) => (

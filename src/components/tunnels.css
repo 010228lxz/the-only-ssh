@@ -1,0 +1,39 @@
+.ops .tunnel-builder .op-line > label:has(select) {
+  flex: 1 0 132px;
+}
+.ops .tunnel-builder .tunnel-save {
+  flex-wrap: wrap;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.ops .tunnel-save > input {
+  flex: 1 1 160px;
+  font-size: 13px;
+}
+.ops .tunnel-save label.tunnel-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ops .tunnel-check input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ops .op-list:is(.tunnel-profiles,.tunnel-active) {
+  min-height: 74px;
+  max-height: 28vh;
+}
+.ops .tunnel-profiles > .op-line,
+.ops .tunnel-active > .op-line {
+  padding: 14px 16px;
+  min-height: 74px;
+}
+.ops .tunnel-profiles small { margin-top: 2px; }
+.ops .tunnel-profiles .tunnel-running { color: var(--green); }
+.ops .op-list small.tunnel-warning { color: var(--red); }
+.ops .tunnel-active p { margin: 27px auto; }

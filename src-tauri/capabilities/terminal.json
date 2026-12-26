@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "terminal",
+  "description": "Detached terminals exchange events, close their window and allow the notification plugin to read permission status at startup.",
+  "windows": ["terminal-*"],
+  "permissions": ["core:event:default", "core:window:allow-close", "notification:allow-is-permission-granted"]
+}

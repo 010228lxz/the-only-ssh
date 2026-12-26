@@ -8,9 +8,12 @@ import * as api from "../api";
 import { fmtSize, sessionTitle } from "../util";
 import { leaves } from "../layout";
 import { startPaneDrag } from "../paneDrag";
+import { dockTab, floatTab, focusWindow, useDetached } from "../floating";
 import Popover, { below, type Anchor, usePresence } from "./Popover";
 import {
   Activity,
+  AppWindow,
+  PanelsTopLeft,
   Folder,
   PanelBottom,
   Maximize2,
@@ -43,6 +46,7 @@ export default function TitleBar({
     useStore();
   const { tabs, toggleSidebar, openTool, setFilesMode, view, sideMode, sidebar } = useStore();
   const palette = useShortcutLabel("palette");
+  const detached = useDetached();
   const monitoring = sidebar && sideMode === "monitor";
   const docked = activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
   const [filesMenu, setFilesMenu] = useState<Anchor | null>(null);
@@ -172,12 +176,12 @@ export default function TitleBar({
             <div
               key={ids[0]}
               data-terminal-tab={s.id}
-              onPointerDown={e => startPaneDrag(e, s.id, true)}
-              className={`tb-tab ${selected ? "active" : ""}`}
+              onPointerDown={e => !detached[s.id] && startPaneDrag(e, s.id, true)}
+              className={`tb-tab ${selected ? "active" : ""} ${detached[s.id] ? "away" : ""}`}
               title={sessionTitle(sessions, s)}
-              onClick={() => setActive(s.id)}
+              onClick={() => detached[s.id] ? focusWindow(s.id) : setActive(s.id)}
             >
-              <span className={`dot ${s.connected ? "on" : ""}`} />
+              {detached[s.id] ? <AppWindow size={16} /> : <span className={`dot ${s.connected ? "on" : ""}`} />}
               <span className="tb-tab-name">
                 {sessionTitle(sessions, s)}
                 {ids.some((id) => sessions.find((x) => x.id === id)?.editing) ? " •" : ""}
@@ -185,13 +189,14 @@ export default function TitleBar({
               {ids.length > 1 && <small title="Panes">{ids.length}</small>}
               <button
                 className="tb-tab-close"
-                title={ids.length > 1 ? "Close focused pane" : "Close terminal"}
+                title={detached[s.id] ? "Bring tab back" : ids.length > 1 ? "Close focused pane" : "Close terminal"}
                 onClick={(e) => {
                   e.stopPropagation();
-                  closeSession(s.id);
+                  if (detached[s.id]) dockTab(s.id);
+                  else closeSession(s.id);
                 }}
               >
-                <X size={16} />
+                {detached[s.id] ? <PanelsTopLeft size={16}/> : <X size={16} />}
               </button>
             </div>
           );
@@ -324,7 +329,12 @@ export default function TitleBar({
           </Popover>
         </>
       )}
-      {active && (
+      {active && view === "terminal" && <button className="tb-switch-btn" data-float
+        title={detached[active.id] ? "Return tab to main window" : "Move tab to new window"}
+        onClick={() => detached[active.id] ? dockTab(active.id) : void floatTab(active.id)}>
+        {detached[active.id] ? <PanelsTopLeft size={19} /> : <AppWindow size={19} />}
+      </button>}
+      {active && !detached[active.id] && (
         <button
           className="tb-switch-btn"
           title="Split terminal"

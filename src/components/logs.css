@@ -1,0 +1,18 @@
+.ops.modal:has(.live-logs) { width:min(920px,94vw); }
+.ops .live-logs { display:flex; flex-direction:column; gap:14px; flex-shrink:1; min-height:0; }
+.live-logs .btn-ghost { display:flex; align-items:center; gap:7px; padding:8px 12px; }
+.live-logs .btn-ghost[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }
+.log-controls, .log-search { display:flex; align-items:center; gap:10px; }
+.log-controls { flex-wrap:wrap; }
+.log-search { flex:1 1 260px; min-width:0; gap:4px; }
+.log-search > input { flex:1; }
+.log-search small { white-space:nowrap; margin-inline:6px; }
+.log-search .icon-btn { width:30px; height:32px; flex:none; }
+.live-logs .op-log { height:45vh; overflow-anchor:none; border:1px solid var(--line); }
+.live-logs .log-row { min-height:1.6em; }
+.live-logs mark { color:var(--text); background:var(--accent-soft); border-radius:3px; }
+.live-logs mark[aria-current=true] { color:var(--workspace); background:var(--accent); }
+@media (max-width:640px) {
+  .live-logs .op-line > div:first-child { flex-basis:100%; }
+  .live-logs .log-search { flex-basis:100%; }
+}

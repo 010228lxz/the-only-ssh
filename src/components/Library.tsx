@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Wrench, CodeXml, LayoutGrid, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { Wrench, CodeXml, LayoutGrid, Pencil, Plus, Radio, Server, Trash2 } from "lucide-react";
 import { useStore } from "../store";
-import { type Snippet, type Workspace, capture } from "../layout";
-import { terminals } from "../util";
+import { type Snippet, type Workspace } from "../layout";
+import { describeSession } from "../recovery";
+import { insertInTerminal } from "../floating";
 
 const sections = [
   { key: "hosts", name: "Hosts", icon: Server },
@@ -13,11 +14,14 @@ const sections = [
 export function SidebarMenu() {
   const mode = useStore(s => s.sideMode);
   const active = useStore(s => s.sessions.find(x => x.id === s.activeId));
+  const multiple = useStore(s => s.sessions.filter(x => x.connected && !x.local).length > 1);
   return <nav className="side-nav" aria-label="Sidebar sections">
     {sections.map(({ key, name, icon: Icon }) => <button key={key} aria-pressed={mode === key}
       onClick={() => useStore.setState({ sideMode: mode === key ? "recent" : key })}><Icon size={20} />{name}</button>)}
     {active?.connected && !active.local && <button onClick={() => useStore.getState().openTool({kind:"operations",sid:active.id})}>
       <Wrench size={20}/>Server Tools</button>}
+    {multiple && <button onClick={() => useStore.getState().openTool({ kind: "broadcast" })}>
+      <Radio size={20}/>Broadcast</button>}
   </nav>;
 }
 
@@ -114,12 +118,9 @@ export function InsertSnippet({ snippet, sid }: { snippet: Snippet; sid: string 
   const ready = session?.connected && !unsafe.test(command) && names.every(k => values.get(k));
   return <form className="modal editor" onSubmit={e => {
     e.preventDefault();
-    const terminal = terminals.get(sid)?.term;
-    if (!terminal || !ready) return;
+    if (!ready) return;
     cancel();
-    useStore.getState().setActive(sid);
-    terminal.paste(command);
-    terminal.focus();
+    insertInTerminal(sid, command);
   }}>
     <div className="modal-title">{snippet.name}</div>
     {names.map((k,i) => <label className="field" key={k}><span>{k}</span>
@@ -138,23 +139,13 @@ export function InsertSnippet({ snippet, sid }: { snippet: Snippet; sid: string 
 }
 
 export function WorkspaceForm({ edit }: { edit?: Workspace }) {
-  const { workspaces, saveLibrary, activeId, tabs, sessions, files, split, sidebar } = useStore();
+  const { workspaces, saveLibrary, activeId, tabs } = useStore();
   const [name, setName] = useState(edit?.name ?? "");
   const [replace, setReplace] = useState(!edit);
   return <form className="modal editor" onSubmit={e => {
     e.preventDefault();
     if (!name.trim() || !activeId) return;
-    const layout = replace || !edit ? {
-      ...capture(tabs, activeId, sid => {
-        const session = sessions.find(s => s.id === sid)!;
-        return {
-          hostId: session.hostId, path: files[sid]?.path ?? ".",
-          mode: session.fileMode, follow: session.follow, fileSplit: session.fileSplit,
-          cwd: terminals.get(sid)?.cwd ?? session.restoreCwd,
-        };
-      }),
-      fileSplit: split, sidebar, fileFocus: useStore.getState().view === "sftp",
-    } : edit;
+    const layout = replace || !edit ? describeSession(useStore.getState()) : edit;
     const item = { ...layout, id: edit?.id ?? libraryId(), name: name.trim() };
     if (saveLibrary("workspaces", [...workspaces.filter(x => x.id !== item.id), item])) finish("workspaces");
   }}>

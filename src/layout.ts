@@ -134,7 +134,7 @@ function readList<T>(key: string, valid: (item: T) => boolean): T[] {
 
 export const readSnippets = () => readList<Snippet>("snippets", s =>
   typeof s.folder === "string" && typeof s.command === "string");
-export const readWorkspaces = () => readList<Workspace>("workspaces", w =>
+export const validWorkspace = (w: Workspace) =>
   Number.isInteger(w.active) && w.active >= 0 && Number.isFinite(w.fileSplit) &&
   typeof w.sidebar === "boolean" && Array.isArray(w.panes) && w.active < w.panes.length &&
   w.panes.every(({hostId, path, cwd, split, mode, fileSplit, follow}, i) =>
@@ -144,4 +144,6 @@ export const readWorkspaces = () => readList<Workspace>("workspaces", w =>
     (follow === undefined || typeof follow === "boolean") &&
     (cwd === undefined || typeof cwd === "string") &&
     (!split || (Number.isInteger(split.from) && split.from >= 0 && split.from < i &&
-      ["right", "down"].includes(split.axis) && split.ratio >= 0.1 && split.ratio <= 0.9))));
+      ["right", "down"].includes(split.axis) && split.ratio >= 0.1 && split.ratio <= 0.9)));
+
+export const readWorkspaces = () => readList<Workspace>("workspaces", validWorkspace);

@@ -1,10 +1,12 @@
 import Operations from "./Operations";
+import Broadcast from "./Broadcast";
+import { away, dockTab, floatTab, findInWindow } from "../floating";
 import FolderSync from "./FolderSync";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  Activity, ArrowDownUp, CodeXml, Columns2, File, FileCode, Folder, LayoutGrid,
+  Activity, ArrowDownUp, CodeXml, Columns2, File, FileCode, Folder, LayoutGrid, Radio,
   PanelLeft, Plus, Rows2, Search, Server, Settings, SquareTerminal, Type, type LucideIcon,
 } from "lucide-react";
 import { useStore } from "../store";
@@ -18,6 +20,8 @@ type Actions = { settings: () => void; config: () => void };
 type Item = { name: string; hint: string; icon: LucideIcon; run: () => void };
 
 export function findTerminal() {
+  const sid = useStore.getState().activeId;
+  if (sid && away(sid)) return findInWindow(sid);
   useStore.setState({ finding: true, view: "terminal", tool: null });
   document.querySelector<HTMLInputElement>(".term-find input")?.select();
 }
@@ -84,6 +88,11 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   const active = sessions.find(s => s.id === activeId);
   if (activeId && active) {
     add("Find in Terminal", shortcutLabel(bindings.find), Search, findTerminal);
+    if (sessions.some(s => s.connected && !s.local)) {
+      add("Broadcast Command", "Multiple SSH terminals", Radio, () => openTool({ kind: "broadcast" }));
+    }
+    if (away(activeId)) add("Return Tab to Main Window", active.title, SquareTerminal, () => dockTab(activeId));
+    else add("Move Tab to New Window", active.title, SquareTerminal, () => void floatTab(activeId));
     add("Split Right", shortcutLabel(bindings.splitRight), Columns2, () => splitPane("right"));
     add("Split Down", shortcutLabel(bindings.splitDown), Rows2, () => splitPane("down"));
     if (tabs.some(t => typeof t !== "string" && leaves(t).includes(activeId))) {
@@ -196,6 +205,7 @@ export function Commands(props: Actions) {
   if (!tool) return null;
   return <div className="modal-mask tools" onMouseDown={e => { if (e.target === e.currentTarget) openTool(null); }}>
     {tool.kind === "operations" && <Operations {...tool} />}
+    {tool.kind === "broadcast" && <Broadcast />}
     {tool.kind === "sync" && <FolderSync />}
     {tool.kind === "palette" && <Palette {...props} initial={tool.query} />}
     {tool.kind === "snippet" && <SnippetForm edit={tool.edit} />}

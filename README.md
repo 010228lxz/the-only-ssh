@@ -41,8 +41,9 @@ If a saved host key changes, The Only SSH pauses the connection and shows both f
 ### Connection options
 
 - **Jump hosts** — Add up to four saved hosts in connection order. Each hop uses its own credentials and host-key check. A missing or failed hop stops the connection. Remove a hop by clicking its name in the route.
+- **Editing a host** — You can rename a profile while using it. To change its address, port, username or jump route, finish any pending connection attempts and close every tab using that profile, including disconnected panes and sessions that use it as a jump host.
 - **Reconnect after network loss** — Opt in per host. Retries start after 2, 4, 8, 16 and 32 seconds, pausing while offline or while editing a file. A credential or trust prompt requires a manual reconnect. **Stop retry** cancels recovery. Ending a shell normally leaves it closed.
-- **Attach to tmux on login** — Enter a simple session name such as `work` to create or reattach to that session. The server must have `tmux` installed. Leave the field empty for the normal login shell. Reconnecting starts a fresh SSH transport. File transfers and tunnels must be restarted separately.
+- **Attach to tmux on login** — Enter a simple session name such as `work` to create or reattach to that session. The server must have `tmux` installed. Leave the field empty for the normal login shell. Reconnecting starts a fresh SSH transport. Restart transfers and any tunnels without **Start on connect** separately.
 
 If the server is unreachable, check the step and error in the connection sheet. A TCP failure happens before authentication. On macOS, error 65 can indicate a routing problem or blocked local-network access. Check the network and VPN, then review **System Settings → Privacy & Security → Local Network** and reopen The Only SSH.
 
@@ -68,6 +69,7 @@ To rearrange running sessions without losing scrollback, drag a terminal tab or 
 - Drop on a highlighted left, right, top or bottom edge to split the destination. Dragging a whole tab keeps its panes together.
 - To reach another tab, hover over it briefly, then move to the desired pane. Drop a pane header in the center to swap the two panes.
 - Drag a pane header to the tab bar to give it its own tab in the same window. Drag tabs along the bar to reorder them.
+- Drag a tab or pane header outside the window or onto **Move tab to new window**. Clicking that button moves the entire tab, including its splits. The shell and scrollback stay live. SFTP stays in the main window. Close the floating window or select **Return to main window** to bring it back.
 - Press Escape to cancel a drag. Drag a divider to resize the panes, or double-click it to center the divider.
 
 Select **Hosts**, **Snippets** or **Workspaces** in the sidebar. Use **+ → Edit SSH Config** to open your local SSH configuration.
@@ -76,11 +78,21 @@ Select **Hosts**, **Snippets** or **Workspaces** in the sidebar. Use **+ → Edi
 - Choose **Save Workspace** to capture the current tabs, pane arrangement, focused terminal, SFTP folders, view modes, split heights and Follow Shell settings. Reopen the layout from the welcome screen, sidebar or command palette. Existing sessions stay open. Each saved pane connects afresh and may prompt for authentication or host verification. Running processes and terminal history are outside the saved layout.
 - If a shell reports its working directory via OSC 7, the workspace remembers that path separately. **Insert cd** pastes a quoted command for review. Press Enter to change into that folder.
 
+### Restore the previous session
+
+Leave your tabs open when quitting. On the next launch, **Restore session** reopens the saved tabs, splits, focused pane and SFTP folders. Floating windows return as tabs. Each pane starts a fresh connection or local shell, with the usual authentication and host verification prompts. The app waits for your choice before reconnecting. If a destination or jump route changed, open it manually.
+
+Layout recovery is on by default. The snapshot excludes passwords, terminal output and running processes. Closing the last tab or choosing **Forget previous session** clears the snapshot. Turn off **Settings → Connections → Remember session layout** to clear it and stop recording new layouts.
+
 ## Customize appearance and shortcuts
 
 Open **Settings → Appearance** to choose Follow system, Light, Dark, Pure black (`#000000`) or Frosted matte glass. The glass effect depends on the window material available on your desktop. The app uses opaque surfaces when the system requests reduced transparency or higher contrast.
 
 Turn off **Sync terminal theme with app** to choose a separate theme for the terminal background, text, cursor and ANSI colors. For example, pair [Frosted matte glass with a Pure black terminal](docs/assets/settings.png). Linking the two again preserves the independent terminal choice for later.
+
+Under **Terminal options**, enter a locally installed monospace font, set line spacing from 1.00× to 2.00× and choose 30–100% background opacity. Changes also apply to floating terminals. **Reset terminal options** keeps your font size and imported schemes.
+
+Use **Import JSON** to load one xterm or Windows Terminal color scheme of up to 64 KiB. Try [Deep ocean](docs/deep-ocean.json). The file needs hex `background` and `foreground` colors. You can also supply the ANSI colors, cursor and selection. Importing or choosing a scheme turns off theme sync. To delete an imported scheme, select it and click the trash icon.
 
 The font controls apply immediately to all terminals. Choose 9–40 px, or reset to 16 px. On macOS these commands also appear in **View**.
 
@@ -95,12 +107,18 @@ In [**Settings → Shortcuts**](docs/assets/keybindings.png), search by action o
 ## Work in a session
 
 - **Terminal** — Use ⌘C and ⌘V on macOS or Ctrl+Shift+C and Ctrl+Shift+V on Windows. Ctrl+C copies selected text. With no selection it sends an interrupt to the remote process.
-- **Files** — Navigate with the tree, breadcrumbs or Back and Forward buttons. Double-click a file to download it. Use **Upload**, **Upload → Upload Folder**, or drop files onto the file panel. The destination is the folder shown in the breadcrumb bar.
+- **Files** — Navigate with the tree, breadcrumbs or Back and Forward buttons. Double-click a file to download it. Use **Upload**, **Upload → Upload Folder**, or drop files onto the file panel. The destination is the folder shown in the breadcrumb bar. When an upload finishes, the destination refreshes if you're still viewing it.
 - **Conflicts** — Choose whether to overwrite or skip matching files. If another process creates a destination during a transfer, The Only SSH asks before retrying. A folder retry starts the whole transfer again. **Keep existing** preserves files already copied.
 - **Transfers** — Open **Transfers** to check progress, cancel a task, or clear completed entries. Recursive transfers skip symbolic links within the tree. Downloads also skip special files such as pipes and device nodes.
-- **Monitor** — The Only SSH samples Linux metrics about every two seconds. A background scan measures top-level directories roughly every 30 seconds and sorts them by size. **Used** is the directory’s size on its filesystem. **Free** is space available on that filesystem, so several directories may show the same free space.
+- **Monitor** — The Only SSH samples Linux metrics about every two seconds. If monitoring fails or goes silent for 15 seconds, the app clears stale readings and retries with increasing delays of up to one minute. A background scan measures top-level directories roughly every 30 seconds and sorts them by size. **Used** is the directory’s size on its filesystem. **Free** is space available on that filesystem, so several directories may show the same free space.
 
 Drag the dividers to resize the sidebar, file tree, and terminal. **Settings** lets you switch themes, rename connections, remove saved hosts, and check for releases.
+
+### Broadcast a command
+
+With at least two connected SSH terminals, choose **Broadcast** in the sidebar or **Broadcast Command** in the command palette. Select the target panes and enter a single line. **Review command** shows the exact text, accounts, addresses, tabs and panes. Local shells are excluded.
+
+Check that every target is at an empty shell prompt before sending. The final button writes the command and presses Enter in each selected terminal. A reconnected pane requires a fresh review. **Sent** means the terminal accepted the input. Check each shell for its output and exit status before retrying a partial failure.
 
 ## Server tools
 
@@ -115,7 +133,13 @@ On a connected remote terminal, open **Server Tools** from the sidebar. The head
 | Services | Filter loaded systemd service units. Read their latest 150 journal lines and confirm changes. |
 | Alerts | Set CPU, memory or disk thresholds by host. Clear a field to disable it. In-app alerts fire on crossing the threshold, at most once per minute per metric. Recent alerts stay in memory while the app is open. |
 
-Tunnels belong to the current SSH session. **Stop** closes a tunnel and its clients. Forwarding requires permission on the SSH server. Docker and systemd actions run with the SSH user’s permissions and never request elevated access. The relevant command-line tools must be available on the server.
+**Saved tunnels.** Enter the forwarding details and a profile name, then choose **Save profile**. Start a saved profile manually or enable **Start on connect** for future connections and reconnects. The app checks the destination, login and jump route before starting. A second tab can share a running listener. Changed routes and port conflicts appear beside the profile.
+
+Tunnels belong to the SSH session that opened them. **Stop** closes a tunnel and its clients. Editing or deleting a profile leaves the current tunnel running. Forwarding requires permission on the SSH server.
+
+**Live logs.** In **Docker** or **Services**, open a log to refresh its latest 150 lines every two seconds. Search, step between matching lines, choose **Matches only** or filter by severity keywords. **Pause** suspends reads. **Follow** scrolls to the latest line. A busy service can write more than 150 lines between reads. Docker and systemd tools run with the SSH user’s permissions.
+
+**Desktop notifications.** In **Alerts**, save any CPU, memory or disk thresholds, then turn on **Resource thresholds** or **Unexpected disconnects** for this host. Both options start off. The server name may appear on your lock screen. A normal logout or closing a tab stays quiet. Use **Send test** to check your operating system’s notification settings.
 
 Click the CPU graph in **Monitor** to inspect processes. Select a directory in **Directory Usage** to browse it in SFTP.
 
@@ -149,7 +173,9 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 
 - **Space** previews UTF-8 source and text including Markdown, JSON, YAML and configuration files. It also displays PNG, JPEG, GIF and WebP images up to 4 MiB. Download other binary documents to view them locally. Drag the preview’s left edge to resize it or use the expand button to fill the file area.
 - **Live Tail** displays the last 64 KiB of a log and refreshes every two seconds while visible. Large text files have a read-only preview. Editing is limited to complete UTF-8 files up to 1 MiB.
-- **Edit** opens the built-in editor. A dot marks unsaved changes. The Only SSH checks the remote revision and preserves the owner, group and permission bits when replacing a file. If the server copy changed, copy your draft somewhere safe before choosing **Reload**. Replacement uses a temporary sibling and a backup rename, so the directory must be writable. A lost connection during replacement can leave a `.the-only-ssh-*.bak` file.
+- **Edit** opens the built-in editor. A dot marks unsaved changes. The Only SSH checks the remote revision and preserves the owner, group and permission bits when replacing a file. Replacement uses a temporary sibling and a backup rename, so the directory must be writable. A lost connection during replacement can leave a `.the-only-ssh-*.bak` file.
+- **Keep local draft** → **Enable recovery** saves that editor’s changes in plain text on this device. Avoid enabling this for secrets. Choose **Keep & Close** to resume later from **SFTP → Local drafts** on the same connection. You can read, copy or delete saved drafts offline in **Settings → Connections**, even after removing the host. Folder sync excludes drafts.
+- If the remote file changed, compare **Server now** with **Your draft** side by side. Select an arrow to copy a server change into the draft. Large differences may appear as a single block. **Reset merge** undoes the choices in this comparison. Choose **Edit merged draft**, review the result, then **Save** to check the revision again and upload.
 - The external editor button opens a temporary copy in **VS Code**, **Cursor** or a selected editor. Confirm **Open and Sync** to upload saved changes automatically. Wait for the save confirmation before stopping sync. Stopping removes the temporary copy. Only open files from trusted sources in an external editor.
 - **Get Info** shows the file’s attributes. To change permissions, enter an octal mode such as `640`. Owner and group use numeric IDs. The server enforces access rights.
 
@@ -169,6 +195,8 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 | Trusted server fingerprints | `known_hosts.json` beside `hosts.json` |
 | Remembered passwords | Windows Credential Manager or macOS Keychain under the service name `LinuxSSH` |
 | Themes, font size, shortcuts, recent host IDs, layout, plain-text snippets, bookmarks, alert thresholds, workspace paths, sync and update folders | Local storage in the app’s WebView |
+| Font and spacing preferences, imported color schemes, notification choices and saved tunnel profiles with routes and port numbers | Local storage in the app’s WebView, excluded from folder sync |
+| Previous session layout with connection addresses, usernames and folder paths, plus any plain-text file drafts you enable | Local storage in the app’s WebView |
 | SSH config backups | The ten most recent `config.bak-*` files beside `~/.ssh/config` |
 
 For compatibility, The Only SSH uses the original LinuxSSH connection files and credential service. Both apps can change the same saved connections. The new bundle identifier gives the app its own identity, so WebView preferences may start fresh.

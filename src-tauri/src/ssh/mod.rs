@@ -357,9 +357,17 @@ pub(crate) struct RetryTransfer<'a> {
 }
 
 #[derive(Clone, Serialize)]
+pub(crate) struct UploadTarget<'a> {
+    pub session_id: &'a str,
+    pub remote: &'a str,
+}
+
+#[derive(Clone, Serialize)]
 pub(crate) struct Progress<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry: Option<RetryTransfer<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uploaded: Option<UploadTarget<'a>>,
     pub task_id: &'a str,
     pub name: &'a str,
     pub kind: &'a str,

@@ -1,0 +1,23 @@
+{
+  "name": "Deep ocean",
+  "background": "#18263a",
+  "foreground": "#ddeeff",
+  "cursor": "#9ad5e9",
+  "selectionBackground": "#37526d",
+  "black": "#101923",
+  "red": "#ff8882",
+  "green": "#9bdfb4",
+  "yellow": "#f4d48c",
+  "blue": "#90c8fa",
+  "magenta": "#dcb1ff",
+  "cyan": "#7cdeea",
+  "white": "#ccddee",
+  "brightBlack": "#889dbc",
+  "brightRed": "#ffa5a1",
+  "brightGreen": "#b0efc3",
+  "brightYellow": "#ffe0a8",
+  "brightBlue": "#afdaff",
+  "brightMagenta": "#e6caff",
+  "brightCyan": "#aef6ff",
+  "brightWhite": "#ffffff"
+}

@@ -1,11 +1,14 @@
 import { useEffect, useState, useRef } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, Bell, Box, Cable, FileText, RefreshCw, Settings2, X } from "lucide-react";
+import { Bell, Box, Cable, FileText, RefreshCw, Settings2, X } from "lucide-react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { useAlerts, metrics, readings, type Metric } from "../alerts";
+import DesktopAlerts from "./DesktopAlerts";
 import type { SessionInfo } from "../types";
 import { sessionTitle } from "../util";
+import { serverCommand, type AdminTab } from "../admin";
+import LogViewer from "./LogViewer";
+import Tunnels from "./Tunnels";
 
 const pages = { Tunnels: Cable, Docker: Box, Services: Settings2, Alerts: Bell };
 type Page = keyof typeof pages;
@@ -43,168 +46,15 @@ export default function Operations({ sid, page = "Tunnels" }: { sid: string; pag
           {tab === "Alerts" ? (
             <Alerts session={item} />
           ) : tab === "Tunnels" ? (
-            <Tunnels sid={sid} />
+            <Tunnels key={sid} sid={sid} />
           ) : (
-            <Manager key={tab} sid={sid} tab={tab} />
+            <Manager key={sid + tab} sid={sid} tab={tab} />
           )}
         </>
       ) : (
         <p>This session has ended. Reopen Server Tools from a connected terminal.</p>
       )}
     </section>
-  );
-}
-
-type Tunnel = {
-  id: string;
-  mode: "local" | "remote" | "dynamic";
-  port: number;
-  host: string;
-  target_port: number;
-  clients: number;
-  error?: string;
-};
-function Tunnels({ sid }: { sid: string }) {
-  const [mode, setMode] = useState<Tunnel["mode"]>("local");
-  const [host, setHost] = useState("127.0.0.1");
-  const [port, setPort] = useState("8080");
-  const [target, setTarget] = useState("80");
-  const [rows, setRows] = useState<Tunnel[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const inFlight = useRef(0);
-  async function request(action: Record<string, unknown>) {
-    if (inFlight.current && action.kind === "list") return;
-    const seq = ++inFlight.current;
-    if (action.kind !== "list") {
-      setBusy(true);
-      setError("");
-    }
-    try {
-      const data = await invoke<Tunnel[]>("tunnel", { sessionId: sid, action });
-      if (seq === inFlight.current) setRows(data);
-    } catch (e) {
-      if (seq === inFlight.current) setError(errorMessage(e));
-    } finally {
-      if (seq === inFlight.current) {
-        inFlight.current = 0;
-        setBusy(false);
-      }
-    }
-  }
-  useEffect(() => {
-    void request({ kind: "list" });
-    const id = setInterval(() => void request({ kind: "list" }), 3000);
-    return () => clearInterval(id);
-  }, [sid]);
-  const remote = mode === "remote";
-  const dynamic = mode === "dynamic";
-  return (
-    <>
-      <form
-        className="op-card"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void request({
-            kind: "start",
-            mode,
-            port: Number(port),
-            host: mode === "local" ? host.trim() : "127.0.0.1",
-            target_port: dynamic ? 0 : Number(target),
-          });
-        }}
-      >
-        <div className="op-line">
-          <label>
-            Forwarding
-            <select
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value as Tunnel["mode"]);
-                setError("");
-              }}
-            >
-              <option value="local">Local</option>
-              <option value="remote">Remote</option>
-              <option value="dynamic">Dynamic · SOCKS5</option>
-            </select>
-          </label>
-          <label>
-            {remote ? "Remote" : "Local"} port
-            <input
-              type="number"
-              min={1}
-              max={65535}
-              required
-              value={port}
-              onChange={(e) => setPort(e.target.value)}
-            />
-          </label>
-          {!dynamic && (
-            <>
-              <ArrowRight size={16} />
-              <label>
-                {remote ? "Local" : "Destination"} host
-                <input
-                  required
-                  disabled={remote}
-                  value={remote ? "127.0.0.1" : host}
-                  onChange={(e) => setHost(e.target.value)}
-                />
-              </label>
-              <label>
-                Port
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  required
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          <button className="btn-primary" disabled={busy}>
-            Start Tunnel
-          </button>
-        </div>
-        <small>
-          {dynamic
-            ? "Connect apps to the local SOCKS5 proxy. Other users on this computer can also use it."
-            : remote
-              ? "Requests a remote loopback listener. Check the server’s GatewayPorts policy before exposing a local service."
-              : "Listen on 127.0.0.1 and reach the destination from the SSH server."}
-        </small>
-      </form>
-      {error && <div className="form-error">{error}</div>}
-      <div className="op-line">
-        <b>Active tunnels · {rows.length}</b>
-        <small>Closed when this session ends</small>
-      </div>
-      <div className="op-list">
-        {!rows.length && <p>No active tunnels on this terminal</p>}
-        {rows.map((r) => (
-          <div className="op-line" key={r.id}>
-            <div>
-              <b>
-                {r.mode === "dynamic" ? "SOCKS5" : r.mode === "remote" ? "Remote" : "Local"} · 127.0.0.1:{r.port}
-              </b>
-              {r.mode !== "dynamic" && (
-                <>
-                  {" "}
-                  → {r.host}:{r.target_port}
-                </>
-              )}
-              <small>{r.error || `${r.clients} connected`}</small>
-            </div>
-            <button className="btn-ghost" disabled={busy} onClick={() => request({ kind: "stop", id: r.id })}>
-              Stop
-            </button>
-          </div>
-        ))}
-      </div>
-    </>
   );
 }
 
@@ -224,35 +74,29 @@ function parse(text: string, docker: boolean): Entry[] {
         : [];
     });
 }
-function Manager({ sid, tab }: { sid: string; tab: "Docker" | "Services" }) {
+function Manager({ sid, tab }: { sid: string; tab: AdminTab }) {
   const docker = tab === "Docker";
   const [rows, setRows] = useState<Entry[]>([]);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const [logs, setLogs] = useState<{ name: string; text: string }>();
+  const [logs, setLogs] = useState<Entry>();
   const [confirm, setConfirm] = useState<{ row: Entry; verb: string }>();
   const running = useRef(false);
+  const mounted = useRef(true);
   async function run(operation = "list", row?: Entry) {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setError("");
     setConfirm(undefined);
-    const command = (op: string) =>
-      invoke<string>("admin", {
-        sessionId: sid,
-        action: { scope: tab.toLowerCase(), operation: op, id: row?.id ?? "" },
-      });
+    const command = (op: string) => serverCommand(sid, tab, op, row?.id ?? "", () => mounted.current);
     try {
-      const result = await command(operation);
-      if (operation === "logs" && row) setLogs({ name: row.name, text: result });
-      else {
-        const output = operation === "list" ? result : await command("list");
-        const parsed = parse(output, docker);
-        if (!parsed.length && output.trim()) throw new Error(output.slice(0, 300));
-        setRows(parsed);
-      }
+      if (operation !== "list") await command(operation);
+      const output = await command("list");
+      const parsed = parse(output, docker);
+      if (!parsed.length && output.trim()) throw new Error(output.slice(0, 300));
+      setRows(parsed);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -261,23 +105,14 @@ function Manager({ sid, tab }: { sid: string; tab: "Docker" | "Services" }) {
     }
   }
   useEffect(() => {
+    mounted.current = true;
     void run();
+    return () => { mounted.current = false; };
   }, [sid]);
   const visible = rows.filter((r) =>
     [r.name, r.id, r.state, r.detail].join(" ").toLowerCase().includes(filter.toLowerCase()),
   );
-  if (logs)
-    return (
-      <>
-        <div className="op-line">
-          <b>{logs.name} · Last 150 lines</b>
-          <button className="btn-ghost" onClick={() => setLogs(undefined)}>
-            Back
-          </button>
-        </div>
-        <pre className="op-log">{logs.text || "No log entries"}</pre>
-      </>
-    );
+  if (logs) return <LogViewer sid={sid} tab={tab} entry={logs} back={() => setLogs(undefined)} />;
   return (
     <>
       <div className="op-line">
@@ -321,7 +156,7 @@ function Manager({ sid, tab }: { sid: string; tab: "Docker" | "Services" }) {
                 disabled={busy}
                 className="icon-btn"
                 title={`View logs for ${r.name}`}
-                onClick={() => run("logs", r)}
+                onClick={() => { setConfirm(undefined); setLogs(r); }}
               >
                 <FileText size={16} />
               </button>
@@ -390,6 +225,7 @@ function Alerts({ session }: { session: SessionInfo }) {
           <button className="btn-primary">Save Alerts</button>
         </div>
       </form>
+      <DesktopAlerts host={hostId} />
       <b>Recent alerts</b>
       <div className="op-list">
         {recent.length ? (

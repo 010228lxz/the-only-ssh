@@ -1,12 +1,15 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { leaves, type PaneDrop, type PaneEdge } from "./layout";
 import { useStore } from "./store";
+import { floatTab } from "./floating";
 import { terminals } from "./util";
 import "./paneDrag.css";
 
+type Destination = PaneDrop | { kind: "window" };
+
 type Preview = {
   label: string;
-  drop?: PaneDrop;
+  drop?: Destination;
   rect?: { left: number; top: number; width: number; height: number };
 };
 
@@ -90,6 +93,10 @@ export function startPaneDrag(event: ReactPointerEvent, sid: string, wholeTab: b
         }, 400);
       }
     }
+    const button = el?.closest("[data-float]");
+    if (button || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) {
+      return { label: "Move to new window", drop: {kind:"window"}, rect: button?.getBoundingClientRect() };
+    }
     if (el?.closest(".tb-tabs, .tb-tab-add, .tb-fill")) return tabPreview(x, wholeTab);
     const pane = el?.closest<HTMLElement>("[data-pane-id]");
     if (pane && !dragged.includes(pane.dataset.paneId!)) return panePreview(pane, x, y, wholeTab);
@@ -119,7 +126,7 @@ export function startPaneDrag(event: ReactPointerEvent, sid: string, wholeTab: b
     hint.style.top = (e.clientY > innerHeight - 60 ? e.clientY - 48 : e.clientY + 18) + "px";
   }
 
-  function end(drop?: PaneDrop) {
+  function end(drop?: Destination) {
     controller.abort();
     clearTimeout(hoverTimer);
     if (!dragging) return;
@@ -129,7 +136,11 @@ export function startPaneDrag(event: ReactPointerEvent, sid: string, wholeTab: b
     document.body.classList.remove("dragging-pane");
     const state = useStore.getState();
     const blocked = !!document.querySelector(".window-content[inert]");
-    const moved = !blocked && state.tabs === origin.tabs && drop && state.dropPane(sid, wholeTab, drop);
+    if (!blocked && state.tabs === origin.tabs && drop?.kind === "window") {
+      void floatTab(sid, wholeTab, true);
+      return;
+    }
+    const moved = !blocked && state.tabs === origin.tabs && drop && drop.kind !== "window" && state.dropPane(sid, wholeTab, drop);
     if (!moved && previewed === state.activeId && origin.activeId && state.tabs === origin.tabs) {
       state.setActive(origin.activeId, origin.view);
     }
