@@ -1,3 +1,4 @@
+import { liquid } from "./liquid.mjs";
 import { fileRecovery } from "./file-recovery.mjs";
 import { broadcastNotifications } from "./broadcast-notifications.mjs";
 import { customization } from "./customization.mjs";
@@ -48,9 +49,6 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       return route.abort();
     });
     await page.goto("http://localhost/");
-    await page.getByText("Web server", { exact: true }).click();
-    await page.locator(".shell-only").waitFor();
-    await page.locator(".recent-hosts").waitFor();
     const preview = process.env.TESTROOT ? async (name, dragging = false) => {
       if (!dragging) await page.mouse.move(0,0);
       await page.evaluate(() => document.fonts.ready);
@@ -59,6 +57,11 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
         requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
+    await liquid(page, preview, capture);
+    await page.reload();
+    await page.getByText("Web server", { exact: true }).click();
+    await page.locator(".shell-only").waitFor();
+    await page.locator(".recent-hosts").waitFor();
     await appearance(page, preview);
     await customization(page, preview);
     await shortcuts(page);

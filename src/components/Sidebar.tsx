@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { fmtSize, fmtSizeShort } from "../util";
 import { useShortcutLabel } from "../shortcuts";
-import { Library, SidebarMenu } from "./Library";
+import { EditConnectionButton, Library, SidebarMenu } from "./Library";
 import FileTree from "./FileTree";
 import { Folder, Star, Info, Activity, Search, Globe, Server, Plus } from "lucide-react";
 import { useFileLibrary } from "../fileTools";
@@ -339,11 +339,14 @@ export default function Sidebar() {
             <button className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
           </div>
           {(recentHosts.length ? recentHosts : hosts).map(h => (
-            <button key={h.id} aria-current={active?.hostId === h.id} title={h.username + "@" + h.host + ":" + h.port}
-              onClick={() => connect(h.id)}>
-              {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
-              <span>{h.name}<small>{h.username}@{h.host}</small></span>
-            </button>
+            <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
+              <button className="recent-host" aria-current={active?.hostId === h.id}
+                title={h.username + "@" + h.host + ":" + h.port} onClick={() => connect(h.id)}>
+                {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
+                <span>{h.name}<small>{h.username}@{h.host}</small></span>
+              </button>
+              <EditConnectionButton name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+            </div>
           ))}
         </section>
       ) : <Library key={sideMode} />}

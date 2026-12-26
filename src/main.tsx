@@ -8,6 +8,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 import "./desktop.css";
 import "./appearance.css";
+import "./liquid.css";
 
 initTheme();
 

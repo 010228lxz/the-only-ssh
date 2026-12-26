@@ -38,6 +38,12 @@ On a Mac, check **Apple menu → About This Mac** to identify your processor. If
 
 If a saved host key changes, The Only SSH pauses the connection and shows both fingerprints. Verify the new key before replacing the saved one. The SSH config importer understands aliases and `Include` directives. For `ProxyJump`, use a saved alias for each hop, in order. **Import All** resolves matching aliases first and skips unresolved routes. For a literal address, a user override or a nonstandard port, save a separate gateway profile and select it under **Connection options**. The importer does not run `ProxyCommand`.
 
+### Edit a saved connection
+
+Click the pencil beside a saved host on the welcome screen, in the sidebar or in **Settings → Connections**. With the sidebar hidden, click the address in the status bar. You can also open Search and type `edit` followed by the host name.
+
+In the [connection editor](docs/assets/edit-connection.png), choose **Save Changes** to update the profile without opening a terminal. If you enter a new password or passphrase, choose **Save and Connect** to verify it. The app stores it only after successful authentication and only when you enable **Remember**.
+
 ### Connection options
 
 - **Jump hosts** — Add up to four saved hosts in connection order. Each hop uses its own credentials and host-key check. A missing or failed hop stops the connection. Remove a hop by clicking its name in the route.
@@ -58,7 +64,11 @@ The tables in this guide show the default shortcuts. You can change them in **Se
 | Open another terminal to the right | ⌘D | Ctrl+Shift+D |
 | Open another terminal below | ⇧⌘D | Ctrl+Alt+Shift+D |
 
-In the command palette, use ↑ and ↓ to select a result, Enter to open it and Escape to dismiss the palette. A folder result navigates there. A file result selects the file for review. Terminal search supports whole words, match case and case-sensitive regular expressions. Enter and Shift+Enter move between matches.
+Click **Search** or use the command palette shortcut. Start typing, press ↓ to browse, or choose a filter. **Hosts** lists saved connections, **Commands** lists actions, **Files** searches the current remote folder and **Library** includes sessions, snippets and workspaces. Filters appear when their content is available.
+
+Use ↑ and ↓ to select a result, Tab or → to accept a suggestion and Enter to open it. Escape clears the text, removes the active filter and then closes the palette on successive presses. A folder result opens that folder. A file result selects the file for review.
+
+Terminal search supports whole words, match case and case-sensitive regular expressions. Enter and Shift+Enter move between matches.
 
 Choose **Local Terminal** on the welcome screen or in the **+** menu to open your Mac’s default shell or Windows PowerShell. The command palette also offers **Split Right · Local Terminal**. Local panes support search, snippets and workspaces. SFTP and monitoring are available in remote panes.
 

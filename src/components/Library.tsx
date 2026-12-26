@@ -4,12 +4,18 @@ import { useStore } from "../store";
 import { type Snippet, type Workspace } from "../layout";
 import { describeSession } from "../recovery";
 import { insertInTerminal } from "../floating";
+import "./HostActions.css";
 
 const sections = [
   { key: "hosts", name: "Hosts", icon: Server },
   { key: "workspaces", name: "Workspaces", icon: LayoutGrid },
   { key: "snippets", name: "Snippets", icon: CodeXml },
 ] as const;
+
+export function EditConnectionButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return <button type="button" className="edit-connection" aria-label={`Edit connection ${name}`}
+    title={`Edit ${name}`} onClick={onClick}><Pencil size={16} /></button>;
+}
 
 export function SidebarMenu() {
   const mode = useStore(s => s.sideMode);
@@ -62,7 +68,8 @@ export function Library() {
             <button className="btn-mini" onClick={() => setDeleting("")}>Cancel</button>
             <button className="btn-mini danger" onClick={() => { row.remove?.(); setDeleting(""); }}>Delete</button>
           </> : <>
-            <button className="icon-btn" title={`Edit ${row.name}`} onClick={row.edit}><Pencil size={13} /></button>
+            {sideMode === "hosts" ? <EditConnectionButton name={row.name} onClick={row.edit} /> :
+              <button className="icon-btn" title={`Edit ${row.name}`} onClick={row.edit}><Pencil size={13} /></button>}
             {row.remove && <button className="icon-btn" title={`Delete ${row.name}`} onClick={() => setDeleting(row.id)}><Trash2 size={13} /></button>}
           </>}
         </div>)}

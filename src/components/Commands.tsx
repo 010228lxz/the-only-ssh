@@ -2,12 +2,13 @@ import Operations from "./Operations";
 import Broadcast from "./Broadcast";
 import { away, dockTab, floatTab, findInWindow } from "../floating";
 import FolderSync from "./FolderSync";
-import { useEffect, useRef, useState } from "react";
+import GlassSearch, { type Layer, type SearchItem } from "./GlassSearch";
+import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   Activity, ArrowDownUp, CodeXml, Columns2, File, FileCode, Folder, LayoutGrid, Radio,
-  PanelLeft, Plus, Rows2, Search, Server, Settings, SquareTerminal, Type, type LucideIcon,
+  PanelLeft, Pencil, Plus, Rows2, Search, Server, Settings, SquareTerminal, Type, type LucideIcon,
 } from "lucide-react";
 import { useStore } from "../store";
 import { isMac, sessionTitle, terminals } from "../util";
@@ -17,7 +18,6 @@ import { adjustFontSize } from "../theme";
 import { InsertSnippet, SnippetForm, WorkspaceForm, workspaceSummary } from "./Library";
 
 type Actions = { settings: () => void; config: () => void };
-type Item = { name: string; hint: string; icon: LucideIcon; run: () => void };
 
 export function findTerminal() {
   const sid = useStore.getState().activeId;
@@ -77,12 +77,10 @@ export function useShortcuts() {
 function Palette({ settings, config, initial }: Actions & { initial?: string }) {
   const { activeId, hosts, sessions, files, snippets, workspaces, openTool, openDialog,
     connect, restore, setActive, view, setView, splitPane, toggleSidebar, tabs, detachPane } = useStore();
-  const [query, setQuery] = useState(initial ?? "");
-  const [index, setIndex] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
   const bindings = useShortcutsStore();
-  const items: Item[] = [];
-  const add = (name: string, hint: string, icon: LucideIcon, run: () => void) => items.push({ name, hint, icon, run });
+  const items: SearchItem[] = [];
+  const add = (name: string, hint: string, icon: LucideIcon, run: () => void, layer: Layer = "Commands") =>
+    items.push({ name, hint, icon, run, layer });
   const show = (sideMode: "monitor" | "hosts" | "snippets" | "workspaces") =>
     useStore.setState({ sideMode, sidebar: true, view: "terminal" });
   const active = sessions.find(s => s.id === activeId);
@@ -101,7 +99,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     add("Save Workspace", "Current layout", LayoutGrid, () => openTool({ kind: "workspace" }));
     add("New Snippet", "Save a command", CodeXml, () => openTool({ kind: "snippet" }));
     for (const s of snippets) add(s.name, "Snippet · " + (s.folder || "Insert"), CodeXml,
-      () => openTool({ kind: "insert", snippet: s, sid: activeId }));
+      () => openTool({ kind: "insert", snippet: s, sid: activeId }), "Library");
     add("New Terminal", active.title, Plus, () => connect(active.hostId, undefined, { reuse: false }));
     add("Split Right · Local Terminal", "This computer", Columns2, () => splitPane("right","@local"));
     if (!active.local) {
@@ -140,10 +138,12 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   add("Settings", "Appearance, shortcuts and connections", Settings, settings);
   add("Edit SSH Config", "~/.ssh/config", FileCode, config);
   add("Transfers", "Uploads and downloads", ArrowDownUp, () => document.querySelector<HTMLButtonElement>(".tb-tx-btn")?.click());
-  for (const w of workspaces) add(w.name, "Workspace · " + workspaceSummary(w), LayoutGrid, () => restore(w));
-  for (const s of sessions) add(sessionTitle(sessions, s), "Switch terminal", SquareTerminal, () => setActive(s.id));
+  for (const w of workspaces) add(w.name, "Workspace · " + workspaceSummary(w), LayoutGrid, () => restore(w), "Library");
+  for (const s of sessions) add(sessionTitle(sessions, s), "Switch terminal", SquareTerminal, () => setActive(s.id), "Library");
   for (const h of hosts) {
-    add(h.name, `Host · ${h.group} · ${h.username}@${h.host}`, Server, () => connect(h.id));
+    const address = `${h.username}@${h.host}:${h.port} · ${h.group}`;
+    add(h.name, address, Server, () => connect(h.id), "Hosts");
+    add("Edit Connection · " + h.name, address, Pencil, () => openDialog({ mode: "edit", host: h }));
     if (activeId) {
       add("Split Right · " + h.name, "Host · " + h.host, Columns2, () => splitPane("right", h.id));
       add("Split Down · " + h.name, "Host · " + h.host, Rows2, () => splitPane("down", h.id));
@@ -156,43 +156,17 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
         useStore.getState().setFilesMode(active.fileMode === "tab" ? "tab" : "dock");
         if (f.is_dir) void useStore.getState().listFiles(activeId, f.path);
         else useStore.setState({ reveal: f.path });
-      });
+      }, "Files");
     }
   }
-  const words = query.toLowerCase().trim().split(/\s+/);
-  const results = items.filter(i => words.every(w => (i.name + " " + i.hint).toLowerCase().includes(w))).slice(0, 100);
-  const selected = Math.max(0, Math.min(results.length - 1, index));
-  useEffect(() => {
-    list.current?.children[selected]?.scrollIntoView({ block: "nearest" });
-  }, [selected, query]);
-  const choose = (item: Item) => {
-    openTool(null);
-    item.run();
-  };
-  return <div className="modal palette" role="dialog" aria-label="Command palette">
-    <label><Search size={19} /><input autoFocus aria-label="Search commands" placeholder="Search hosts, commands, files and settings"
-      value={query} onChange={e => { setQuery(e.target.value); setIndex(0); }}
-      onKeyDown={e => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter" && results[selected]) { e.preventDefault(); choose(results[selected]); }
-        if (results.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-          e.preventDefault();
-          setIndex((selected + (e.key === "ArrowUp" ? -1 : 1) + results.length) % results.length);
-        }
-      }} /><kbd>esc</kbd></label>
-    <div ref={list} role="listbox">
-      {!results.length && <p>No matching commands or files</p>}
-      {results.map(({ name, hint, icon: Icon }, i) => <button key={i} role="option" aria-selected={selected === i}
-        onClick={() => choose(results[i])}><Icon size={16} /><span>{name}</span><small>{hint}</small></button>)}
-    </div>
-  </div>;
+  return <GlassSearch items={items} initial={initial} dismiss={() => openTool(null)} />;
 }
 
 export function Commands(props: Actions) {
   const { tool, openTool } = useStore();
   useEffect(() => {
     if (!tool) return;
-    const close = (e: KeyboardEvent) => { if (e.key === "Escape") openTool(null); };
+    const close = (e: KeyboardEvent) => { if (!e.isComposing && !e.defaultPrevented && e.key === "Escape") openTool(null); };
     window.addEventListener("keydown", close);
     return () => {
       window.removeEventListener("keydown", close);
@@ -203,7 +177,7 @@ export function Commands(props: Actions) {
     };
   }, [tool, openTool]);
   if (!tool) return null;
-  return <div className="modal-mask tools" onMouseDown={e => { if (e.target === e.currentTarget) openTool(null); }}>
+  return <div className={`modal-mask tools ${tool.kind === "palette" ? "search-mask" : ""}`} onMouseDown={e => { if (e.target === e.currentTarget) openTool(null); }}>
     {tool.kind === "operations" && <Operations {...tool} />}
     {tool.kind === "broadcast" && <Broadcast />}
     {tool.kind === "sync" && <FolderSync />}

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Trash2 } from "lucide-react";
 import { useStore } from "../store";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import Appearance from "./Appearance";
+import { EditConnectionButton } from "./Library";
 import { RecoverySetting } from "./Recovery";
 import { SavedDrafts } from "./DraftMenu";
 import Shortcuts from "./Shortcuts";
@@ -180,6 +182,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                 <>
                   <input
                     className="set-rename-input"
+                    aria-label="Connection name"
                     autoFocus
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
@@ -193,36 +196,26 @@ export default function Settings({ onClose }: { onClose: () => void }) {
               ) : (
                 <>
                   <div className="set-host-info">
-                    <span className="set-host-name">{h.name}</span>
+                    <button className="set-host-name" title="Rename" aria-label={`Rename ${h.name}`}
+                      onClick={() => {
+                        setEditId(h.id);
+                        setEditName(h.name);
+                      }}>{h.name}</button>
                     <span className="set-host-addr">{h.username}@{h.host}:{h.port}</span>
                   </div>
-                  <button
-                    className="icon-btn"
-                    title="Rename"
-                    onClick={() => {
-                      setEditId(h.id);
-                      setEditName(h.name);
-                    }}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-                      <path d="M11.3 2.3l2.4 2.4L5.4 13H3v-2.4z" />
-                      <path d="M9.8 3.8l2.4 2.4" />
-                    </svg>
-                  </button>
+                  <EditConnectionButton name={h.name} onClick={() => {
+                    onClose();
+                    useStore.getState().openDialog({ mode: "edit", host: h });
+                  }} />
                   <button className="icon-btn danger" title="Delete connection" onClick={() => setDelId(h.id)}>
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-                      <path d="M2.8 4.2h10.4" />
-                      <path d="M6.2 4.2V2.6h3.6v1.6" />
-                      <path d="M4.4 4.2l.5 9.2h6.2l.5-9.2" />
-                      <path d="M6.6 6.6v4.4M9.4 6.6v4.4" />
-                    </svg>
+                    <Trash2 size={16} />
                   </button>
                 </>
               )}
             </div>
           ))}
         </div>
-        <div className="set-hint">Renaming only changes the display name and tab title. Deleting removes the connection and its saved credentials and closes its open sessions.</div>
+        {hosts.length > 0 && <div className="set-hint">Click a name to rename it or the pencil to edit connection details. Deleting a connection removes its saved credentials and closes its open sessions.</div>}
         <SavedDrafts />
         </>}
         {page === "Updates" && <>

@@ -24,6 +24,7 @@ export async function productivity(page, shot) {
   await page.getByText(/Check the route or VPN/).waitFor();
   assert.match(await page.getByRole("alert").innerText(), /os error 65/);
   if (shot) {
+    await page.locator(".toast").waitFor({ state: "hidden" });
     await page.mouse.move(0, 0);
     await shot("connection");
   }
@@ -98,9 +99,11 @@ export async function productivity(page, shot) {
   await page.locator(".crumb.current").getByText("atlas").waitFor();
   if (shot) {
     await press("Meta+k");
-    await page.locator(".palette").waitFor();
+    await page.getByLabel("Search commands").fill("split");
+    await page.getByRole("option").first().waitFor();
     await page.mouse.move(0, 0);
     await shot("commands");
+    await press("Escape");
     await press("Escape");
   }
   const sid = await page.evaluate(() => {

@@ -1,9 +1,9 @@
 import { useStore } from "../store";
-import { Signal, Activity } from "lucide-react";
+import { Signal, Activity, Pencil } from "lucide-react";
 import { fmtSize } from "../util";
 
 export default function StatusBar() {
-  const { sessions, activeId, transfers, monitor, hosts, sideMode, sidebar } = useStore();
+  const { sessions, activeId, transfers, monitor, hosts, sideMode, sidebar, openDialog } = useStore();
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const host = hosts.find(h => h.id === active?.hostId);
   const mon = active ? monitor[active.hostId] : undefined;
@@ -19,7 +19,10 @@ export default function StatusBar() {
           active.connected ? (
             active.local ? <span>Local shell</span> : <>
               <span>Connected</span>
-              {host && !shown && <span className="status-address" title={host.username + "@" + host.host}>{host.username}@{host.host}</span>}
+              {host && !shown && <button className="status-address" title="Edit current connection"
+                aria-label={`Edit current connection ${host.name}`} onClick={() => openDialog({ mode: "edit", host })}>
+                <span>{host.username}@{host.host}</span><Pencil size={14} />
+              </button>}
               <span className="status-latency"><Signal size={17} />{active.latency} ms</span>
             </>
           ) : (

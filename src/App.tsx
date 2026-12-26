@@ -9,6 +9,7 @@ import { SessionRecovery } from "./components/Recovery";
 import { watchSession } from "./recovery";
 import { watchDetached, receiveOutput } from "./floating";
 import Sidebar from "./components/Sidebar";
+import { EditConnectionButton } from "./components/Library";
 import TerminalArea from "./components/TerminalArea";
 import ConflictDialog, { useConflictQueue, type Ask } from "./components/ConflictDialog";
 import FilePanel from "./components/FilePanel";
@@ -210,16 +211,17 @@ export default function App() {
 
   const blocked = !!(tool || connecting.length || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
   const desktop = useRef<HTMLDivElement>(null);
-  const settingsWasOpen = useRef(false);
+  const formOpen = setOpen || !!dialog;
+  const formWasOpen = useRef(false);
   useEffect(() => {
     desktop.current?.toggleAttribute("inert", blocked);
-    if (settingsWasOpen.current && !blocked && activeId && view === "terminal") {
+    if (formWasOpen.current && !blocked && activeId && view === "terminal") {
       const search = desktop.current?.querySelector<HTMLInputElement>(".term-find input");
       if (search) search.focus();
       else terminals.get(activeId)?.term.focus();
     }
-    settingsWasOpen.current = setOpen;
-  }, [blocked, setOpen, activeId, view]);
+    formWasOpen.current = formOpen;
+  }, [blocked, formOpen, activeId, view]);
 
   return (
     <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && sessions.length ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
@@ -267,12 +269,14 @@ export default function App() {
               <div className="welcome-group">
                 <div className="welcome-group-title">{defaultHosts.length ? DEFAULT_GROUP : "Connections"}</div>
                 {welcomeHosts.map((h) => (
-                  <button key={h.id} className="welcome-host" onClick={() => connect(h.id)} title={`${h.username}@${h.host}:${h.port}`}>
-                    <span className="dot" />
-                    <span className="welcome-host-name">{h.name}</span>
-                    <span className="welcome-host-addr">{h.username}@{h.host}</span>
-                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M6 3l5 5-5 5" /></svg>
-                  </button>
+                  <div className="host-entry" key={h.id}>
+                    <button className="welcome-host" onClick={() => connect(h.id)} title={`${h.username}@${h.host}:${h.port}`}>
+                      <span className="dot" />
+                      <span className="welcome-host-name">{h.name}</span>
+                      <span className="welcome-host-addr">{h.username}@{h.host}</span>
+                    </button>
+                    <EditConnectionButton name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+                  </div>
                 ))}
                 {welcomeHosts.length === 0 && !hostsError && (
                   <div className="welcome-empty">No hosts yet. Use the button below to create a connection</div>

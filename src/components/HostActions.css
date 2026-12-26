@@ -1,0 +1,71 @@
+.host-entry {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  padding-right: 6px;
+  transition: background-color 160ms ease;
+}
+.host-entry:hover { background: var(--glass); }
+.host-entry[data-current=true] { background: var(--raised); }
+.welcome .host-entry > .welcome-host,
+.recent-hosts .host-entry > .recent-host {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border-radius: inherit;
+}
+.host-entry .welcome-host { min-height: 46px; font-size: 14px; }
+.host-entry .welcome-host-addr { font-size: 13px; }
+.recent-hosts .host-entry { margin-bottom: 4px; }
+.recent-hosts .host-entry .recent-host {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 6px 0 14px;
+  border: 0;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 500;
+}
+@container (max-width: 200px) {
+  .recent-hosts .host-entry .recent-host { gap: 8px; padding-left: 8px; }
+}
+
+.edit-connection, .set-host-row .icon-btn.danger {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-3);
+  background: transparent;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.host-entry .edit-connection svg { color: inherit; }
+.edit-connection:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent); }
+.set-host-row .icon-btn.danger:hover { color: var(--red); }
+
+.settings-modal .set-hosts { gap: 8px; max-height: 280px; }
+.settings-modal .set-host-row {
+  padding: 12px 12px 12px 16px;
+  border-radius: 14px;
+  gap: 6px;
+  flex: none;
+  min-height: 68px;
+}
+.set-host-info .set-host-name {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  text-align: left;
+}
+.set-host-name:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.set-host-info .set-host-addr { font: 13px var(--font); }
+.settings-modal .set-rename-input { padding: 9px 12px; border-radius: 10px; font-size: 14px; }

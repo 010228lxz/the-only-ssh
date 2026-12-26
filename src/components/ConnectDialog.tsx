@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
-import { Eye, EyeOff, FolderOpen } from "lucide-react";
-import logo from "../assets/logo.png";
+import { ChevronRight, Eye, EyeOff, FolderOpen, KeyRound, LockKeyhole, Server, SlidersHorizontal, X } from "lucide-react";
+import { followRim } from "../liquid";
 import { ConnectionError } from "./ConnectionError";
 import * as api from "../api";
 import { errorMessage } from "../errors";
@@ -24,9 +24,10 @@ const EMPTY: Host = {
 export default function ConnectDialog() {
   const { dialog, closeDialog, saveHost, connect, hosts, showToast } = useStore();
   const waiting = useStore(s => s.connecting.length > 0);
-  const [form, setForm] = useState<Host>(EMPTY);
+  const [form, setForm] = useState<Host>(dialog?.host ?? EMPTY);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [savingOnly, setSavingOnly] = useState(false);
   // Enter can fire again before `busy` has re-rendered, so a ref blocks overlapping submits
   const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,14 +69,15 @@ export default function ConnectDialog() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!submitting.current && e.key === "Escape") closeDialog();
+      if (!busy && !submitting.current && !e.isComposing && e.key === "Escape") closeDialog();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeDialog]);
+  }, [closeDialog, busy]);
 
   if (!dialog) return null;
   const authMode = dialog.mode === "auth";
+  const editing = dialog.mode === "edit";
 
   const set = <K extends keyof Host>(k: K, v: Host[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -139,17 +141,18 @@ export default function ConnectDialog() {
     }
   };
 
-  const submit = async () => {
+  const submit = async (saveOnly = false) => {
     if (submitting.current || busy) return;
     submitting.current = true;
     try {
-      await submitForm();
+      setSavingOnly(saveOnly);
+      await submitForm(saveOnly);
     } finally {
       submitting.current = false;
     }
   };
 
-  const submitForm = async () => {
+  const submitForm = async (saveOnly: boolean) => {
     setError(null);
     useStore.setState({ connectionError: null });
     if (authMode) {
@@ -167,8 +170,13 @@ export default function ConnectDialog() {
       return;
     }
     if (!form.host.trim()) { setError("Enter the host address"); return; }
+    if (saveOnly && (!editing || password)) return;
+    if (!Number.isInteger(form.port) || form.port < 1 || form.port > 65535) {
+      setError("Enter a port from 1 to 65535");
+      return;
+    }
     if (!form.username.trim()) { setError("Enter the username"); return; }
-    if (form.auth === "key" && !form.key_path) { setError("Choose a private key file"); return; }
+    if (form.auth === "key" && !form.key_path?.trim()) { setError("Choose a private key file"); return; }
     setBusy(true);
     try {
       const groups = [...new Set(hosts.map((h) => h.group))];
@@ -176,7 +184,12 @@ export default function ConnectDialog() {
       // the server has accepted it (see `connect_host`), so a typo or an untrusted host never
       // leaves a credential behind.
       const saved = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
-      await connect(saved.id, password || undefined, { reuse: false, ...dialog.options });
+      if (saveOnly) {
+        closeDialog();
+        showToast(`Saved ${saved.name}`);
+      } else {
+        await connect(saved.id, password || undefined, { reuse: false, ...dialog.options });
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -189,174 +202,207 @@ export default function ConnectDialog() {
     if (p && typeof p === "string") set("key_path", p);
   };
 
-  const secretLabel =
-    form.auth === "key" ? "Passphrase" : "Password";
+  const keyAuth = form.auth === "key";
+  const secretLabel = keyAuth ? "Passphrase" : "Password";
+  const chooseAuth = (auth: Host["auth"]) => {
+    if (form.auth === auth) return;
+    set("auth", auth);
+    setPassword("");
+    setShowSecret(false);
+    setError(null);
+  };
+  const credential = (
+    <div className="field">
+      <label htmlFor="connection-secret">{secretLabel}</label>
+      <div className="key-row">
+        <input id="connection-secret" type={showSecret ? "text" : "password"}
+          value={password} autoComplete="off" autoFocus={authMode}
+          placeholder={authMode ? (keyAuth ? "Enter the key passphrase" : "Enter the password")
+            : keyAuth ? "Optional" : editing ? "Optional when saving the profile" : "Enter password"}
+          onChange={e => setPassword(e.target.value)} />
+        <button className="icon-btn" title={(showSecret ? "Hide " : "Show ") + secretLabel.toLowerCase()}
+          onClick={() => setShowSecret(!showSecret)}>
+          {showSecret ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="modal-mask" onMouseDown={(e) => !busy && e.target === e.currentTarget && closeDialog()}>
-      <div className="modal connection-sheet" role="dialog" aria-labelledby="connection-title"
+    <div className="modal-mask connection-mask" onMouseDown={e => !busy && e.target === e.currentTarget && closeDialog()}>
+      <section className="modal liquid-surface connection-sheet" data-mode={dialog.mode}
+        role="dialog" aria-modal="true" aria-labelledby="connection-title" onPointerMove={followRim}
         onKeyDown={e => {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            void submit();
+            void submit(editing);
           }
         }}>
-        <div className="modal-title" id="connection-title"><img src={logo} alt="" />
-          {authMode ? `Connect to "${form.name}"` : dialog.mode === "edit" ? "Edit Connection" : "New Connection"}
-        </div>
-        {authMode && (
-          <div className="modal-sub">
-            {dialog.targetId && <strong>Jump host · </strong>}
-            {form.auth === "key" ? "Enter the key passphrase for" : "Enter the password for"} {form.username}@{form.host}:{form.port}
+        <header className="connection-heading">
+          <span className="connection-symbol">{authMode ? <LockKeyhole /> : <Server />}</span>
+          <div>
+            <h2 id="connection-title">{authMode ? `Connect to "${form.name}"` : editing ? "Edit Connection" : "New Connection"}</h2>
+            {authMode ? <p>{dialog.targetId && <strong>Jump host · </strong>}{form.username}@{form.host}:{form.port}</p>
+              : editing && dialog.host && <p>{dialog.host.name}</p>}
           </div>
-        )}
-
-        {dialog.mode === "new" && (cfgEntries.length > 0 || cfgWarnings.length > 0) && (
-          <div className="cfg-import">
-            <div className="cfg-head">
-              <button className="cfg-toggle" aria-expanded={cfgOpen} onClick={() => setCfgOpen((v) => !v)}>
-                <span className={`cfg-arrow ${cfgOpen ? "open" : ""}`}>›</span>
-                Import from ~/.ssh/config ({cfgEntries.length})
-              </button>
-              {cfgEntries.length > 0 && (
-                <button className="btn-mini" onClick={importAll} disabled={busy}>Import All</button>
-              )}
-            </div>
-            <div className="collapsible" aria-hidden={!cfgOpen} ref={node=>node?.toggleAttribute("inert", !cfgOpen)}><div>
-            {cfgWarnings.length > 0 && (
-              <div className="cfg-warn">
-                {cfgWarnings.slice(0, 3).map((w, i) => (
-                  <div key={i} title={w.file}>
-                    {w.line ? `Line ${w.line}: ` : ""}{w.message}
-                  </div>
-                ))}
-                {cfgWarnings.length > 3 && <div>…and {cfgWarnings.length - 3} more problems</div>}
-              </div>
-            )}
-            <div className="cfg-list">
-                {cfgEntries.map((e) => (
-                  <button
-                    key={e.alias}
-                    className={`cfg-item ${isImported(e) ? "imported" : ""}`}
-                    onClick={() => pickConfig(e)}
-                    title={`${e.user ? e.user + "@" : ""}${e.host_name}:${e.port}${e.identity_file ? `\nPrivate key: ${e.identity_file}` : ""}${e.proxy_jump ? `\nJump host: ${e.proxy_jump}` : ""}`}
-                  >
-                    <span className="cfg-alias">{e.alias}</span>
-                    <span className="cfg-addr">
-                      {e.user ? `${e.user}@` : ""}{e.host_name}{e.port !== 22 ? `:${e.port}` : ""}
-                    </span>
-                    {e.identity_file && <span className="cfg-badge">Key</span>}
-                    {e.proxy_jump && <span className="cfg-badge warn">Jump</span>}
-                    {isImported(e) && <span className="cfg-badge done">Imported</span>}
+          <button aria-label="Close connection editor" className="glass-close" disabled={busy} onClick={closeDialog}>
+            <X size={19} />
+          </button>
+        </header>
+        <div className="connection-scroll" onFocusCapture={event => {
+          // WKWebView can focus a field below the pinned action row without revealing it.
+          event.target.scrollIntoView({ block: "nearest" });
+        }}>
+          <fieldset disabled={busy}>
+            {dialog.mode === "new" && (cfgEntries.length > 0 || cfgWarnings.length > 0) && (
+              <div className="cfg-import">
+                <div className="cfg-head">
+                  <button className="cfg-toggle" aria-expanded={cfgOpen} onClick={() => setCfgOpen((v) => !v)}>
+                    <span className={`cfg-arrow ${cfgOpen ? "open" : ""}`}>›</span>
+                    Import from ~/.ssh/config ({cfgEntries.length})
                   </button>
-                ))}
-              </div>
-            </div></div>
-          </div>
-        )}
-
-        {!authMode && (
-          <div className="form-grid">
-            <label className="field span2">
-              <span>Name</span>
-              <input value={form.name} placeholder="e.g. prod-web-01 (defaults to the address)" onChange={(e) => set("name", e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Host</span>
-              <input value={form.host} placeholder="IP or domain name" onChange={(e) => set("host", e.target.value)} autoFocus />
-            </label>
-            <label className="field field-port">
-              <span>Port</span>
-              <input
-                type="number"
-                value={form.port}
-                onChange={(e) => set("port", Math.max(1, Math.min(65535, Number(e.target.value) || 22)))}
-              />
-            </label>
-            <label className="field span2">
-              <span>Username</span>
-              <input value={form.username} onChange={(e) => set("username", e.target.value)} />
-            </label>
-            <label className="field span2">
-              <span>Group</span>
-              <input value={form.group} list="group-list" onChange={(e) => set("group", e.target.value)} />
-              <datalist id="group-list">
-                {[...new Set(hosts.map((h) => h.group))].map((g) => <option key={g} value={g} />)}
-              </datalist>
-            </label>
-            <label className="field span2 auth-row">
-              <span>Authentication</span>
-              <div className="seg">
-                <button className={form.auth === "password" ? "seg-on" : ""} onClick={() => set("auth", "password")}>Password</button>
-                <button className={form.auth === "key" ? "seg-on" : ""} onClick={() => set("auth", "key")}>Private Key</button>
-              </div>
-            </label>
-            {form.auth === "key" && (
-              <label className="field span2">
-                <span>Private key</span>
-                <div className="key-row">
-                  <input value={form.key_path ?? ""} placeholder="Path to a private key file" onChange={(e) => set("key_path", e.target.value)} />
-                  <button className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={17} /></button>
+                  {cfgEntries.length > 0 && (
+                    <button className="btn-mini" onClick={importAll} disabled={busy}>Import All</button>
+                  )}
                 </div>
-              </label>
+                <div className="collapsible" aria-hidden={!cfgOpen} ref={node=>node?.toggleAttribute("inert", !cfgOpen)}><div>
+                  {cfgWarnings.length > 0 && (
+                    <div className="cfg-warn">
+                      {cfgWarnings.slice(0, 3).map((w, i) => (
+                        <div key={i} title={w.file}>
+                          {w.line ? `Line ${w.line}: ` : ""}{w.message}
+                        </div>
+                      ))}
+                      {cfgWarnings.length > 3 && <div>…and {cfgWarnings.length - 3} more problems</div>}
+                    </div>
+                  )}
+                  <div className="cfg-list">
+                    {cfgEntries.map((e) => (
+                      <button
+                        key={e.alias}
+                        className={`cfg-item ${isImported(e) ? "imported" : ""}`}
+                        onClick={() => pickConfig(e)}
+                        title={`${e.user ? e.user + "@" : ""}${e.host_name}:${e.port}${e.identity_file ? `\nPrivate key: ${e.identity_file}` : ""}${e.proxy_jump ? `\nJump host: ${e.proxy_jump}` : ""}`}
+                      >
+                        <span className="cfg-alias">{e.alias}</span>
+                        <span className="cfg-addr">
+                          {e.user ? `${e.user}@` : ""}{e.host_name}{e.port !== 22 ? `:${e.port}` : ""}
+                        </span>
+                        {e.identity_file && <span className="cfg-badge">Key</span>}
+                        {e.proxy_jump && <span className="cfg-badge warn">Jump</span>}
+                        {isImported(e) && <span className="cfg-badge done">Imported</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div></div>
+              </div>
             )}
-          </div>
-        )}
 
-        <label className="field">
-          <span>{secretLabel}</span>
-          <div className="key-row"><input
-            type={showSecret ? "text" : "password"}
-            value={password}
-            autoFocus={authMode}
-            placeholder={authMode ? (form.auth === "key" ? "Enter the key passphrase" : "Enter the password") : form.auth === "key" ? "Optional" : "Enter password"}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button className="icon-btn" title={showSecret ? "Hide password" : "Show password"} onClick={() => setShowSecret(!showSecret)}>
-            {showSecret ? <EyeOff size={17} /> : <Eye size={17} />}
-          </button></div>
-        </label>
+            {authMode ? credential : <>
+              <div className="connection-fields">
+                <label className="field profile-name">
+                  <span>Name</span>
+                  <input value={form.name} autoFocus={editing} placeholder="e.g. prod-web-01"
+                    onChange={e => set("name", e.target.value)} />
+                </label>
+                <label className="field profile-group">
+                  <span>Group</span>
+                  <input value={form.group} list="group-list" onChange={e => set("group", e.target.value)} />
+                  <datalist id="group-list">
+                    {[...new Set(hosts.map(h => h.group))].map(g => <option key={g} value={g} />)}
+                  </datalist>
+                </label>
+                <label className="field profile-host">
+                  <span>Host</span>
+                  <input value={form.host} placeholder="IP or domain name" autoFocus={!editing}
+                    spellCheck={false} onChange={e => set("host", e.target.value)} />
+                </label>
+                <label className="field profile-port">
+                  <span>Port</span>
+                  <input type="number" min={1} max={65535} value={form.port || ""}
+                    onChange={e => set("port", Number(e.target.value))} />
+                </label>
+                <label className="field profile-user">
+                  <span>Username</span>
+                  <input value={form.username} autoComplete="off" spellCheck={false}
+                    onChange={e => set("username", e.target.value)} />
+                </label>
+              </div>
 
-        {!authMode && (
-          <label className="check-row">
-            <input type="checkbox" checked={form.save_password} onChange={(e) => set("save_password", e.target.checked)} />
-            <span>Remember {form.auth === "key" ? "passphrase" : "password"} in the system credential store</span>
-          </label>
-        )}
+              <div className="auth-heading">
+                <h3>Authentication</h3>
+                <div className="auth-choice" role="group" aria-label="Authentication method" data-key={keyAuth}>
+                  <button aria-pressed={!keyAuth} onClick={() => chooseAuth("password")}><LockKeyhole size={15} />Password</button>
+                  <button aria-pressed={keyAuth} onClick={() => chooseAuth("key")}><KeyRound size={16} />Private Key</button>
+                </div>
+              </div>
+              <div className="connection-credentials" data-key={keyAuth}>
+                {keyAuth && <div className="field">
+                  <label htmlFor="key-path">Private key</label>
+                  <div className="key-row">
+                    <input id="key-path" value={form.key_path ?? ""} autoComplete="off" spellCheck={false}
+                      placeholder="Path to a private key file" onChange={e => set("key_path", e.target.value)} />
+                    <button className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={18} /></button>
+                  </div>
+                </div>}
+                {credential}
+              </div>
+              <label className="check-row">
+                <input type="checkbox" checked={form.save_password} onChange={e => set("save_password", e.target.checked)} />
+                <span>Remember {secretLabel.toLowerCase()} in the system credential store</span>
+              </label>
+              {editing && password && <p role="status" className="secret-hint">
+                Use Save and Connect to verify this {secretLabel.toLowerCase()}, or clear it to save the profile alone.
+              </p>}
 
-        {!authMode && <details className="route-options" open={!!dialog.host?.jump_ids?.length || undefined}>
-          <summary>Connection options{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}</summary>
-          <div className="route-chain">
-            <span>This computer</span>
-            {route.map((id,i) => <span key={id}>→ <button className="btn-mini" title="Remove jump host"
-              onClick={() => set("jump_ids", route.filter((_,j) => i !== j))}>
-              {hosts.find(h => h.id === id)?.name ?? "Missing host"} ×</button></span>)}
-            <span>→ {form.name || form.host || "Destination"}</span>
-          </div>
-          {route.length < 4 && <select aria-label="Add jump host" value="" onChange={e => set("jump_ids",[...route,e.target.value])}>
-            <option value="" disabled>Add jump host…</option>
-            {hosts.filter(h => h.id !== form.id && !route.includes(h.id)).map(h =>
-              <option key={h.id} value={h.id}>{h.name} · {h.username}@{h.host}</option>)}
-          </select>}
-          <label className="check-row"><input type="checkbox" checked={!!form.auto_reconnect}
-            onChange={e => set("auto_reconnect",e.target.checked)}/>Reconnect after network loss</label>
-          <label className="field"><span>Attach to tmux on login</span>
-            <input placeholder="Optional session name" maxLength={64} value={form.tmux ?? ""} onChange={e => set("tmux",e.target.value || null)} />
-          </label>
-          <small>Leave blank for a standard shell. Named sessions require tmux on the server.</small>
-        </details>}
-        <ConnectionError />
-        {error && <div className="form-error">{error}</div>}
-
-        <div className="modal-btns">
-          <button className="btn-ghost" onClick={waiting ? useStore.getState().stopWaiting : closeDialog} disabled={busy && !waiting}>
-            {waiting ? "Stop Waiting" : "Cancel"}
-          </button>
-          <button className="btn-primary" onClick={submit} disabled={busy}>
-            {busy ? "Connecting…" : authMode ? "Connect" : "Save and Connect"}
-          </button>
+              <details className="route-options" open={!!dialog.host?.jump_ids?.length || undefined}
+                onToggle={event => {
+                  const options = event.currentTarget;
+                  if (options.open && !dialog.host?.jump_ids?.length) options.scrollIntoView({block: "nearest"});
+                }}>
+                <summary>
+                  <SlidersHorizontal size={18} />
+                  Connection options{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}
+                  <ChevronRight size={18} />
+                </summary>
+                <div className="route-chain">
+                  <span>This computer</span>
+                  {route.map((id,i) => <span key={id}>→ <button className="btn-mini" title="Remove jump host"
+                    onClick={() => set("jump_ids", route.filter((_,j) => i !== j))}>
+                    {hosts.find(h => h.id === id)?.name ?? "Missing host"} ×</button></span>)}
+                  <span>→ {form.name || form.host || "Destination"}</span>
+                </div>
+                {route.length < 4 && <select aria-label="Add jump host" value="" onChange={e => set("jump_ids",[...route,e.target.value])}>
+                  <option value="" disabled>Add jump host…</option>
+                  {hosts.filter(h => h.id !== form.id && !route.includes(h.id)).map(h =>
+                    <option key={h.id} value={h.id}>{h.name} · {h.username}@{h.host}</option>)}
+                </select>}
+                <label className="check-row"><input type="checkbox" checked={!!form.auto_reconnect}
+                  onChange={e => set("auto_reconnect",e.target.checked)}/>Reconnect after network loss</label>
+                <label className="field"><span>Attach to tmux on login</span>
+                  <input placeholder="Optional session name" maxLength={64} value={form.tmux ?? ""} onChange={e => set("tmux",e.target.value || null)} />
+                </label>
+                <small>Leave blank for a standard shell. Named sessions require tmux on the server.</small>
+              </details>
+            </>}
+          </fieldset>
         </div>
-      </div>
+
+        <footer className="connection-footer">
+          <ConnectionError />
+          {error && <div role="alert" className="form-error">{error}</div>}
+          <div className="modal-btns">
+            <button className="btn-ghost cancel-connection" onClick={waiting ? useStore.getState().stopWaiting : closeDialog}
+              disabled={busy && !waiting}>{waiting ? "Stop Waiting" : "Cancel"}</button>
+            <button className={editing ? "btn-ghost" : "btn-primary"} onClick={() => submit()} disabled={busy}>
+              {busy && !savingOnly ? "Connecting…" : authMode ? "Connect" : "Save and Connect"}
+            </button>
+            {editing && <button className="btn-primary" onClick={() => submit(true)} disabled={busy || !!password}>
+              {busy && savingOnly ? "Saving…" : "Save Changes"}
+            </button>}
+          </div>
+        </footer>
+      </section>
     </div>
   );
 }
