@@ -9,7 +9,7 @@ export async function files(page) {
   const bar = await page.locator(".titlebar").evaluate((el) => ({
     height: el.clientHeight,
     centers: [...el.querySelectorAll(".tb-tab-add,.tb-switch-btn,.tb-tab")].map(
-      (c) => c.getBoundingClientRect().top + c.clientHeight / 2,
+      (c) => c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2,
     ),
   }));
   assert.equal(bar.height, 68);
@@ -66,7 +66,7 @@ export async function files(page) {
   await row("logs").click({ modifiers: ["Shift"] });
   assert.equal(await page.locator(".files-table tr.selected").count(), 3);
   await title("SFTP view").click();
-  await button("Open in SFTP Tab").click();
+  await page.getByRole("menuitem", { name: "Open in SFTP Tab" }).click();
   await title("Close SFTP tab").click();
   await press("Meta+j");
   await app.waitFor();

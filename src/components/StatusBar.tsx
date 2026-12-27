@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useStore } from "../store";
 import { Signal, Activity, Pencil } from "lucide-react";
 import { fmtSize } from "../util";
@@ -19,10 +20,10 @@ export default function StatusBar() {
           active.connected ? (
             active.local ? <span>Local shell</span> : <>
               <span>Connected</span>
-              {host && !shown && <button className="status-address" title="Edit current connection"
+              {host && !shown && <AppButton className="status-address" title="Edit current connection"
                 aria-label={`Edit current connection ${host.name}`} onClick={() => openDialog({ mode: "edit", host })}>
                 <span>{host.username}@{host.host}</span><Pencil size={14} />
-              </button>}
+              </AppButton>}
               <span className="status-latency"><Signal size={17} />{active.latency} ms</span>
             </>
           ) : (

@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useStore, emptyMonitor } from "../store";
 import { fmtSize } from "../util";
 
@@ -92,7 +93,7 @@ export default function MonitorPanel() {
           {st?.os && <span className="mon-os">{st.os}</span>}
         </div>
         <div className="mon-meta">
-          <button className="btn-mini mon-back" onClick={() => setView("terminal")}>‹ Back to terminal</button>
+          <AppButton className="btn-mini mon-back" onClick={() => setView("terminal")}>‹ Back to terminal</AppButton>
           {st && (
             <>
               <span>Uptime {fmtUptime(st.uptime)}</span>

@@ -1,0 +1,51 @@
+:root .modal-mask.connecting {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.connection-progress {
+  width: min(336px, calc(100vw - 32px));
+  padding: 30px 24px 18px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 18%);
+  text-align: center;
+}
+.connection-progress :is(h2, p) {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.connection-progress h2 { font-size: 19px; font-weight: 600; letter-spacing: -.35px; }
+.connection-progress p { margin-top: 6px; font-size: 14px; color: var(--text-3); }
+.progress-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.progress-slide { max-width: 256px; margin: 24px auto 14px; }
+.glass-ui.progress-slide [data-glass-value] { border-width: 0; }
+/* Once the track retracts, center the remaining label and spinner together. */
+@media (prefers-reduced-motion: no-preference) {
+  .progress-slide [data-glass-value] { transition: translate 360ms var(--spring); }
+  .connecting[data-returning] { animation: dismiss-progress 220ms 380ms ease-in both; }
+  .connecting[data-returning] .connection-progress { animation: return-to-row 220ms 380ms ease-in both; }
+}
+@keyframes dismiss-progress { to { opacity: 0; } }
+@keyframes return-to-row {
+  to { transform: translate(calc(var(--launch-x) - 50vw), calc(var(--launch-y) - 50vh)) scale(.18); }
+}
+.progress-slide [data-state=pending], .progress-slide [data-state=success] { translate: -21px 0; }
+.connection-progress > button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  transition: background-color 160ms ease, opacity 160ms ease;
+}
+.connection-progress > button:enabled:hover { background: var(--glass); color: var(--text); }
+.connection-progress > button:disabled { opacity: 0; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root .modal-mask.connecting { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

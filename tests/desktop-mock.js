@@ -17,6 +17,7 @@ let sequence = 0;
 let tunnelSequence = 0;
 const tunnels = new Map();
 const connections = new Map();
+const greeted = new Set();
 window.calls = [];
 window.failures = [];
 window.emit = (event, payload) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event, payload });
@@ -56,6 +57,10 @@ mockIPC((cmd, args) => {
     case "save_host": {
       const saved = { ...args.host, id: args.host.id || String(hosts.length) };
       hosts[Number(saved.id)] = saved;
+      if (window.delaySave) {
+        window.delaySave = false;
+        return new Promise(resolve => { window.finishSave = () => resolve(saved); });
+      }
       return saved;
     }
     case "connect_host": {
@@ -134,6 +139,9 @@ mockIPC((cmd, args) => {
         window.stats=stats;
         window.emit("monitor:stats", { session_id: args.sessionId, stats });
       }
+      // Restarting a stale monitor must not replay the shell transcript.
+      if (greeted.has(args.sessionId)) break;
+      greeted.add(args.sessionId);
       const prompt = "\x1b[1;32malex@web-01\x1b[0m:\x1b[1;34m/srv/atlas\x1b[0m$ ";
       const text = [
         "\x1b]7;file://web-01/srv/atlas\x07Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0 x86_64)", "",

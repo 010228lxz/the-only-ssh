@@ -1,9 +1,18 @@
+import { revealConnection } from "./connectionSweep";
+import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
 import { ChevronRight, Eye, EyeOff, FolderOpen, KeyRound, LockKeyhole, Server, SlidersHorizontal, X } from "lucide-react";
 import { followRim } from "../liquid";
 import { ConnectionError } from "./ConnectionError";
+import { GlassButton } from "./liquid-glass/glass-button";
+import { GlassActionButton } from "./liquid-glass/glass-action-button";
+import { GlassTabs } from "./liquid-glass/glass-tabs";
+import { GlassLayer } from "./liquid-glass/glass-layer";
+import { GlassSelect } from "./liquid-glass/glass-select";
+import { Switch } from "./liquid-glass/controls/Switch";
+import "./connectionGlass.css";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { DEFAULT_GROUP, hostFromConfig, hostIdentity } from "../util";
@@ -21,13 +30,19 @@ const EMPTY: Host = {
   save_password: true,
 };
 
+const authentication = [
+  { value: "password", label: "Password", icon: <LockKeyhole /> },
+  { value: "key", label: "Private Key", icon: <KeyRound /> },
+] as const;
+
 export default function ConnectDialog() {
   const { dialog, closeDialog, saveHost, connect, hosts, showToast } = useStore();
-  const waiting = useStore(s => s.connecting.length > 0);
+  const waiting = useStore(s => !!s.connecting);
   const [form, setForm] = useState<Host>(dialog?.host ?? EMPTY);
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [savingOnly, setSavingOnly] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"import" | "primary" | "secondary" | null>(null);
+  const busy = pendingAction !== null;
+  const primary = useRef<HTMLButtonElement>(null);
   // Enter can fire again before `busy` has re-rendered, so a ref blocks overlapping submits
   const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,12 +79,12 @@ export default function ConnectDialog() {
     setPassword("");
     setShowSecret(false);
     setError(null);
-    setBusy(false);
+    setPendingAction(null);
   }, [dialog]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!busy && !submitting.current && !e.isComposing && e.key === "Escape") closeDialog();
+      if (!busy && !submitting.current && !e.defaultPrevented && !e.isComposing && e.key === "Escape") closeDialog();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -78,10 +93,12 @@ export default function ConnectDialog() {
   if (!dialog) return null;
   const authMode = dialog.mode === "auth";
   const editing = dialog.mode === "edit";
+  const primaryLabel = authMode ? "Connect" : editing ? "Save Changes" : "Save and Connect";
 
   const set = <K extends keyof Host>(k: K, v: Host[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const route = form.jump_ids ?? [];
+  const jumpHosts = hosts.filter(h => h.id !== form.id && !route.includes(h.id));
   const resolve = (e: SshConfigEntry, available: Host[]) => {
     const ids: string[] = [];
     if (e.proxy_jump && e.proxy_jump.toLowerCase() !== "none") {
@@ -116,7 +133,7 @@ export default function ConnectDialog() {
   const importAll = async () => {
     const available = [...hosts];
     let pending = [...cfgEntries];
-    setBusy(true);
+    setPendingAction("import");
     try {
       while (pending.length) {
         const deferred = [];
@@ -137,64 +154,62 @@ export default function ConnectDialog() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      setPendingAction(null);
     }
   };
 
-  const submit = async (saveOnly = false) => {
-    if (submitting.current || busy) return;
+  const submitFailed = (reason: unknown) => {
+    // connect() may have moved to a host-key or credential prompt, or
+    // already supplied the detailed diagnostic shown by ConnectionError.
+    const current = useStore.getState();
+    if (current.dialog === dialog && !current.connectionError) setError(errorMessage(reason));
+  };
+
+  const submit = async (saveOnly: boolean) => {
+    if (submitting.current || busy) throw new Error("Wait for the previous request to finish.");
     submitting.current = true;
+    setShowSecret(false);
+    setError(null);
+    useStore.setState({ connectionError: null });
     try {
-      setSavingOnly(saveOnly);
-      await submitForm(saveOnly);
+      // The action button treats any resolved promise as success, including
+      // false. A declined connection must leave the button ready to retry.
+      const completed = await submitForm(saveOnly);
+      if (!completed) throw new Error("The connection could not be completed.");
     } finally {
       submitting.current = false;
+      setPendingAction(null);
     }
   };
 
   const submitForm = async (saveOnly: boolean) => {
-    setError(null);
-    useStore.setState({ connectionError: null });
     if (authMode) {
-      if (!password) {
-        setError(form.auth === "key" ? "Enter the key passphrase" : "Enter the password");
-        return;
-      }
-      setBusy(true);
+      if (!password) throw new Error(form.auth === "key" ? "Enter the key passphrase" : "Enter the password");
+      setPendingAction("primary");
       if (dialog.targetId) {
-        await connect(dialog.targetId, dialog.targetPassword, {
-          ...dialog.options, hopPasswords: { ...dialog.options?.hopPasswords, [form.id]: password }
+        return connect(dialog.targetId, dialog.targetPassword, {
+          ...dialog.options, reveal: revealConnection, hopPasswords: { ...dialog.options?.hopPasswords, [form.id]: password }
         });
-      } else await connect(form.id, password, dialog.options);
-      setBusy(false);
-      return;
-    }
-    if (!form.host.trim()) { setError("Enter the host address"); return; }
-    if (saveOnly && (!editing || password)) return;
-    if (!Number.isInteger(form.port) || form.port < 1 || form.port > 65535) {
-      setError("Enter a port from 1 to 65535");
-      return;
-    }
-    if (!form.username.trim()) { setError("Enter the username"); return; }
-    if (form.auth === "key" && !form.key_path?.trim()) { setError("Choose a private key file"); return; }
-    setBusy(true);
-    try {
-      const groups = [...new Set(hosts.map((h) => h.group))];
-      // The password is not saved here: it is stored in the system credential store only after
-      // the server has accepted it (see `connect_host`), so a typo or an untrusted host never
-      // leaves a credential behind.
-      const saved = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
-      if (saveOnly) {
-        closeDialog();
-        showToast(`Saved ${saved.name}`);
-      } else {
-        await connect(saved.id, password || undefined, { reuse: false, ...dialog.options });
       }
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
+      return connect(form.id, password, { ...dialog.options, reveal: revealConnection });
     }
+    if (!form.host.trim()) throw new Error("Enter the host address");
+    if (saveOnly && (!editing || password)) throw new Error("Choose Save and Connect to verify credentials.");
+    if (!Number.isInteger(form.port) || form.port < 1 || form.port > 65535) {
+      throw new Error("Enter a port from 1 to 65535");
+    }
+    if (!form.username.trim()) throw new Error("Enter the username");
+    if (form.auth === "key" && !form.key_path?.trim()) throw new Error("Choose a private key file");
+    setPendingAction(editing && !saveOnly ? "secondary" : "primary");
+    const groups = [...new Set(hosts.map((h) => h.group))];
+    // Only connect_host can store a credential, after successful authentication.
+    const saved = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
+    if (saveOnly) {
+      closeDialog();
+      showToast(`Saved ${saved.name}`);
+      return true;
+    }
+    return connect(saved.id, password || undefined, { reuse: false, ...dialog.options, reveal: revealConnection });
   };
 
   const pickKey = async () => {
@@ -205,7 +220,7 @@ export default function ConnectDialog() {
   const keyAuth = form.auth === "key";
   const secretLabel = keyAuth ? "Passphrase" : "Password";
   const chooseAuth = (auth: Host["auth"]) => {
-    if (form.auth === auth) return;
+    if (busy || form.auth === auth) return;
     set("auth", auth);
     setPassword("");
     setShowSecret(false);
@@ -215,15 +230,15 @@ export default function ConnectDialog() {
     <div className="field">
       <label htmlFor="connection-secret">{secretLabel}</label>
       <div className="key-row">
-        <input id="connection-secret" type={showSecret ? "text" : "password"}
+        <input id="connection-secret" data-glass-skip="" type={showSecret && !busy ? "text" : "password"}
           value={password} autoComplete="off" autoFocus={authMode}
           placeholder={authMode ? (keyAuth ? "Enter the key passphrase" : "Enter the password")
             : keyAuth ? "Optional" : editing ? "Optional when saving the profile" : "Enter password"}
           onChange={e => setPassword(e.target.value)} />
-        <button className="icon-btn" title={(showSecret ? "Hide " : "Show ") + secretLabel.toLowerCase()}
+        <AppButton className="icon-btn" title={(showSecret ? "Hide " : "Show ") + secretLabel.toLowerCase()}
           onClick={() => setShowSecret(!showSecret)}>
           {showSecret ? <EyeOff size={18} /> : <Eye size={18} />}
-        </button>
+        </AppButton>
       </div>
     </div>
   );
@@ -233,9 +248,11 @@ export default function ConnectDialog() {
       <section className="modal liquid-surface connection-sheet" data-mode={dialog.mode}
         role="dialog" aria-modal="true" aria-labelledby="connection-title" onPointerMove={followRim}
         onKeyDown={e => {
-          if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
+          // The jump-host search handles Enter in its own menu.
+          if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.closest(".field")
+              && !e.defaultPrevented && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            void submit(editing);
+            if (!e.repeat) primary.current?.click();
           }
         }}>
         <header className="connection-heading">
@@ -245,27 +262,27 @@ export default function ConnectDialog() {
             {authMode ? <p>{dialog.targetId && <strong>Jump host · </strong>}{form.username}@{form.host}:{form.port}</p>
               : editing && dialog.host && <p>{dialog.host.name}</p>}
           </div>
-          <button aria-label="Close connection editor" className="glass-close" disabled={busy} onClick={closeDialog}>
+          <AppButton aria-label="Close connection editor" className="glass-close" disabled={busy} onClick={closeDialog}>
             <X size={19} />
-          </button>
+          </AppButton>
         </header>
         <div className="connection-scroll" onFocusCapture={event => {
           // WKWebView can focus a field below the pinned action row without revealing it.
-          event.target.scrollIntoView({ block: "nearest" });
+          if (!event.target.closest("[data-glass-popup]")) event.target.scrollIntoView({ block: "nearest" });
         }}>
           <fieldset disabled={busy}>
             {dialog.mode === "new" && (cfgEntries.length > 0 || cfgWarnings.length > 0) && (
               <div className="cfg-import">
                 <div className="cfg-head">
-                  <button className="cfg-toggle" aria-expanded={cfgOpen} onClick={() => setCfgOpen((v) => !v)}>
-                    <span className={`cfg-arrow ${cfgOpen ? "open" : ""}`}>›</span>
+                  <AppButton quiet className="cfg-toggle" aria-expanded={cfgOpen} onClick={() => setCfgOpen((v) => !v)}>
+                    <ChevronRight className={`cfg-arrow ${cfgOpen ? "open" : ""}`} size={16} />
                     Import from ~/.ssh/config ({cfgEntries.length})
-                  </button>
+                  </AppButton>
                   {cfgEntries.length > 0 && (
-                    <button className="btn-mini" onClick={importAll} disabled={busy}>Import All</button>
+                    <AppButton className="btn-mini" onClick={importAll} disabled={busy}>Import All</AppButton>
                   )}
                 </div>
-                <div className="collapsible" aria-hidden={!cfgOpen} ref={node=>node?.toggleAttribute("inert", !cfgOpen)}><div>
+                <div className="collapsible" aria-hidden={!cfgOpen} inert={!cfgOpen}><div>
                   {cfgWarnings.length > 0 && (
                     <div className="cfg-warn">
                       {cfgWarnings.slice(0, 3).map((w, i) => (
@@ -278,7 +295,7 @@ export default function ConnectDialog() {
                   )}
                   <div className="cfg-list">
                     {cfgEntries.map((e) => (
-                      <button
+                      <AppButton quiet
                         key={e.alias}
                         className={`cfg-item ${isImported(e) ? "imported" : ""}`}
                         onClick={() => pickConfig(e)}
@@ -291,7 +308,7 @@ export default function ConnectDialog() {
                         {e.identity_file && <span className="cfg-badge">Key</span>}
                         {e.proxy_jump && <span className="cfg-badge warn">Jump</span>}
                         {isImported(e) && <span className="cfg-badge done">Imported</span>}
-                      </button>
+                      </AppButton>
                     ))}
                   </div>
                 </div></div>
@@ -329,12 +346,10 @@ export default function ConnectDialog() {
                 </label>
               </div>
 
-              <div className="auth-heading">
+              <div className="auth-heading glass-ui" inert={busy}>
                 <h3>Authentication</h3>
-                <div className="auth-choice" role="group" aria-label="Authentication method" data-key={keyAuth}>
-                  <button aria-pressed={!keyAuth} onClick={() => chooseAuth("password")}><LockKeyhole size={15} />Password</button>
-                  <button aria-pressed={keyAuth} onClick={() => chooseAuth("key")}><KeyRound size={16} />Private Key</button>
-                </div>
+                <GlassTabs aria-label="Authentication method" className="auth-choice" size="lg" surface="hybrid"
+                  options={authentication} value={form.auth} onValueChange={chooseAuth} />
               </div>
               <div className="connection-credentials" data-key={keyAuth}>
                 {keyAuth && <div className="field">
@@ -342,43 +357,47 @@ export default function ConnectDialog() {
                   <div className="key-row">
                     <input id="key-path" value={form.key_path ?? ""} autoComplete="off" spellCheck={false}
                       placeholder="Path to a private key file" onChange={e => set("key_path", e.target.value)} />
-                    <button className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={18} /></button>
+                    <AppButton className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={18} /></AppButton>
                   </div>
                 </div>}
                 {credential}
               </div>
-              <label className="check-row">
-                <input type="checkbox" checked={form.save_password} onChange={e => set("save_password", e.target.checked)} />
-                <span>Remember {secretLabel.toLowerCase()} in the system credential store</span>
-              </label>
+              <div className="glass-ui connection-switch">
+                <Switch label={`Remember ${secretLabel.toLowerCase()} in the system credential store`}
+                  checked={form.save_password} onChange={next => set("save_password", next)} disabled={busy} color="#16976e" />
+              </div>
               {editing && password && <p role="status" className="secret-hint">
                 Use Save and Connect to verify this {secretLabel.toLowerCase()}, or clear it to save the profile alone.
               </p>}
 
-              <details className="route-options" open={!!dialog.host?.jump_ids?.length || undefined}
+              <details className="route-options glass-ui" open={!!dialog.host?.jump_ids?.length || undefined} inert={busy}
                 onToggle={event => {
                   const options = event.currentTarget;
                   if (options.open && !dialog.host?.jump_ids?.length) options.scrollIntoView({block: "nearest"});
                 }}>
-                <summary>
+                <summary data-glass-host="">
+                  <GlassLayer surface="hybrid" pull={false} />
                   <SlidersHorizontal size={18} />
-                  Connection options{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}
+                  <span>Connection options{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}</span>
                   <ChevronRight size={18} />
                 </summary>
                 <div className="route-chain">
                   <span>This computer</span>
-                  {route.map((id,i) => <span key={id}>→ <button className="btn-mini" title="Remove jump host"
+                  {route.map((id,i) => <span key={id}>→ <AppButton className="btn-mini" title="Remove jump host"
                     onClick={() => set("jump_ids", route.filter((_,j) => i !== j))}>
-                    {hosts.find(h => h.id === id)?.name ?? "Missing host"} ×</button></span>)}
+                    {hosts.find(h => h.id === id)?.name ?? "Missing host"} ×</AppButton></span>)}
                   <span>→ {form.name || form.host || "Destination"}</span>
                 </div>
-                {route.length < 4 && <select aria-label="Add jump host" value="" onChange={e => set("jump_ids",[...route,e.target.value])}>
-                  <option value="" disabled>Add jump host…</option>
-                  {hosts.filter(h => h.id !== form.id && !route.includes(h.id)).map(h =>
-                    <option key={h.id} value={h.id}>{h.name} · {h.username}@{h.host}</option>)}
-                </select>}
-                <label className="check-row"><input type="checkbox" checked={!!form.auto_reconnect}
-                  onChange={e => set("auto_reconnect",e.target.checked)}/>Reconnect after network loss</label>
+                {route.length < 4 && <GlassSelect label="Add jump host" className="jump-host-choice" value={null}
+                  placeholder={jumpHosts.length ? "Choose a saved host" : "No other saved hosts"}
+                  search={jumpHosts.length > 6 ? "Search jump hosts" : undefined}
+                  disabled={busy || !jumpHosts.length} tempo="quick"
+                  options={jumpHosts.map(h => ({ value: h.id, label: `${h.name} · ${h.username}@${h.host}` }))}
+                  onValueChange={id => { if (id) set("jump_ids", [...route, id]); }} />}
+                <div className="connection-switch">
+                  <Switch label="Reconnect after network loss" checked={!!form.auto_reconnect} disabled={busy}
+                    onChange={next => set("auto_reconnect", next)} color="#16976e" />
+                </div>
                 <label className="field"><span>Attach to tmux on login</span>
                   <input placeholder="Optional session name" maxLength={64} value={form.tmux ?? ""} onChange={e => set("tmux",e.target.value || null)} />
                 </label>
@@ -391,15 +410,22 @@ export default function ConnectDialog() {
         <footer className="connection-footer">
           <ConnectionError />
           {error && <div role="alert" className="form-error">{error}</div>}
-          <div className="modal-btns">
-            <button className="btn-ghost cancel-connection" onClick={waiting ? useStore.getState().stopWaiting : closeDialog}
-              disabled={busy && !waiting}>{waiting ? "Stop Waiting" : "Cancel"}</button>
-            <button className={editing ? "btn-ghost" : "btn-primary"} onClick={() => submit()} disabled={busy}>
-              {busy && !savingOnly ? "Connecting…" : authMode ? "Connect" : "Save and Connect"}
-            </button>
-            {editing && <button className="btn-primary" onClick={() => submit(true)} disabled={busy || !!password}>
-              {busy && savingOnly ? "Saving…" : "Save Changes"}
-            </button>}
+          <div className="glass-ui connection-actions">
+            <GlassButton size="lg" className="cancel-connection" disabled={busy && !waiting}
+              onClick={waiting ? useStore.getState().stopWaiting : closeDialog}>
+              {waiting ? "Stop Waiting" : "Cancel"}
+            </GlassButton>
+            {editing && <GlassButton size="lg" data-connect-trigger="" disabled={busy && pendingAction !== "secondary"}
+              onClick={() => submit(false).catch(submitFailed)}>
+              {pendingAction === "secondary" ? "Connecting…" : "Save and Connect"}
+            </GlassButton>}
+            <GlassActionButton ref={primary} size="lg" material="tinted" className="connection-primary"
+              resetKey={dialog} aria-label={primaryLabel} data-connect-trigger={editing ? undefined : ""}
+              disabled={(busy && pendingAction !== "primary") || (editing && !!password)}
+              onAction={() => submit(editing)} onActionError={submitFailed}
+              pendingLabel={editing ? "Saving…" : "Connecting…"}>
+              {primaryLabel}
+            </GlassActionButton>
           </div>
         </footer>
       </section>

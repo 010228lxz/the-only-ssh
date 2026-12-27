@@ -1,0 +1,9 @@
+.connection-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.connection-actions .connection-primary {
+  background-color: var(--text);
+  color: var(--card);
+}

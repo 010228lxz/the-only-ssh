@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { usePresence } from "./Popover";
@@ -8,8 +9,8 @@ import type { FileEntry } from "../types";
 
 function Children({ open, children }: { open: boolean; children: React.ReactNode }) {
   const visible = usePresence(open);
-  return visible ? <div className="collapsible tree-children" aria-hidden={!open}
-    ref={node => node?.toggleAttribute("inert", !open)}><div>{children}</div></div> : null;
+  return visible ? <div className="collapsible tree-children" aria-hidden={!open} inert={!open}>
+    <div>{children}</div></div> : null;
 }
 
 type Node = { open: boolean; loading: boolean; error: string | null; kids: FileEntry[] | null };
@@ -109,16 +110,17 @@ export default function FileTree({
   const renderNode = (p: string, depth: number) => {
     const n = nodes[p];
     const pad = 6 + depth * 12;
+    const detailIndent = `min(${pad + 24}px, 55%)`;
     return (
       <div key={p}>
         <div
           className={`ft-row ${p === currentPath ? "current" : ""}`}
-          style={{ paddingLeft: pad }}
+          style={{ paddingLeft: `min(${pad}px, 45%)` }}
           data-folder={p}
           title={p}
           onClick={() => onNavigate(p)}
         >
-          <button
+          <AppButton quiet
             className={`ft-chev ${n?.open ? "open" : ""} ${n?.loading ? "loading" : ""}`}
             title={n?.open ? "Collapse" : "Expand"}
             onClick={(e) => {
@@ -129,7 +131,7 @@ export default function FileTree({
             <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M6 3.5l5 4.5-5 4.5" />
             </svg>
-          </button>
+          </AppButton>
           <span className="ft-ico">
             <TreeFolder />
           </span>
@@ -137,19 +139,19 @@ export default function FileTree({
         </div>
         <Children open={!!n?.open}>
             {n?.loading && !n.kids && (
-              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>
+              <div className="ft-empty" style={{ paddingLeft: detailIndent }}>
                 Loading…
               </div>
             )}
             {n?.error && (
-              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>
-                <button className="btn-mini" onClick={() => load(p)}>
+              <div className="ft-empty" style={{ paddingLeft: detailIndent }}>
+                <AppButton className="btn-mini" onClick={() => load(p)}>
                   Retry
-                </button>
+                </AppButton>
               </div>
             )}
             {n?.kids && n.kids.length === 0 && (
-              <div className="ft-empty" style={{ paddingLeft: pad + 24 }}>
+              <div className="ft-empty" style={{ paddingLeft: detailIndent }}>
                 No subfolders
               </div>
             )}

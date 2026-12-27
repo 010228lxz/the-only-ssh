@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, File, Maximize2, Minimize2, X, ExternalLink } from "lucide-react";
 import { useStore } from "../store";
@@ -263,50 +264,50 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
         </strong>
         {editable && !external && !comparing && (
           <>
-            <button
+            <AppButton
               className="icon-btn"
               title="Open in external editor"
               disabled={locked}
               onClick={(e) => setMenu(below(e.currentTarget))}
             >
               <ExternalLink />
-            </button>
+            </AppButton>
             <Popover at={menu} close={() => setMenu(null)}>
-              <button onClick={() => void startExternal("vscode")}>Visual Studio Code</button>
-              <button onClick={() => void startExternal("cursor")}>Cursor</button>
-              <button onClick={() => void startExternal("choose")}>Choose Editor…</button>
+              <AppButton quiet onClick={() => void startExternal("vscode")}>Visual Studio Code</AppButton>
+              <AppButton quiet onClick={() => void startExternal("cursor")}>Cursor</AppButton>
+              <AppButton quiet onClick={() => void startExternal("choose")}>Choose Editor…</AppButton>
             </Popover>
-            <button
+            <AppButton
               className="btn-mini"
               disabled={saving || (edit && !dirty)}
               onClick={() => (edit ? void save() : setEdit(true))}
             >
               {edit ? "Save" : "Edit"}
-            </button>
+            </AppButton>
           </>
         )}
         {external && (
-          <button className="btn-mini" onClick={() => void discard(() => {
+          <AppButton className="btn-mini" onClick={() => void discard(() => {
             setExternal("");
             setEdit(true);
             if (compareBase) setError("");
           })}>
             Stop Syncing
-          </button>
+          </AppButton>
         )}
-        {!comparing && <button className="icon-btn" title={expanded ? "Restore preview" : "Expand preview"} onClick={expand}>
+        {!comparing && <AppButton className="icon-btn" title={expanded ? "Restore preview" : "Expand preview"} onClick={expand}>
           {expanded ? <Minimize2 /> : <Maximize2 />}
-        </button>}
-        <button className="icon-btn" title="Close preview" onClick={() => void discard(close)}>
+        </AppButton>}
+        <AppButton className="icon-btn" title="Close preview" onClick={() => void discard(close)}>
           <X />
-        </button>
+        </AppButton>
       </header>
       {local.failure && <div className="inspect-error" role="alert">{local.failure}</div>}
       {error && (
         <div className="inspect-error">
           {error}
           {mode !== "info" && !external && !recovering && (
-            <button
+            <AppButton
               className="btn-mini"
               onClick={() =>
                 void discard(() => {
@@ -317,7 +318,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
               }
             >
               Reload
-            </button>
+            </AppButton>
           )}
         </div>
       )}
@@ -357,9 +358,9 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
                 GID
                 <input value={gid} pattern="[0-9]+" required onChange={(e) => setGid(e.target.value)} />
               </label>
-              <button className="btn-mini" disabled={saving}>
+              <AppButton className="btn-mini" disabled={saving}>
                 Apply
-              </button>
+              </AppButton>
             </div>
           )}
         </form>
@@ -384,12 +385,12 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
           )}
           {!data && !error && <div className="files-hint">Loading…</div>}
           <footer>
-            <button className="icon-btn" title="Previous file" disabled={locked} onClick={() => step(-1)}>
+            <AppButton className="icon-btn" title="Previous file" disabled={locked} onClick={() => step(-1)}>
               <ChevronLeft />
-            </button>
-            <button className="icon-btn" title="Next file" disabled={locked} onClick={() => step(1)}>
+            </AppButton>
+            <AppButton className="icon-btn" title="Next file" disabled={locked} onClick={() => step(1)}>
               <ChevronRight />
-            </button>
+            </AppButton>
             <span>
               {local.enabled && !local.failure
                 ? "Saved locally"
@@ -402,11 +403,11 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
                     : fmtSize(f.size)}
             </span>
             {scope && dirty && !external && !local.enabled &&
-              <button className="btn-mini" disabled={saving} onClick={enableRecovery}>Keep local draft</button>}
+              <AppButton className="btn-mini" disabled={saving} onClick={enableRecovery}>Keep local draft</AppButton>}
             {local.enabled && !local.failure &&
-              <button className="btn-mini" disabled={saving} onClick={close}>Keep &amp; Close</button>}
+              <AppButton className="btn-mini" disabled={saving} onClick={close}>Keep &amp; Close</AppButton>}
             {data?.content !== undefined && !locked && (
-              <button
+              <AppButton
                 className="btn-mini"
                 onClick={() => {
                   setEdit(false);
@@ -415,7 +416,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
                 }}
               >
                 {tail ? "Stop Tail" : "Live Tail"}
-              </button>
+              </AppButton>
             )}
           </footer>
         </>

@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useMemo, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 
@@ -62,18 +63,18 @@ export default function DraftComparison({ remote, local, change, accept }: Props
     <div className="draft-summary">
       <span>The remote file changed. Use the arrows to copy server changes into your draft. Review before saving.</span>
       {local !== original.current &&
-        <button className="btn-mini" onClick={() => change(original.current)}>Reset merge</button>}
-      <button className="btn-mini" onClick={accept}>Edit merged draft</button>
+        <AppButton className="btn-mini" onClick={() => change(original.current)}>Reset merge</AppButton>}
+      <AppButton className="btn-mini" onClick={accept}>Edit merged draft</AppButton>
     </div>
     <div className="draft-headings"><b>Server now</b><b>Your draft</b></div>
     <div className="draft-rows" tabIndex={0}>
       {blocks.map(({ remote: left, local: right, changed, start }, index) =>
         <div key={index} className={changed ? "different" : ""}>
           <pre>{left}</pre>
-          <div>{changed && <button className="icon-btn" title="Use server change" onClick={() =>
+          <div>{changed && <AppButton className="icon-btn" title="Use server change" onClick={() =>
             change(local.slice(0, start) + left + local.slice(start + right.length))}>
             <ArrowRight />
-          </button>}</div>
+          </AppButton>}</div>
           <pre>{right}</pre>
         </div>)}
     </div>

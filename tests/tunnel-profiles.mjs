@@ -4,12 +4,13 @@ export async function tunnelProfiles(page, preview) {
   const key = "linuxssh.tunnelProfiles.v1";
   const saved = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
   const starts = () => page.evaluate(() => window.calls.filter(c => c.cmd === "tunnel" && c.action.kind === "start"));
+  const radio = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
   const title = name => page.getByTitle(name, { exact: true });
   const profile = name => page.locator(".tunnel-profiles > .op-line").filter({ hasText: name });
   const name = page.getByLabel("Profile name", { exact:true });
   const auto = page.getByRole("checkbox", { name:"Start on connect" });
-  const open = () => button("Server Tools").click();
+  const open = () => radio("Server Tools").click();
   const close = () => title("Close server tools").click();
   const connect = () => page.locator(".welcome-host").filter({ hasText:"Web server" }).click();
   const reconnect = async () => {
@@ -113,10 +114,11 @@ export async function tunnelProfiles(page, preview) {
   // Save a profile via a jump host, close the connection, then retarget
   // just the gateway. A matching final host ID is insufficient to restore.
   await close();
-  await button("Hosts").click();
+  await radio("Hosts").click();
   await title("Edit Build server").click();
   await page.locator(".route-options summary").click();
-  await page.getByLabel("Add jump host").selectOption("2");
+  await page.getByRole("combobox", { name: "Add jump host" }).click();
+  await page.getByRole("option", { name: /^Analytics/ }).click();
   await button("Save and Connect").click();
   await open();
   assert.equal(await profile("Web preview").count(), 0);

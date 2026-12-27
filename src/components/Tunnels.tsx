@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { useStore } from "../store";
@@ -85,7 +86,7 @@ export default function Tunnels({ sid }: { sid: string }) {
             <input type="number" min={1} max={65535} required value={target} onChange={e => setTarget(e.target.value)} />
           </label>
         </>}
-        <button className="btn-primary" disabled={busy}>Start Tunnel</button>
+        <AppButton className="btn-primary" disabled={busy}>Start Tunnel</AppButton>
       </form>
       <small>
         {dynamic
@@ -106,8 +107,8 @@ export default function Tunnels({ sid }: { sid: string }) {
           <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />
           Start on connect
         </label>
-        {editing && <button type="button" className="btn-ghost" onClick={() => edit()}>Cancel</button>}
-        <button className="btn-ghost" disabled={busy || !current.route}>{editing ? "Update profile" : "Save profile"}</button>
+        {editing && <AppButton type="button" className="btn-ghost" onClick={() => edit()}>Cancel</AppButton>}
+        <AppButton className="btn-ghost" disabled={busy || !current.route}>{editing ? "Update profile" : "Save profile"}</AppButton>
       </form>
       {editing && <small>Changes apply the next time you start this profile.</small>}
     </div>
@@ -133,27 +134,27 @@ export default function Tunnels({ sid }: { sid: string }) {
               {deleting === p.id && <small>Delete this profile? Active tunnels will stay open.</small>}
             </div>
             {deleting === p.id ? <>
-              <button className="btn-ghost" onClick={() => setDeleting(undefined)}>Cancel</button>
-              <button className="btn-mini danger" onClick={() => {
+              <AppButton className="btn-ghost" onClick={() => setDeleting(undefined)}>Cancel</AppButton>
+              <AppButton className="btn-mini danger" onClick={() => {
                 const problem = deleteProfile(p.id);
                 if (!problem && editing === p.id) edit();
                 setError(problem);
                 setDeleting(undefined);
-              }}>Delete</button>
+              }}>Delete</AppButton>
             </> : <>
               {!changed && <>
                 <small>{p.auto ? "Start on connect" : "Manual"}</small>
                 {running ? <span className="tunnel-running">
                   {held.starting ? "Starting…" : held.owner === sid ? "Active" : "Active in another terminal"}
-                </span> : <button className="btn-ghost" disabled={busy || !!held} onClick={async () => {
+                </span> : <AppButton className="btn-ghost" disabled={busy || !!held} onClick={async () => {
                   setError("");
                   const result = await startProfile(sid, p);
                   if (result === "" && failures[p.id]) useStore.getState().showToast(`${p.name} started`);
-                }}>{failures[p.id] ? "Retry" : "Start"}</button>}
-                <button className="icon-btn" title={`Edit ${p.name}`} onClick={() => edit(p)}><Pencil size={15} /></button>
+                }}>{failures[p.id] ? "Retry" : "Start"}</AppButton>}
+                <AppButton quiet className="icon-btn" title={`Edit ${p.name}`} onClick={() => edit(p)}><Pencil size={15} /></AppButton>
               </>}
-              <button className="icon-btn" title={`Delete ${p.name}`} disabled={busy}
-                onClick={() => setDeleting(p.id)}><Trash2 size={15} /></button>
+              <AppButton quiet className="icon-btn" title={`Delete ${p.name}`} disabled={busy}
+                onClick={() => setDeleting(p.id)}><Trash2 size={15} /></AppButton>
             </>}
           </div>;
         })}
@@ -170,10 +171,10 @@ export default function Tunnels({ sid }: { sid: string }) {
           <b>{description(r)}</b>
           <small className={r.error ? "tunnel-warning" : undefined}>{r.error || `${r.clients} connected`}</small>
         </div>
-        <button className="btn-ghost" disabled={busy}
+        <AppButton className="btn-ghost" disabled={busy}
           onClick={async () => setError(await tunnelAction(sid, { kind: "stop", id: r.id }) ?? "")}>
           Stop
-        </button>
+        </AppButton>
       </div>)}
     </div>
   </>;

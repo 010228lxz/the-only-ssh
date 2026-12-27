@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { panelLayout } from "./navigation.mjs";
 
 export async function appearance(page, shot) {
   const button = (name) => page.getByRole("button", {name, exact:true});
   const choose = (group, name) => page.getByRole("group", {name:group})
     .getByRole("button", {name, exact:true}).click();
   const settings = page.getByTitle("Settings", {exact:true});
-  const linked = page.getByRole("checkbox", {name:"Sync terminal theme with app"});
+  const linked = page.getByRole("switch", {name:"Sync terminal theme with app"});
   const pair = () => page.evaluate(() => {
     const {uiTheme, terminalTheme} = document.documentElement.dataset;
     return [uiTheme, terminalTheme];
@@ -16,6 +17,39 @@ export async function appearance(page, shot) {
   assert.deepEqual(await pair(), ["light", "light"]);
   await page.evaluate(() => { window.firstTerm = document.querySelector(".xterm"); });
   await settings.click();
+  const section = name => page.getByRole("radio", { name, exact: true });
+  const originalSize = page.viewportSize();
+  const navigation = page.getByRole("radiogroup", { name: "Settings sections" });
+  // Changing sections must not move the selector or the footer, even at
+  // the minimum window size and when a long page needs its scrollbar.
+  for (const viewport of [{ width: 960, height: 620 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(viewport);
+    const modal = page.locator(".settings-modal");
+    const layout = await panelLayout(modal);
+    const tabs = await navigation.boundingBox();
+    const done = await button("Done").boundingBox();
+    assert(tabs.y >= 0 && done.y + done.height <= viewport.height);
+    for (const name of ["Shortcuts", "Connections", "Updates", "Appearance"]) {
+      await section(name).click();
+      assert(await section(name).isChecked());
+      assert.deepEqual(await navigation.boundingBox(), tabs);
+      assert.deepEqual(await button("Done").boundingBox(), done);
+      assert.deepEqual(await panelLayout(modal), layout);
+      if (name === "Shortcuts") {
+        const moved = await modal.locator(".settings-page").evaluate(node => {
+          node.scrollTop = 100;
+          return node.scrollTop;
+        });
+        assert(moved > 0, "Shortcuts must still scroll vertically");
+        assert.deepEqual(await navigation.boundingBox(), tabs);
+      }
+    }
+  }
+  await page.setViewportSize(originalSize);
+  await section("Appearance").press("ArrowRight");
+  assert(await section("Shortcuts").isChecked());
+  await page.keyboard.press("ArrowLeft");
+  assert(await section("Appearance").isChecked());
   await choose("App theme", "Pure black");
   assert.deepEqual(await pair(), ["black","black"]);
   for (const selector of [".titlebar", ".side-drawer", ".terminal-card", ".xterm-viewport", ".settings-modal"]) {
@@ -26,7 +60,8 @@ export async function appearance(page, shot) {
     await shot("pure-black");
     await settings.click();
   }
-  await linked.uncheck();
+  await linked.click();
+  assert(!(await linked.isChecked()));
   await choose("Terminal theme", "Light");
   assert.deepEqual(await pair(), ["black","light"]);
   assert.equal(await color(".terminal-card"), "rgb(255, 255, 255)");
@@ -39,7 +74,8 @@ export async function appearance(page, shot) {
   assert.equal(await color(".side-drawer"), opaque ? "rgb(30, 31, 35)" : "rgba(35, 41, 51, 0.8)");
   assert.equal(await color(".terminal-card"), "rgb(0, 0, 0)");
   assert.deepEqual(await pair(), ["glass","black"]);
-  await linked.check();
+  await linked.press("Space");
+  assert(await linked.isChecked());
   assert.deepEqual(await pair(), ["glass","glass"]);
   assert.equal(await color(".terminal-card"), opaque ? "rgb(16, 22, 31)" : "rgba(16, 22, 31, 0.85)");
   assert.match(await color(".xterm-viewport"), /^rgba\(.*?, 0\)$/);
@@ -48,9 +84,12 @@ export async function appearance(page, shot) {
     await shot("frosted-glass");
     await settings.click();
   }
-  await linked.uncheck();
+  await linked.click();
+  assert(!(await linked.isChecked()));
   assert.deepEqual(await pair(), ["glass","black"]);
-  await button("Increase font size").click();
+  const fontControls = page.getByRole("toolbar", { name: "Terminal font size" });
+  await fontControls.getByRole("button", { name: "Decrease font size" }).press("ArrowRight");
+  await page.keyboard.press("Enter");
   assert.equal(await font(), "17px");
   await button("Decrease font size").click();
   assert.equal(await font(), "16px");
@@ -74,7 +113,8 @@ export async function appearance(page, shot) {
   await choose("App theme", "Follow system");
   await page.emulateMedia({colorScheme:"dark"});
   await page.waitForSelector('html[data-ui-theme=dark][data-terminal-theme=glass]', {state:"attached"});
-  await linked.check();
+  await linked.click();
+  assert(await linked.isChecked());
   await button("Done").click();
   if (shot) await shot("terminal-dark");
   await page.emulateMedia({colorScheme:"light"});

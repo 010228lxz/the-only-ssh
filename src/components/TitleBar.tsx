@@ -1,3 +1,6 @@
+import { openSearch } from "./openSearch";
+import { revealConnection } from "./connectionSweep";
+import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,7 +12,13 @@ import { fmtSize, sessionTitle } from "../util";
 import { leaves } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { dockTab, floatTab, focusWindow, useDetached } from "../floating";
-import Popover, { below, type Anchor, usePresence } from "./Popover";
+import { usePresence } from "./Popover";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
+import {
+  GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger,
+} from "./liquid-glass/glass-dropdown-menu";
+import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuSeparator, GlassMenuTrigger } from "./liquid-glass/glass-menu";
+import "./topbarGlass.css";
 import {
   Activity,
   AppWindow,
@@ -25,6 +34,7 @@ import {
   PanelLeft,
   Plus,
   Search,
+  SquareTerminal,
   Settings,
   X,
 } from "lucide-react";
@@ -49,7 +59,6 @@ export default function TitleBar({
   const detached = useDetached();
   const monitoring = sidebar && sideMode === "monitor";
   const docked = activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
-  const [filesMenu, setFilesMenu] = useState<Anchor | null>(null);
   const lastFocused = useRef<string[]>([]);
   const tabRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -61,35 +70,14 @@ export default function TitleBar({
     }
     tabRef.current?.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId, view, tabs]);
-  const [addOpen, setAddOpen] = useState(false);
-  const [addPos, setAddPos] = useState({ top: 0, left: 0 });
   const [txOpen, setTxOpen] = useState(false);
   const [txPos, setTxPos] = useState<React.CSSProperties>({});
-  const addRef = useRef<HTMLDivElement>(null);
-  const addMenuRef = useRef<HTMLDivElement>(null);
   const txBtnRef = useRef<HTMLDivElement>(null);
   const txPanelRef = useRef<HTMLDivElement>(null);
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const txActive = transfers.filter((t) => !t.done).length;
-  const showAdd = usePresence(addOpen);
   const showTx = usePresence(txOpen);
   const txDone = transfers.some((t) => t.done);
-
-  const toggleAdd = () => {
-    if (addOpen) {
-      setAddOpen(false);
-      return;
-    }
-    const r = addRef.current?.getBoundingClientRect();
-    if (r) {
-      setAddPos({
-        top: r.bottom + 5,
-        left: Math.max(8, Math.min(r.left, window.innerWidth - 280)),
-      });
-    }
-    setTxOpen(false);
-    setAddOpen(true);
-  };
 
   const toggleTx = () => {
     if (txOpen) {
@@ -101,32 +89,20 @@ export default function TitleBar({
       setTxPos(footer ? { bottom: innerHeight - r.top + 6, left: r.left } :
         { top: r.bottom + 5, left: Math.max(8, r.right - TX_W) });
     }
-    setAddOpen(false);
     setTxOpen(true);
   };
 
   useEffect(() => {
-    if (!addOpen && !txOpen) return;
+    if (!txOpen) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (
-        addRef.current?.contains(t) ||
-        addMenuRef.current?.contains(t) ||
-        txBtnRef.current?.contains(t) ||
-        txPanelRef.current?.contains(t)
-      )
-        return;
-      setAddOpen(false);
+      if (txBtnRef.current?.contains(t) || txPanelRef.current?.contains(t)) return;
       setTxOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setAddOpen(false);
-        setTxOpen(false);
-      }
+      if (e.key === "Escape") setTxOpen(false);
     };
     const onResize = () => {
-      setAddOpen(false);
       setTxOpen(false);
     };
     window.addEventListener("mousedown", onDown);
@@ -137,21 +113,21 @@ export default function TitleBar({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
     };
-  }, [addOpen, txOpen]);
+  }, [txOpen]);
 
   const actions = <>
       <div className="tb-switch" ref={txBtnRef}>
-        <button className="tb-switch-btn tb-tx-btn" title="Transfers" onClick={toggleTx}>
+        <AppButton className="tb-switch-btn tb-tx-btn" title="Transfers" onClick={toggleTx}>
           <ArrowDownUp size={20} />{footer && "Transfers"}
           {txActive > 0 && <span className="tb-badge">{txActive}</span>}
-        </button>
+        </AppButton>
       </div>
 
       <div className="app-preferences">
         {footer && <><img src={logo} alt="" /><strong>The Only SSH</strong></>}
-        <button className="tb-switch-btn" title="Settings" onClick={onOpenSettings}>
+        <AppButton className="tb-switch-btn" title="Settings" onClick={onOpenSettings}>
           <Settings size={19} />
-        </button>
+        </AppButton>
       </div>
     </>;
 
@@ -159,9 +135,9 @@ export default function TitleBar({
     <div className="titlebar" data-tauri-drag-region>
       <div className="tb-brand" data-tauri-drag-region>
         {active && (
-          <button className="tb-switch-btn" title="Toggle sidebar" onClick={toggleSidebar}>
+          <AppButton className="tb-switch-btn" title="Toggle sidebar" onClick={toggleSidebar}>
             <PanelLeft size={21} />
-          </button>
+          </AppButton>
         )}
 
       </div>
@@ -187,7 +163,7 @@ export default function TitleBar({
                 {ids.some((id) => sessions.find((x) => x.id === id)?.editing) ? " •" : ""}
               </span>
               {ids.length > 1 && <small title="Panes">{ids.length}</small>}
-              <button
+              <AppButton quiet
                 className="tb-tab-close"
                 title={detached[s.id] ? "Bring tab back" : ids.length > 1 ? "Close focused pane" : "Close terminal"}
                 onClick={(e) => {
@@ -197,7 +173,7 @@ export default function TitleBar({
                 }}
               >
                 {detached[s.id] ? <PanelsTopLeft size={16}/> : <X size={16} />}
-              </button>
+              </AppButton>
             </div>
           );
         })}
@@ -212,7 +188,7 @@ export default function TitleBar({
             >
               <Folder size={15} />
               <span className="tb-tab-name">SFTP · {sessionTitle(sessions, s)}</span>
-              <button
+              <AppButton quiet
                 className="tb-tab-close"
                 title="Close SFTP tab"
                 onClick={(e) => {
@@ -221,135 +197,108 @@ export default function TitleBar({
                 }}
               >
                 <X size={16} />
-              </button>
+              </AppButton>
             </div>
           ))}
       </div>
 
-        <div className="tb-tab-add-wrap" ref={addRef}>
-          <button aria-expanded={addOpen} className="tb-tab-add" title="New terminal" onClick={toggleAdd}>
+      <div className="tb-tab-add-wrap glass-ui">
+        <GlassMenu onOpenChange={open => { if (open) setTxOpen(false); }}>
+          <GlassMenuTrigger className="tb-tab-add" aria-label="New terminal" title="New terminal">
             <Plus size={21} />
-          </button>
-        </div>
-
-      {showAdd &&
-        createPortal(
-          <div
-            className="tb-menu"
-            aria-hidden={!addOpen}
-            ref={addMenuRef}
-            style={{ top: addPos.top, left: addPos.left, width: 260 }}
-          >
+          </GlassMenuTrigger>
+          <GlassMenuContent className="tb-menu" aria-label="New terminal">
             {active && !active.local && (
-              <div
-                className="tb-menu-item tb-menu-add"
-                onClick={() => {
-                  connect(active.hostId, undefined, { reuse: false });
-                  setAddOpen(false);
-                }}
-              >
-                <span className="plus">+</span> New terminal on this host ({active.title})
-              </div>
+              <GlassMenuItem className="tb-menu-add" onSelect={() => {
+                void connect(active.hostId, undefined, { reuse: false, reveal: revealConnection });
+              }}>
+                <Plus />
+                <span className="tb-menu-name">New terminal on this host ({active.title})</span>
+              </GlassMenuItem>
             )}
-            <button className="tb-menu-item tb-menu-add" onClick={() => {
-              setAddOpen(false);
+            <GlassMenuItem className="tb-menu-add" onSelect={() => {
               void connect("@local", undefined, { reuse: false });
-            }}><span className="plus">+</span> Local Terminal</button>
-            {hosts.length > 0 && <div className="tb-menu-sep" />}
-            {hosts.map((h) => (
-              <div
-                key={h.id}
-                className="tb-menu-item"
-                title={`${h.username}@${h.host}:${h.port}`}
-                onClick={() => {
-                  connect(h.id);
-                  setAddOpen(false);
-                }}
-              >
-                <span className={`dot ${sessions.some((s) => s.hostId === h.id && s.connected) ? "on" : ""}`} />
+            }}>
+              <SquareTerminal /> Local Terminal
+            </GlassMenuItem>
+            {hosts.length > 0 && <GlassMenuSeparator />}
+            {hosts.map(h => (
+              <GlassMenuItem key={h.id} label={h.name} title={`${h.username}@${h.host}:${h.port}`}
+                onSelect={() => { void connect(h.id, undefined, { reveal: revealConnection }); }}>
+                <span className={`dot ${sessions.some(s => s.hostId === h.id && s.connected) ? "on" : ""}`} />
                 <span className="tb-menu-name">{h.name}</span>
                 <span className="tb-menu-addr">{h.host}</span>
-              </div>
+              </GlassMenuItem>
             ))}
-            <div className="tb-menu-sep" />
-            <div
-              className="tb-menu-item tb-menu-add"
-              onClick={() => {
-                openDialog({ mode: "new", host: null });
-                setAddOpen(false);
-              }}
-            >
-              <span className="plus">+</span> New connection…
-            </div>
-            <button
-              className="tb-menu-item config-shortcut"
-              title="Edit local SSH config"
-              onClick={() => {
-                setAddOpen(false);
-                onOpenConfig();
-              }}
-            >
-              <FileCode size={15} />
-              Edit SSH Config
-            </button>
-          </div>,
-          document.body,
-        )}
+            <GlassMenuSeparator />
+            <GlassMenuItem className="tb-menu-add" onSelect={() => openDialog({ mode: "new", host: null })}>
+              <Plus /> New connection…
+            </GlassMenuItem>
+            <GlassMenuItem title="Edit local SSH config" onSelect={onOpenConfig}>
+              <FileCode /> Edit SSH Config
+            </GlassMenuItem>
+          </GlassMenuContent>
+        </GlassMenu>
+      </div>
 
       <div className="tb-fill" data-tauri-drag-region />
 
       {active && !active.local && (
         <>
-          <div className="file-switch" data-open={!!docked || view === "sftp"}>
-            <button title="Toggle SFTP" aria-pressed={!!docked || view === "sftp"}
-              onClick={() => setFilesMode(docked || view === "sftp" ? "hidden" : active.fileMode === "tab" ? "tab" : "dock")}>
-              <Folder size={19} /><span>SFTP</span>
-            </button>
-            <button title="SFTP view" aria-expanded={!!filesMenu} onClick={e => setFilesMenu(below(e.currentTarget))}>
-              <ChevronDown size={15} />
-            </button>
+          <div className="tb-files-tools glass-ui">
+            <GlassDropdownMenu onOpenChange={open => { if (open) setTxOpen(false); }}>
+              <GlassButtonGroup aria-label="SFTP controls">
+                <GlassButtonGroupItem title="Toggle SFTP" aria-label="Toggle SFTP" aria-pressed={!!docked || view === "sftp"}
+                  onClick={() => setFilesMode(docked || view === "sftp" ? "hidden" : active.fileMode === "tab" ? "tab" : "dock")}>
+                  <Folder /><span className="tb-sftp-caption">SFTP</span>
+                </GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassDropdownMenuTrigger asChild>
+                  <GlassButtonGroupItem title="SFTP view" aria-label="SFTP view">
+                    <ChevronDown />
+                  </GlassButtonGroupItem>
+                </GlassDropdownMenuTrigger>
+              </GlassButtonGroup>
+              <GlassDropdownMenuContent className="tb-files-menu" aria-label="SFTP view" align="end">
+                <GlassDropdownMenuItem onSelect={() => setFilesMode("dock")}>
+                  <PanelBottom /> Dock Below Terminal
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => setFilesMode("tab")}>
+                  <Maximize2 /> Open in SFTP Tab
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => setFilesMode("hidden")}>
+                  <EyeOff /> Hide SFTP
+                </GlassDropdownMenuItem>
+              </GlassDropdownMenuContent>
+            </GlassDropdownMenu>
           </div>
-          {view !== "sftp" && <button className="tb-switch-btn monitor-switch" aria-pressed={monitoring}
+          {view !== "sftp" && <AppButton className="tb-switch-btn monitor-switch" aria-pressed={monitoring}
             title="Monitor" onClick={() => useStore.setState({ sidebar: true, sideMode: monitoring ? "recent" : "monitor", view: "terminal" })}>
             <Activity size={19} /><span>Monitor</span>
-          </button>}
-          <Popover at={filesMenu} close={() => setFilesMenu(null)}>
-            <button onClick={() => setFilesMode("dock")}>
-              <PanelBottom />
-              Dock Below Terminal
-            </button>
-            <button onClick={() => setFilesMode("tab")}>
-              <Maximize2 />
-              Open in SFTP Tab
-            </button>
-            <button onClick={() => setFilesMode("hidden")}>
-              <EyeOff />
-              Hide SFTP
-            </button>
-          </Popover>
+          </AppButton>}
         </>
       )}
-      {active && view === "terminal" && <button className="tb-switch-btn" data-float
+      {active && view === "terminal" && <AppButton className="tb-switch-btn" data-float
         title={detached[active.id] ? "Return tab to main window" : "Move tab to new window"}
         onClick={() => detached[active.id] ? dockTab(active.id) : void floatTab(active.id)}>
         {detached[active.id] ? <PanelsTopLeft size={19} /> : <AppWindow size={19} />}
-      </button>}
+      </AppButton>}
       {active && !detached[active.id] && (
-        <button
+        <AppButton
           className="tb-switch-btn"
           title="Split terminal"
           onClick={() => openTool({ kind: "palette", query: "Split " })}
         >
           <Columns2 size={18} />
-        </button>
+        </AppButton>
       )}
-      {!footer && <button
+      {!footer && <AppButton
         className="tb-switch-btn"
         title={palette ? `Command palette (${palette})` : "Command palette"}
-        onClick={() => openTool({ kind: "palette" })}
+        onClick={event => openSearch(event.currentTarget)}
       >
         <Search size={19} />
-      </button>}
+      </AppButton>}
       {footer ? createPortal(actions, footer) : actions}
       {showTx &&
         createPortal(
@@ -362,9 +311,9 @@ export default function TitleBar({
             <div className="tx-head">
               <span>Transfers</span>
               {txDone && (
-                <button className="btn-mini" onClick={clearTransfers}>
+                <AppButton className="btn-mini" onClick={clearTransfers}>
                   Clear completed
-                </button>
+                </AppButton>
               )}
             </div>
             <div className="tx-list">
@@ -420,7 +369,7 @@ export default function TitleBar({
                       )}
                     </div>
                     {!t.done && (
-                      <button
+                      <AppButton quiet
                         className="icon-btn tx-cancel"
                         title="Cancel transfer"
                         onClick={() => api.transferCancel(t.taskId).catch(() => {})}
@@ -435,7 +384,7 @@ export default function TitleBar({
                         >
                           <path d="M3 3l10 10M13 3L3 13" />
                         </svg>
-                      </button>
+                      </AppButton>
                     )}
                   </div>
                 );
@@ -447,12 +396,12 @@ export default function TitleBar({
 
       {!isMac() && (
         <div className="tb-controls">
-          <button className="tb-btn" title="Minimize" onClick={() => win.minimize()}>
+          <AppButton quiet className="tb-btn" title="Minimize" onClick={() => win.minimize()}>
             <svg width="10" height="10" viewBox="0 0 10 10">
               <line x1="1" y1="5" x2="9" y2="5" stroke="currentColor" strokeWidth="1.2" />
             </svg>
-          </button>
-          <button className="tb-btn" title="Maximize" onClick={() => win.toggleMaximize()}>
+          </AppButton>
+          <AppButton quiet className="tb-btn" title="Maximize" onClick={() => win.toggleMaximize()}>
             <svg width="10" height="10" viewBox="0 0 10 10">
               <rect
                 x="1.5"
@@ -465,12 +414,12 @@ export default function TitleBar({
                 strokeWidth="1.2"
               />
             </svg>
-          </button>
-          <button className="tb-btn tb-close" title="Close" onClick={() => win.close()}>
+          </AppButton>
+          <AppButton quiet className="tb-btn tb-close" title="Close" onClick={() => win.close()}>
             <svg width="10" height="10" viewBox="0 0 10 10">
               <path d="M1.5 1.5 L8.5 8.5 M8.5 1.5 L1.5 8.5" stroke="currentColor" strokeWidth="1.2" />
             </svg>
-          </button>
+          </AppButton>
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 export async function advanced(page) {
+  const radio = name => page.getByRole("radio", { name, exact: true });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const calls = (cmd) => page.evaluate((cmd) => window.calls.filter((c) => c.cmd === cmd), cmd);
   const close = () => page.keyboard.press("Escape");
@@ -17,10 +18,20 @@ export async function advanced(page) {
   await page.getByPlaceholder("IP or domain name").fill("192.0.2.100");
   await page.getByPlaceholder("e.g. prod-web-01", { exact: false }).fill("Private host");
   await page.getByText("Connection options", { exact: true }).click();
-  await page.getByLabel("Add jump host").selectOption("0");
-  await page.getByLabel("Reconnect after network loss").check();
+  await page.getByRole("combobox", { name: "Add jump host" }).click();
+  await page.getByRole("option", { name: /^Web server/ }).click();
+  await page.getByRole("switch", { name: "Reconnect after network loss" }).click();
   await page.getByPlaceholder("Optional session name").fill("dev");
   await page.getByPlaceholder("Enter password").fill("destination");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const supportsSweep = await page.evaluate(() => {
+    window.sweeps = 0;
+    const root = document.documentElement;
+    new MutationObserver(records => {
+      window.sweeps += records.filter(record => record.oldValue === null).length;
+    }).observe(root, { attributeFilter: ["data-sweep"], attributeOldValue: true });
+    return !!document.startViewTransition && !!document.createElement("canvas").getContext("webgl2");
+  });
   await page.evaluate(() =>
     window.failures.push(
       {
@@ -34,14 +45,30 @@ export async function advanced(page) {
   await button("Save and Connect").click();
   await button("Trust and connect").click();
   await page.getByPlaceholder("Enter the key passphrase").fill("gateway");
+  await page.getByTitle("Show passphrase").click();
+  await page.evaluate(() => { window.delayConnection = true; });
   await button("Connect").click();
+  await page.waitForFunction(() => !!window.resumeConnection);
+  // A host-key decision and a password prompt are both intermediate steps.
+  assert.equal(await page.evaluate(() => window.sweeps), 0);
+  assert.equal(await page.locator("#connection-secret").getAttribute("type"), "password");
+  await page.evaluate(() => window.resumeConnection());
+  await page.locator(".shell-only").waitFor();
+  if (supportsSweep) {
+    await page.waitForFunction(() => window.sweeps === 1);
+    await page.locator("html[data-sweep]").waitFor({ state: "detached" });
+    await page.locator("[data-sweep-band]").waitFor({ state: "detached" });
+  }
+  assert.equal(await page.evaluate(() => window.sweeps), supportsSweep ? 1 : 0);
+  assert.equal(await page.locator(".connection-sheet, .connecting, [data-sweep-band]").count(), 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByTitle("Monitor", {exact:true}).click();
   await page.getByTitle("Inspect processes").click();
   await page.locator(".proc-table").waitFor();
   await page.getByText("Back to terminal", { exact: false }).click();
   await page.locator(".sp-dir-row").filter({ hasText: "/var" }).click();
   assert.equal((await calls("sftp_list")).at(-1).path, "/var");
-  await button("Server Tools").click();
+  await radio("Server Tools").click();
   const attempts = await calls("connect_host");
   assert.equal(attempts[1].acceptFor, "0");
   assert.equal(attempts[2].password, "destination");
@@ -54,14 +81,14 @@ export async function advanced(page) {
   await page.getByText("0 connected").waitFor();
   await button("Stop").click();
   await page.getByText("No active tunnels on this terminal").waitFor();
-  await button("Docker").click();
+  await radio("Docker").click();
   await page.getByTitle("View logs for atlas").click();
   await page.getByText("Listening on port 8000").waitFor();
   await page.locator(".ops").getByText("Back", { exact: true }).click();
   await button("Restart").first().click();
   await button("Cancel").click();
   assert.equal((await calls("admin")).filter((c) => c.action.operation === "restart").length, 0);
-  await button("Services").click();
+  await radio("Services").click();
   await page.getByPlaceholder("Filter systemd services").fill("backup");
   await button("Start").click();
   await button("Confirm Start").click();
@@ -69,7 +96,7 @@ export async function advanced(page) {
   assert.ok(
     (await calls("admin")).some((c) => c.action.operation === "start" && c.action.id === "backup.service"),
   );
-  await button("Alerts").click();
+  await radio("Alerts").click();
   await page.getByLabel("CPU threshold").fill("85");
   await button("Save Alerts").click();
   await page.evaluate((sid) => {

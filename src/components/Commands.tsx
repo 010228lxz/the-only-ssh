@@ -1,8 +1,9 @@
+import { revealConnection } from "./connectionSweep";
 import Operations from "./Operations";
 import Broadcast from "./Broadcast";
 import { away, dockTab, floatTab, findInWindow } from "../floating";
 import FolderSync from "./FolderSync";
-import GlassSearch, { type Layer, type SearchItem } from "./GlassSearch";
+import SearchPalette, { type Layer, type SearchItem } from "./SearchPalette";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -100,7 +101,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     add("New Snippet", "Save a command", CodeXml, () => openTool({ kind: "snippet" }));
     for (const s of snippets) add(s.name, "Snippet · " + (s.folder || "Insert"), CodeXml,
       () => openTool({ kind: "insert", snippet: s, sid: activeId }), "Library");
-    add("New Terminal", active.title, Plus, () => connect(active.hostId, undefined, { reuse: false }));
+    add("New Terminal", active.title, Plus, () => connect(active.hostId, undefined, { reuse: false, reveal: revealConnection }));
     add("Split Right · Local Terminal", "This computer", Columns2, () => splitPane("right","@local"));
     if (!active.local) {
     if (active.connected) {
@@ -142,7 +143,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   for (const s of sessions) add(sessionTitle(sessions, s), "Switch terminal", SquareTerminal, () => setActive(s.id), "Library");
   for (const h of hosts) {
     const address = `${h.username}@${h.host}:${h.port} · ${h.group}`;
-    add(h.name, address, Server, () => connect(h.id), "Hosts");
+    add(h.name, address, Server, () => connect(h.id, undefined, { reveal: revealConnection }), "Hosts");
     add("Edit Connection · " + h.name, address, Pencil, () => openDialog({ mode: "edit", host: h }));
     if (activeId) {
       add("Split Right · " + h.name, "Host · " + h.host, Columns2, () => splitPane("right", h.id));
@@ -159,7 +160,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
       }, "Files");
     }
   }
-  return <GlassSearch items={items} initial={initial} dismiss={() => openTool(null)} />;
+  return <SearchPalette items={items} initial={initial} dismiss={() => openTool(null)} />;
 }
 
 export function Commands(props: Actions) {

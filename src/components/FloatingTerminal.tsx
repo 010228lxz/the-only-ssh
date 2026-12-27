@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect } from "react";
 import { PanelsTopLeft, Search } from "lucide-react";
 import { useStore } from "../store";
@@ -28,8 +29,8 @@ export default function FloatingTerminal() {
     <header>
       <span className="dot on" />
       <strong>{session?.title ?? "Opening terminal…"}</strong>
-      <button title="Find in terminal" onClick={findTerminal} disabled={!session}><Search size={16}/></button>
-      <button onClick={() => toMain({type:"dock"})}><PanelsTopLeft size={17}/> Return to main window</button>
+      <AppButton title="Find in terminal" onClick={findTerminal} disabled={!session}><Search size={16}/></AppButton>
+      <AppButton onClick={() => toMain({type:"dock"})}><PanelsTopLeft size={17}/> Return to main window</AppButton>
     </header>
     <TerminalArea />
   </div>;

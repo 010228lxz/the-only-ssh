@@ -1,9 +1,13 @@
+import { connectionFrom } from "./connectionSweep";
+import { openSearch } from "./openSearch";
+import { AppButton } from "./AppButton";
 import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { fmtSize, fmtSizeShort } from "../util";
 import { useShortcutLabel } from "../shortcuts";
 import { EditConnectionButton, Library, SidebarMenu } from "./Library";
 import FileTree from "./FileTree";
+import PanelScroll from "./PanelScroll";
 import { Folder, Star, Info, Activity, Search, Globe, Server, Plus } from "lucide-react";
 import { useFileLibrary } from "../fileTools";
 import { Sparkline } from "./MonitorPanel";
@@ -68,7 +72,7 @@ function SideMonitorPanel() {
           <span className="sp-ip-addr">{host?.host || st?.ip || "—"}</span>
           {host && host.port !== 22 && <span className="sp-ip-port">:{host.port}</span>}
         </div>
-        <button
+        <AppButton
           className="icon-btn sp-fold"
           title={tab === "mon" ? "System Info" : "Monitor"}
           onClick={() => {
@@ -77,14 +81,14 @@ function SideMonitorPanel() {
           }}
         >
           {tab === "mon" ? <Info size={15} /> : <Activity size={15} />}
-        </button>
+        </AppButton>
         <div className="sp-head-icons">
-          <button className="icon-btn sp-fold" title="Open full monitor view" onClick={() => setView("monitor")}>
+          <AppButton className="icon-btn sp-fold" title="Open full monitor view" onClick={() => setView("monitor")}>
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M9.5 2.5h4v4M13 3l-4.5 4.5M6.5 13.5h-4v-4M3 13l4.5-4.5" />
             </svg>
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             className="icon-btn sp-fold"
             title={monCollapsed ? "Expand" : "Collapse"}
             onClick={toggleMonCollapsed}
@@ -92,7 +96,7 @@ function SideMonitorPanel() {
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
               {monCollapsed ? <path d="M3 10l5-5 5 5" /> : <path d="M3 6l5 5 5-5" />}
             </svg>
-          </button>
+          </AppButton>
         </div>
       </div>
 
@@ -103,7 +107,7 @@ function SideMonitorPanel() {
 
             {st && tab === "mon" && (
               <>
-                <button className="sp-cpu-ring" title="Inspect processes" onClick={() => {
+                <AppButton quiet className="sp-cpu-ring" title="Inspect processes" onClick={() => {
                   setView("monitor");
                   requestAnimationFrame(() => document.querySelector(".proc-table")?.scrollIntoView({block:"nearest"}));
                 }}>
@@ -113,7 +117,7 @@ function SideMonitorPanel() {
                     </span>
                     <Sparkline data={m!.cpuHist} max={100} color="var(--green)" id="sp-cpu" />
                   </div>
-                </button>
+                </AppButton>
                 <BarRow
                   label="Memory"
                   pct={memPct}
@@ -186,7 +190,7 @@ function SideMonitorPanel() {
                   {st.dirs.map((d) => {
                     const pct = d.total ? (d.used / d.total) * 100 : 0;
                     return (
-                      <button
+                      <AppButton quiet
                         className="sp-dir-row"
                         onClick={() => {
                           const state = useStore.getState();
@@ -206,7 +210,7 @@ function SideMonitorPanel() {
                         <div className="side-bar">
                           <div className="side-bar-fill dir" style={{ width: `${Math.min(100, pct)}%` }} />
                         </div>
-                      </button>
+                      </AppButton>
                     );
                   })}
                 </div>
@@ -276,10 +280,10 @@ function readRecent(): string[] {
 
 function SidebarSearch() {
   const palette = useShortcutLabel("palette");
-  return <button className="sidebar-search" title="Search hosts and commands"
-    onClick={() => useStore.getState().openTool({kind:"palette"})}>
+  return <AppButton className="sidebar-search" title="Search hosts and commands"
+    onClick={event => openSearch(event.currentTarget)}>
     <Search size={19} />Search{palette && <kbd>{palette}</kbd>}
-  </button>;
+  </AppButton>;
 }
 
 export default function Sidebar() {
@@ -300,32 +304,33 @@ export default function Sidebar() {
     return (
       <aside className="sidebar folder-side">
         <SidebarSearch />
-        <div className="sidebar-brand">
-          <Folder size={21} />
-          {active.title}
-        </div>
-        <div className="side-heading">Bookmarks</div>
-        <nav className="side-nav">
-          <button onClick={() => go(".")}>
-            <Folder size={16} />
-            Home
-          </button>
-          {(favorites[active.hostId] ?? []).map((path) => (
-            <button key={path} title={path} data-folder={path} onClick={() => go(path)}>
-              <Star size={15} />
-              <span>{path}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="side-heading">Folders</div>
-        <FileTree
-          key={active.id}
-          sid={active.id}
-          currentPath={files[active.id]?.path ?? "/"}
-          width={sidebarWidth - 24}
-          hidden={active.showHidden}
-          onNavigate={go}
-        />
+        <PanelScroll className="side-content" key={active.id}>
+          <div className="sidebar-brand">
+            <Folder size={21} />
+            {active.title}
+          </div>
+          <div className="side-heading">Bookmarks</div>
+          <nav className="side-nav">
+            <AppButton quiet onClick={() => go(".")}>
+              <Folder size={16} />
+              Home
+            </AppButton>
+            {(favorites[active.hostId] ?? []).map((path) => (
+              <AppButton quiet key={path} title={path} data-folder={path} onClick={() => go(path)}>
+                <Star size={15} />
+                <span>{path}</span>
+              </AppButton>
+            ))}
+          </nav>
+          <div className="side-heading">Folders</div>
+          <FileTree
+            sid={active.id}
+            currentPath={files[active.id]?.path ?? "/"}
+            width={sidebarWidth - 24}
+            hidden={active.showHidden}
+            onNavigate={go}
+          />
+        </PanelScroll>
       </aside>
     );
   }
@@ -333,30 +338,32 @@ export default function Sidebar() {
     <aside className="sidebar">
       <SidebarSearch />
       <SidebarMenu />
-      {sideMode === "monitor" ? <SideMonitorPanel /> : sideMode === "recent" ? (
-        <section className="recent-hosts">
-          <div className="side-heading">{recentHosts.length ? "Recent hosts" : "Saved hosts"}
-            <button className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
-          </div>
-          {(recentHosts.length ? recentHosts : hosts).map(h => (
-            <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
-              <button className="recent-host" aria-current={active?.hostId === h.id}
-                title={h.username + "@" + h.host + ":" + h.port} onClick={() => connect(h.id)}>
-                {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
-                <span>{h.name}<small>{h.username}@{h.host}</small></span>
-              </button>
-              <EditConnectionButton name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+      <PanelScroll className="side-content" key={sideMode}>
+        {sideMode === "monitor" ? <SideMonitorPanel /> : sideMode === "recent" ? (
+          <section className="recent-hosts">
+            <div className="side-heading">{recentHosts.length ? "Recent hosts" : "Saved hosts"}
+              <button type="button" className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
             </div>
-          ))}
-        </section>
-      ) : <Library key={sideMode} />}
-      {sideMode === "monitor" && active && !active.connected && (
-        <div className="side-disconnected">
-          Disconnected
-          <br />
-          Reconnect to resume monitoring
-        </div>
-      )}
+            {(recentHosts.length ? recentHosts : hosts).map(h => (
+              <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
+                <button type="button" className="recent-host" aria-current={active?.hostId === h.id}
+                  title={h.username + "@" + h.host + ":" + h.port} onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
+                  {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
+                  <span>{h.name}<small>{h.username}@{h.host}</small></span>
+                </button>
+                <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+              </div>
+            ))}
+          </section>
+        ) : <Library />}
+        {sideMode === "monitor" && active && !active.connected && (
+          <div className="side-disconnected">
+            Disconnected
+            <br />
+            Reconnect to resume monitoring
+          </div>
+        )}
+      </PanelScroll>
     </aside>
   );
 }

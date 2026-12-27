@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import * as api from "../api";
@@ -87,10 +88,10 @@ export default function SshConfigEditor({ onClose }: { onClose: () => void }) {
         />
         <div className="cfg-foot">
           <span className="cfg-tip">Saving overwrites the file (the previous version is backed up next to it); new connections read the latest content</span>
-          <button className="btn-mini" onClick={onClose}>Cancel</button>
-          <button className="btn-mini primary" disabled={loading || saving} onClick={save}>
+          <AppButton className="btn-mini" onClick={onClose}>Cancel</AppButton>
+          <AppButton className="btn-mini primary" disabled={loading || saving} onClick={save}>
             {saving ? "Saving…" : "Save"}
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>,

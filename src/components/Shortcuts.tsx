@@ -1,5 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
+import { AppButton } from "./AppButton";
+import { GlassButton } from "./liquid-glass/glass-button";
 import {
   actions, keyCombination, keysFor, saveShortcut, shortcutLabel,
   shortcuts, useShortcutsStore, type Shortcut,
@@ -45,17 +47,17 @@ export default function Shortcuts() {
   });
 
   return <section className="shortcut-settings" aria-label="Keyboard shortcuts">
-    <div className="shortcut-tools">
+    <div className="shortcut-tools glass-ui">
       <label>
         <Search size={17} />
         <input aria-label="Search shortcuts" placeholder="Search shortcuts" value={query}
           onChange={e => { setQuery(e.target.value); setError(undefined); }} />
-        {query && <button type="button" aria-label="Clear shortcut search" onClick={() => setQuery("")}><X size={15} /></button>}
+        {query && <AppButton quiet aria-label="Clear shortcut search" onClick={() => setQuery("")}><X size={15} /></AppButton>}
       </label>
-      <button type="button" className="btn-ghost" onClick={() => save()}
+      <GlassButton onClick={() => save()}
         disabled={!actions.some(id => bindings[id] !== shortcuts[id].key)}>
         Reset all
-      </button>
+      </GlassButton>
     </div>
     <p>Select a shortcut and press the new keys. Use Backspace to clear or Esc to cancel.</p>
     {error && !error.id && <p role="alert">{error.message}</p>}
@@ -70,7 +72,7 @@ export default function Shortcuts() {
           const aliases = keysFor(id, bindings).slice(1).map(shortcutLabel).join(", ");
           return <div key={id} className="shortcut-row">
             <div>{name}{aliases && <small>Also {aliases}</small>}</div>
-            <button type="button" className="shortcut-record" aria-label={"Change " + name} aria-pressed={editing}
+            <AppButton quiet className="shortcut-record" aria-label={"Change " + name} aria-pressed={editing}
               onClick={e => {
                 e.currentTarget.focus();
                 setRecording(editing ? undefined : id);
@@ -79,10 +81,10 @@ export default function Shortcuts() {
               onBlur={() => { if (editing) { setRecording(undefined); setError(undefined); } }}
               onKeyDown={e => record(e, id)}>
               {editing ? "Press keys…" : shortcutLabel(bindings[id]) || "Unassigned"}
-            </button>
-            <button type="button" className="shortcut-reset" aria-label={"Reset " + name}
+            </AppButton>
+            <AppButton quiet className="shortcut-reset" aria-label={"Reset " + name}
               title={"Reset to default (" + shortcutLabel(key) + ")"}
-              disabled={bindings[id] === key} onClick={() => save(id)}><RotateCcw size={16} /></button>
+              disabled={bindings[id] === key} onClick={() => save(id)}><RotateCcw size={16} /></AppButton>
             {error?.id === id && <p role="alert">{error.message}</p>}
           </div>;
         })}

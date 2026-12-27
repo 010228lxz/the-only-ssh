@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useState } from "react";
 import { noNotifications, setNotifications, testNotification, useNotifications } from "../notifications";
 import { errorMessage } from "../errors";
@@ -25,8 +26,8 @@ export default function DesktopAlerts({ host }: { host: string }) {
         <b>Desktop notifications</b>
         <small>For this host on this device. The server name can appear on your lock screen.</small>
       </div>
-      <button className="btn-ghost" disabled={busy} onClick={() =>
-        change(testNotification, "Test sent. If it doesn’t appear, check your system notification settings.")}>Send test</button>
+      <AppButton className="btn-ghost" disabled={busy} onClick={() =>
+        change(testNotification, "Test sent. If it doesn’t appear, check your system notification settings.")}>Send test</AppButton>
     </div>
     <div className="desktop-alert-options">
       {(["threshold", "disconnect"] as const).map(kind =>

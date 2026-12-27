@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
 import { serverCommand, type AdminTab } from "../admin";
@@ -108,18 +109,18 @@ export default function LogViewer({ sid, tab, entry, back }: Props) {
           </small>
         </div>
         {tail.error ? (
-          <button className="btn-ghost" onClick={tail.retry}>Retry</button>
+          <AppButton className="btn-ghost" onClick={tail.retry}>Retry</AppButton>
         ) : (
-          <button className="btn-ghost" onClick={tail.toggle}>
+          <AppButton className="btn-ghost" onClick={tail.toggle}>
             {tail.paused ? <Play size={14} /> : <Pause size={14} />}
             {tail.paused ? "Resume" : "Pause"}
-          </button>
+          </AppButton>
         )}
-        <button className="btn-ghost" aria-pressed={follow} onClick={() => setFollow(!follow)}
+        <AppButton className="btn-ghost" aria-pressed={follow} onClick={() => setFollow(!follow)}
           title="Scroll to the newest log line as updates arrive">
           <ArrowDownToLine size={15} /> Follow
-        </button>
-        <button className="btn-ghost" onClick={back}>Back</button>
+        </AppButton>
+        <AppButton className="btn-ghost" onClick={back}>Back</AppButton>
       </div>
       <div className="log-controls">
         <div className="log-search">
@@ -138,14 +139,14 @@ export default function LogViewer({ sid, tab, entry, back }: Props) {
               }
             }} />
           {query && <small aria-live="polite">{position + 1} / {count}</small>}
-          <button className="icon-btn" title="Previous matching line" disabled={!count} onClick={() => move(-1)}>
+          <AppButton className="icon-btn" title="Previous matching line" disabled={!count} onClick={() => move(-1)}>
             <ChevronUp size={16} />
-          </button>
-          <button className="icon-btn" title="Next matching line" disabled={!count} onClick={() => move(1)}>
+          </AppButton>
+          <AppButton className="icon-btn" title="Next matching line" disabled={!count} onClick={() => move(1)}>
             <ChevronDown size={16} />
-          </button>
+          </AppButton>
         </div>
-        <button className="btn-ghost" aria-pressed={only} onClick={() => setOnly(!only)}>Matches only</button>
+        <AppButton className="btn-ghost" aria-pressed={only} onClick={() => setOnly(!only)}>Matches only</AppButton>
         <select aria-label="Filter log level" title="Filter lines by severity keywords in the log text"
           value={level} onChange={(e) => { setLevel(e.target.value as typeof level); setSelected(0); }}>
           <option value="">All levels</option>

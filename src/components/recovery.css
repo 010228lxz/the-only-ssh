@@ -1,18 +1,37 @@
 .app .welcome { overflow: auto; justify-content: safe center; }
 .welcome > * { flex: none; }
-.welcome .welcome-logo-img { margin-top: auto; }
-.welcome .welcome-tip { margin-bottom: auto; }
+.welcome-brand { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: auto; }
+.welcome .welcome-tip { margin-bottom: auto; overflow: clip; overflow-clip-margin: 10px; }
+/* Keep the launches visible on shorter windows without shrinking host rows. */
+@media (max-height: 760px) {
+  .app .welcome { padding-block: 16px; }
+  .welcome .welcome-tip { margin-top: 4px; }
+  .welcome-brand .welcome-logo-img { width: 62px; height: 62px; border-radius: 16px; }
+}
+@media (max-height: 710px) {
+  .app .welcome { padding-block: 12px; gap: 10px; }
+  .welcome-brand { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
+  .welcome-brand .welcome-logo-img { grid-row: span 2; width: 50px; height: 50px; border-radius: 13px; }
+  .welcome-brand .welcome-title { font-size: 22px; }
+  .welcome-brand .welcome-sub { margin-bottom: 0; }
+}
 .resume-layout, .resume-drafts {
   display: flex; gap: 14px; align-items: center; width: 424px; max-width: 80%;
   border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 12px 16px;
 }
-.resume-layout > svg { color: var(--accent); }
-.resume-layout button:first-of-type { flex: 1; border: none; background: none; text-align: left; padding: 4px 0; font-size: 15px; font-weight: 550; }
+.resume-layout { padding: 0 14px 0 0; border-radius: 18px; transition: border-color 160ms ease; }
+.resume-layout button:first-of-type {
+  display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; padding: 16px 0 16px 18px;
+  color: var(--text); border: none; background: none; border-radius: inherit; text-align: left;
+  font-size: 15px; font-weight: 550;
+}
+.resume-layout button:first-of-type svg { flex: none; color: var(--accent); }
 .resume-layout:has(button:first-of-type:enabled:hover) { border-color: var(--accent); }
-.resume-layout .icon-btn { width: 32px; height: 32px; }
-.resume-layout small, .recovery-setting small, .resume-drafts {
+.resume-layout .icon-btn { flex: none; width: 32px; height: 32px; border-radius: 50%; }
+.resume-layout small, .recovery-setting label > span + span, .resume-drafts {
   color: var(--text-3); font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere;
 }
-.resume-layout small, .recovery-setting small { display: block; margin-top: 4px; }
-.recovery-setting { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 20px; }
-.recovery-setting input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; margin: 1px 0 0; }
+.resume-layout small, .recovery-setting label > span + span { display: block; margin-top: 4px; }
+.recovery-setting { margin-bottom: 20px; }
+.recovery-setting > div { align-items: flex-start; }
+.recovery-setting label > span:first-child { font-size: 15px; line-height: 28px; font-weight: 600; }

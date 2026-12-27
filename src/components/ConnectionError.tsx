@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect } from "react";
 import { TriangleAlert } from "lucide-react";
 import { isMac } from "../util";
@@ -47,9 +48,9 @@ export function RetryConnection() {
       <div className="modal-title">{host?.name ?? "SSH connection"}</div>
       <ConnectionError />
       <div className="modal-btns">
-        {host && <button className="btn-ghost" onClick={() => openDialog({ mode: "edit", host, options })}>Edit Connection</button>}
-        <button className="btn-ghost" onClick={closeDialog}>Cancel</button>
-        {host && <button autoFocus className="btn-primary" onClick={() => connect(hostId, undefined, options)}>Retry</button>}
+        {host && <AppButton className="btn-ghost" onClick={() => openDialog({ mode: "edit", host, options })}>Edit Connection</AppButton>}
+        <AppButton className="btn-ghost" onClick={closeDialog}>Cancel</AppButton>
+        {host && <AppButton autoFocus className="btn-primary" onClick={() => connect(hostId, undefined, options)}>Retry</AppButton>}
       </div>
     </div>
   </div>;

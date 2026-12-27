@@ -1,3 +1,5 @@
+import { navigation } from "./navigation.mjs";
+import { home } from "./home.mjs";
 import { liquid } from "./liquid.mjs";
 import { fileRecovery } from "./file-recovery.mjs";
 import { broadcastNotifications } from "./broadcast-notifications.mjs";
@@ -22,7 +24,10 @@ const html = (await readFile("dist/index.html", "utf8"))
   .replace('<script type="module"', '<script type="module" src="/mock.js"></script><script type="module"');
 const capture = process.argv.includes("--screenshots");
 for (const engine of capture ? [chromium] : [chromium, webkit]) {
-  const browser = await engine.launch();
+  // Chromium's headless software renderer can block the UI for seconds
+  // compiling a glass shader. Use the same Metal device as the macOS app.
+  const browser = await engine.launch(engine === chromium && process.platform === "darwin"
+    ? { args: ["--enable-gpu", "--use-angle=metal"] } : {});
   try {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 810 }, timezoneId: "UTC", colorScheme: "light",
@@ -58,6 +63,8 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
     await liquid(page, preview, capture);
+    await home(page, preview);
+    await navigation(page, preview);
     await page.reload();
     await page.getByText("Web server", { exact: true }).click();
     await page.locator(".shell-only").waitFor();
@@ -67,7 +74,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await shortcuts(page);
     if (preview && !capture) {
       await page.getByTitle("Settings", {exact:true}).click();
-      await page.getByRole("button", {name:"Shortcuts", exact:true}).click();
+      await page.getByRole("radio", {name:"Shortcuts", exact:true}).click();
       await preview("keybindings");
       await page.getByRole("button", {name:"Done", exact:true}).click();
     }
@@ -91,24 +98,24 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
         background:#ff5f57; box-shadow:20px 0 #febc2e,40px 0 #28c840; border-radius:50%;
       }` });
       await shot("main-light");
-      await page.getByRole("button", {name:"Server Tools",exact:true}).click();
-      await page.getByRole("button", {name:"Docker",exact:true}).click();
+      await page.getByRole("radio", {name:"Server Tools",exact:true}).click();
+      await page.getByRole("radio", {name:"Docker",exact:true}).click();
       await page.getByTitle("View logs for atlas").waitFor();
       await page.mouse.move(0,0);
       await shot("server-tools");
       await page.keyboard.press("Escape");
       await settings.click();
-      await page.getByRole("button", {name:"Shortcuts", exact:true}).click();
+      await page.getByRole("radio", {name:"Shortcuts", exact:true}).click();
       await page.mouse.move(0, 0);
       await shot("keybindings");
-      await page.getByRole("button", {name:"Appearance", exact:true}).click();
-      const linked = page.getByRole("checkbox", {name:"Sync terminal theme with app"});
-      await linked.uncheck();
+      await page.getByRole("radio", {name:"Appearance", exact:true}).click();
+      const linked = page.getByRole("switch", {name:"Sync terminal theme with app"});
+      await linked.click();
       await page.getByRole("group", {name:"App theme"}).getByRole("button", {name:"Frosted matte glass"}).click();
       await page.getByRole("group", {name:"Terminal theme"}).getByRole("button", {name:"Pure black"}).click();
       await page.mouse.move(0, 0);
       await shot("settings");
-      await linked.check();
+      await linked.click();
       await page.getByRole("button", { name: "Dark" }).click();
       await page.getByRole("button", { name: "Done" }).click();
       await page.mouse.move(0, 0);

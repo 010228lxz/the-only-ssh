@@ -1,9 +1,15 @@
+import { connectionFrom } from "./components/connectionSweep";
+import { ConnectionProgress } from "./components/ConnectionProgress";
+import { openSearch } from "./components/openSearch";
+import { warmSweep } from "./components/liquid-glass/glass-sweep";
+import { AppButton } from "./components/AppButton";
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Commands, useShortcuts } from "./components/Commands";
 import { RetryConnection } from "./components/ConnectionError";
-import { LayoutGrid, Search } from "lucide-react";
+import { LayoutGrid, Plus, Search, SquareTerminal } from "lucide-react";
+import { GlassButton } from "./components/liquid-glass/glass-button";
 import TitleBar from "./components/TitleBar";
 import { SessionRecovery } from "./components/Recovery";
 import { watchSession } from "./recovery";
@@ -64,6 +70,8 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
 export default function App() {
   useShortcuts();
   useEffect(watchSession, []);
+  // Prepare the wave shaders during idle time, without capturing a form.
+  useEffect(() => warmSweep(), []);
   useEffect(watchNotifications, []);
   useEffect(watchTunnelProfiles, []);
   useEffect(watchDetached, []);
@@ -71,7 +79,7 @@ export default function App() {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const { ask, prompt } = useConflictQueue();
   const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, openDialog, view, sidebarWidth, setSidebarWidth, hosts, hostsError, connect } = useStore();
-  const { sidebar, activeId, connectionError, tool, restoring, workspaces, restore, connecting, openTool } = useStore();
+  const { sidebar, activeId, connectionError, tool, workspaces, restore, connecting } = useStore();
   const active = sessions.find(s => s.id === activeId);
   const dock = !active?.local && (active?.fileMode ?? "dock") === "dock";
   const filesVisible = view === "sftp" || (view === "terminal" && dock);
@@ -164,7 +172,7 @@ export default function App() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       const st = useStore.getState();
-      if (!navigator.onLine || st.dialog || st.restoring || st.hostKey || st.connecting.length || st.connectionError) return;
+      if (!navigator.onLine || st.dialog || st.restoring || st.hostKey || st.connecting || st.connectionError) return;
       const item = st.sessions.find(s => s.retry && !s.connected && !s.editing && !s.retry.running && s.retry.due <= Date.now());
       if (!item) return;
       if (!st.hosts.find(h => h.id === item.hostId)?.auto_reconnect) return st.patchSession(item.id, { retry: undefined });
@@ -209,7 +217,7 @@ export default function App() {
     window.addEventListener("mouseup", up);
   };
 
-  const blocked = !!(tool || connecting.length || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
+  const blocked = !!(tool || connecting || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
   const desktop = useRef<HTMLDivElement>(null);
   const formOpen = setOpen || !!dialog;
   const formWasOpen = useRef(false);
@@ -230,7 +238,7 @@ export default function App() {
       <div className="body">
         {sessions.length > 0 && (
           <>
-            <div className="side-drawer" ref={node => node?.toggleAttribute("inert", !sidebar)}>
+            <div className="side-drawer" inert={!sidebar}>
               <Sidebar />
               <div className="sidebar-footer" ref={setFooter} />
             </div>
@@ -247,14 +255,14 @@ export default function App() {
             <>
               <div className={`split-view ${view === "sftp" ? "full-files" : filesVisible ? "docked" : "shell-only"}`}
                 style={{ display: view === "monitor" ? "none" : "flex" }}>
-                <div className="term-region" ref={node => node?.toggleAttribute("inert", view !== "terminal")}
+                <div className="term-region" inert={view !== "terminal"}
                   style={{ height: view === "sftp" ? 0 : filesVisible ? `${active?.fileSplit ?? split}%` : "100%" }}>
                   <TerminalArea />
                 </div>
                 <div className="divider" onMouseDown={startDrag} onDoubleClick={() => setSplit(52)}>
                   <div className="divider-grip" />
                 </div>
-                <div className="files-region" ref={node => node?.toggleAttribute("inert", !filesVisible)}>
+                <div className="files-region" inert={!filesVisible}>
                   {sessions.filter(s => !s.local).map(s => <FilePanel key={s.id} session={s} ask={ask} />)}
                 </div>
               </div>
@@ -262,20 +270,22 @@ export default function App() {
             </>
           ) : (
             <div className="welcome">
-              <img className="welcome-logo-img" src={logo} alt="The Only SSH" />
-              <div className="welcome-title">The Only SSH</div>
-              <div className="welcome-sub">SSH terminal and remote files</div>
+              <header className="welcome-brand">
+                <img className="welcome-logo-img" src={logo} alt="" />
+                <div className="welcome-title">The Only SSH</div>
+                <div className="welcome-sub">SSH terminal and remote files</div>
+              </header>
               <SessionRecovery />
               <div className="welcome-group">
                 <div className="welcome-group-title">{defaultHosts.length ? DEFAULT_GROUP : "Connections"}</div>
                 {welcomeHosts.map((h) => (
                   <div className="host-entry" key={h.id}>
-                    <button className="welcome-host" onClick={() => connect(h.id)} title={`${h.username}@${h.host}:${h.port}`}>
+                    <button type="button" className="welcome-host" onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))} title={`${h.username}@${h.host}:${h.port}`}>
                       <span className="dot" />
                       <span className="welcome-host-name">{h.name}</span>
                       <span className="welcome-host-addr">{h.username}@{h.host}</span>
                     </button>
-                    <EditConnectionButton name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+                    <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
                   </div>
                 ))}
                 {welcomeHosts.length === 0 && !hostsError && (
@@ -285,37 +295,37 @@ export default function App() {
               </div>
               {workspaces.length > 0 && <div className="welcome-group">
                 <div className="welcome-group-title">Workspaces</div>
-                {workspaces.map(w => <button key={w.id} className="welcome-host" onClick={() => restore(w)}>
+                {workspaces.map(w => <button type="button" key={w.id} className="welcome-host" onClick={() => restore(w)}>
                   <LayoutGrid size={15} /><span className="welcome-host-name">{w.name}</span>
                 </button>)}
               </div>}
-              <div className="start-actions"><button className="btn-ghost" onClick={() => connect("@local", undefined, { reuse: false })}>Local Terminal</button>
-              <button className="btn-primary" onClick={() => openDialog({ mode: "new", host: null })}>
-                New Connection
-              </button></div>
-              <button className="welcome-tip" onClick={() => openTool({ kind: "palette" })}>
+              <div className="start-actions glass-ui">
+                <GlassButton size="lg" icon={<SquareTerminal />} iconPosition="start"
+                  onClick={() => connect("@local", undefined, { reuse: false })}>
+                  Local Terminal
+                </GlassButton>
+                <GlassButton size="lg" material="tinted" className="glass-primary"
+                  icon={<Plus />} iconPosition="start" onClick={() => openDialog({ mode: "new", host: null })}>
+                  New Connection
+                </GlassButton>
+              </div>
+              <AppButton className="welcome-tip" onClick={event => openSearch(event.currentTarget)}>
                 <Search size={14} /> Search hosts and commands {paletteLabel && <kbd>{paletteLabel}</kbd>}
-              </button>
+              </AppButton>
             </div>
           )}
           <StatusBar />
         </div>
       </div>
       </div>
-      {connecting.length > 0 && !dialog && <div className="modal-mask connecting">
-        <div className="modal" role="status">{restoring
-          ? `Opening ${restoring.workspace.name} · ${restoring.opened.length + 1} of ${restoring.workspace.panes.length}`
-          : "Connecting…"}
-          <button className="btn-ghost" onClick={useStore.getState().stopWaiting}>Stop Waiting</button>
-        </div>
-      </div>}
+      {connecting && !dialog && <ConnectionProgress />}
       <Commands settings={() => setSetOpen(true)} config={() => setCfgOpen(true)} />
       {connectionError && !dialog && <RetryConnection />}
       {dialog && <ConnectDialog />}
       <HostKeyDialog />
       {cfgOpen && <SshConfigEditor onClose={() => setCfgOpen(false)} />}
       {setOpen && <Settings onClose={() => setSetOpen(false)} />}
-      {prompt && !dialog && !tool && !connectionError && !connecting.length && !cfgOpen && !setOpen && !hostKey &&
+      {prompt && !dialog && !tool && !connectionError && !connecting && !cfgOpen && !setOpen && !hostKey &&
         <ConflictDialog prompt={prompt} />}
       {toast && <div className="toast">{toast}</div>}
     </div>

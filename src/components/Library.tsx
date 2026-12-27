@@ -1,5 +1,8 @@
+import { revealConnection } from "./connectionSweep";
+import { AppButton } from "./AppButton";
+import { GlassTabs, type GlassTabOption } from "./liquid-glass/glass-tabs";
 import { useState } from "react";
-import { Wrench, CodeXml, LayoutGrid, Pencil, Plus, Radio, Server, Trash2 } from "lucide-react";
+import { Wrench, CodeXml, History, LayoutGrid, Pencil, Plus, Radio, Server, Trash2 } from "lucide-react";
 import { useStore } from "../store";
 import { type Snippet, type Workspace } from "../layout";
 import { describeSession } from "../recovery";
@@ -12,22 +15,40 @@ const sections = [
   { key: "snippets", name: "Snippets", icon: CodeXml },
 ] as const;
 
-export function EditConnectionButton({ name, onClick }: { name: string; onClick: () => void }) {
-  return <button type="button" className="edit-connection" aria-label={`Edit connection ${name}`}
-    title={`Edit ${name}`} onClick={onClick}><Pencil size={16} /></button>;
+type Section = "recent" | typeof sections[number]["key"] | "operations" | "broadcast";
+const libraryTabs: GlassTabOption<Section>[] = [
+  { value: "recent", label: "Recent", icon: <History /> },
+  ...sections.map(({ key, name, icon: Icon }) => ({ value: key, label: name, icon: <Icon /> })),
+];
+
+export function EditConnectionButton({ name, onClick, plain }: { name: string; onClick: () => void; plain?: boolean }) {
+  const Button = plain ? "button" : AppButton;
+  return <Button {...(plain ? {} : { quiet: true })} type="button" className="edit-connection" aria-label={`Edit connection ${name}`}
+    title={`Edit ${name}`} onClick={onClick}><Pencil size={16} /></Button>;
 }
 
 export function SidebarMenu() {
   const mode = useStore(s => s.sideMode);
+  const tool = useStore(s => s.tool?.kind);
   const active = useStore(s => s.sessions.find(x => x.id === s.activeId));
   const multiple = useStore(s => s.sessions.filter(x => x.connected && !x.local).length > 1);
-  return <nav className="side-nav" aria-label="Sidebar sections">
-    {sections.map(({ key, name, icon: Icon }) => <button key={key} aria-pressed={mode === key}
-      onClick={() => useStore.setState({ sideMode: mode === key ? "recent" : key })}><Icon size={20} />{name}</button>)}
-    {active?.connected && !active.local && <button onClick={() => useStore.getState().openTool({kind:"operations",sid:active.id})}>
-      <Wrench size={20}/>Server Tools</button>}
-    {multiple && <button onClick={() => useStore.getState().openTool({ kind: "broadcast" })}>
-      <Radio size={20}/>Broadcast</button>}
+  const options = [...libraryTabs];
+  if (active?.connected && !active.local) options.push({ value: "operations", label: "Server Tools", icon: <Wrench /> });
+  if (multiple) options.push({ value: "broadcast", label: "Broadcast", icon: <Radio /> });
+  // A sheet borrows the highlight until it closes. The underlying library
+  // stays mounted, including its filter, scroll position and draft state.
+  const selected = tool === "operations" || tool === "broadcast" ? tool : mode;
+  const choose = (value: Section) => {
+    if (value === "operations") {
+      if (active?.connected && !active.local) useStore.getState().openTool({ kind: value, sid: active.id });
+    } else if (value === "broadcast") {
+      if (multiple) useStore.getState().openTool({ kind: value });
+    } else useStore.setState({ sideMode: value });
+  };
+  return <nav className="side-nav glass-ui" aria-label="Sidebar sections">
+    <GlassTabs aria-label="Sidebar sections" orientation="vertical" size="lg" surface="hybrid"
+      className="sidebar-tabs" options={options} value={options.find(o => o.value === selected)?.value ?? null}
+      onValueChange={choose} />
   </nav>;
 }
 
@@ -42,7 +63,7 @@ export function Library() {
   };
   const rows = sideMode === "hosts" ? hosts.map(h => ({
     id: h.id, name: h.name, group: h.group, sub: h.username + "@" + h.host,
-    choose: () => connect(h.id), edit: () => openDialog({ mode: "edit", host: h }), remove: null,
+    choose: () => connect(h.id, undefined, { reveal: revealConnection }), edit: () => openDialog({ mode: "edit", host: h }), remove: null,
   })) : sideMode === "snippets" ? snippets.map(s => ({
     id: s.id, name: s.name, group: s.folder, sub: s.command,
     choose: () => activeId && openTool({ kind: "insert", snippet: s, sid: activeId }),
@@ -56,21 +77,21 @@ export function Library() {
   const visible = rows.filter(r => [r.name, r.group, r.sub].join(" ").toLowerCase().includes(filter.toLowerCase()));
   const groups = [...new Set(visible.map(row => row.group))].sort();
   return <div className="library">
-    <div><strong>{title}</strong><button className="icon-btn" title={`Add to ${title}`} onClick={add}><Plus size={16} /></button></div>
+    <div><strong>{title}</strong><AppButton className="icon-btn" title={`Add to ${title}`} onClick={add}><Plus size={16} /></AppButton></div>
     <input className="library-filter" placeholder={`Filter ${title?.toLowerCase()}`} value={filter} onChange={e => setFilter(e.target.value)} />
     {!visible.length && <p>{filter ? "No matches" : "Use + to add your first item."}</p>}
     {groups.map(group => <section key={group}>
       {group && <h4>{group}</h4>}
       {visible.filter(row => row.group === group).map(row =>
         <div className="library-row" key={row.id}>
-          <button onClick={row.choose} title={row.sub}><b>{row.name}</b><small>{row.sub}</small></button>
+          <AppButton quiet onClick={row.choose} title={row.sub}><b>{row.name}</b><small>{row.sub}</small></AppButton>
           {deleting === row.id ? <>
-            <button className="btn-mini" onClick={() => setDeleting("")}>Cancel</button>
-            <button className="btn-mini danger" onClick={() => { row.remove?.(); setDeleting(""); }}>Delete</button>
+            <AppButton className="btn-mini" onClick={() => setDeleting("")}>Cancel</AppButton>
+            <AppButton className="btn-mini danger" onClick={() => { row.remove?.(); setDeleting(""); }}>Delete</AppButton>
           </> : <>
             {sideMode === "hosts" ? <EditConnectionButton name={row.name} onClick={row.edit} /> :
-              <button className="icon-btn" title={`Edit ${row.name}`} onClick={row.edit}><Pencil size={13} /></button>}
-            {row.remove && <button className="icon-btn" title={`Delete ${row.name}`} onClick={() => setDeleting(row.id)}><Trash2 size={13} /></button>}
+              <AppButton quiet className="icon-btn" title={`Edit ${row.name}`} onClick={row.edit}><Pencil size={13} /></AppButton>}
+            {row.remove && <AppButton quiet className="icon-btn" title={`Delete ${row.name}`} onClick={() => setDeleting(row.id)}><Trash2 size={13} /></AppButton>}
           </>}
         </div>)}
     </section>)}
@@ -111,8 +132,8 @@ export function SnippetForm({ edit }: { edit?: Snippet }) {
     <div className="modal-sub">Use {"{{variable}}"} for values to fill in later. Snippets are saved locally as plain text. Keep secrets out of them.</div>
     {unsafe.test(command) && <div className="form-error">Use one line without control characters.</div>}
     <div className="modal-btns">
-      <button type="button" className="btn-ghost" onClick={cancel}>Cancel</button>
-      <button disabled={!name.trim() || !command.trim() || unsafe.test(command)} className="btn-primary">Save Snippet</button>
+      <AppButton type="button" className="btn-ghost" onClick={cancel}>Cancel</AppButton>
+      <AppButton disabled={!name.trim() || !command.trim() || unsafe.test(command)} className="btn-primary">Save Snippet</AppButton>
     </div>
   </form>;
 }
@@ -139,8 +160,8 @@ export function InsertSnippet({ snippet, sid }: { snippet: Snippet; sid: string 
       ? `Check quoting before inserting into ${session.title}. Values are substituted literally. Press Enter in the terminal to run.`
       : "Connect to a host to insert a snippet."}</div>
     <div className="modal-btns">
-      <button type="button" className="btn-ghost" onClick={cancel}>Cancel</button>
-      <button className="btn-primary" disabled={!ready}>Insert into Terminal</button>
+      <AppButton type="button" className="btn-ghost" onClick={cancel}>Cancel</AppButton>
+      <AppButton className="btn-primary" disabled={!ready}>Insert into Terminal</AppButton>
     </div>
   </form>;
 }
@@ -161,8 +182,8 @@ export function WorkspaceForm({ edit }: { edit?: Workspace }) {
     {edit && <label className="check-row"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />Replace with current layout</label>}
     {replace && <div className="modal-sub">Save the current {tabs.length === 1 ? "tab" : `${tabs.length} tabs`}, split positions and remote folders. Reopening creates fresh sessions alongside your open tabs. Shell folders reported via OSC 7 are offered for review.</div>}
     <div className="modal-btns">
-      <button type="button" className="btn-ghost" onClick={cancel}>Cancel</button>
-      <button className="btn-primary" disabled={!name.trim() || !activeId}>Save Workspace</button>
+      <AppButton type="button" className="btn-ghost" onClick={cancel}>Cancel</AppButton>
+      <AppButton className="btn-primary" disabled={!name.trim() || !activeId}>Save Workspace</AppButton>
     </div>
   </form>;
 }

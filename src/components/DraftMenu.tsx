@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileClock, Trash2 } from "lucide-react";
 import { draftAddress, removeDraft, useDrafts, type LocalDraft } from "../drafts";
@@ -44,30 +45,30 @@ export function SavedDrafts() {
       const active = !!open[item.id];
       return <div key={item.id} className="saved-draft">
         <div className="draft-actions">
-          <button className="draft-details" aria-expanded={shown} aria-label={"View draft " + item.file.path}
+          <AppButton quiet className="draft-details" aria-expanded={shown} aria-label={"View draft " + item.file.path}
             onClick={() => { setSelected(shown ? "" : item.id); setConfirm(undefined); }}>
             {shown ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
             <span>{item.file.path}
               <small>{draftAddress(item.scope)} · {new Date(item.updatedAt).toLocaleString()}
                 {active && " · Open in an editor"}</small>
             </span>
-          </button>
-          <button className="icon-btn" title="Delete draft" aria-label={"Delete draft " + item.file.path}
-            disabled={active || confirm === item} onClick={() => setConfirm(item)}><Trash2 size={16} /></button>
+          </AppButton>
+          <AppButton quiet className="icon-btn" title="Delete draft" aria-label={"Delete draft " + item.file.path}
+            disabled={active || confirm === item} onClick={() => setConfirm(item)}><Trash2 size={16} /></AppButton>
         </div>
         {confirm === item && !active && <div className="draft-actions draft-confirm" onKeyDown={e => {
           if (e.key === "Escape") { e.stopPropagation(); setConfirm(undefined); }
         }}>
           <span>Delete this local copy permanently?</span>
-          <button className="btn-mini" autoFocus onClick={() => setConfirm(undefined)}>Cancel</button>
-          <button className="btn-mini danger" onClick={() => {
+          <AppButton className="btn-mini" autoFocus onClick={() => setConfirm(undefined)}>Cancel</AppButton>
+          <AppButton className="btn-mini danger" onClick={() => {
             setConfirm(undefined);
             deleteSavedCopy(item);
-          }}>Delete draft</button>
+          }}>Delete draft</AppButton>
         </div>}
         {shown && <div className="draft-view">
           <textarea ref={copyField} readOnly spellCheck={false} aria-label="Saved draft text" value={item.text} />
-          <button className="btn-mini" onClick={() => void copy(item)}>Copy draft</button>
+          <AppButton className="btn-mini" onClick={() => void copy(item)}>Copy draft</AppButton>
         </div>}
       </div>;
     })}
@@ -94,21 +95,21 @@ export default function DraftMenu({ scope, visible, ask, recover }: Props) {
     if (result === "overwrite") deleteSavedCopy(item);
   }
   return <>
-    <button className="icon-btn draft-list-button" title="Local drafts" aria-label="Local drafts"
+    <AppButton className="icon-btn draft-list-button" title="Local drafts" aria-label="Local drafts"
       aria-expanded={!!menu} onClick={e => setMenu(below(e.currentTarget))}>
       <FileClock size={17} />
-    </button>
+    </AppButton>
     <Popover at={menu} close={() => setMenu(null)}>
       <div className="draft-list">
         <h3>Local drafts</h3>
         {drafts.map(item => <div key={item.id}>
-          <button disabled={!!open[item.id]} onClick={() => recover(item)}
+          <AppButton disabled={!!open[item.id]} onClick={() => recover(item)}
             aria-label={"Recover " + item.file.path} title={item.file.path}>
             <span>{item.file.path}</span>
             <small>{open[item.id] ? "Open in an editor" : new Date(item.updatedAt).toLocaleString()}</small>
-          </button>
-          <button disabled={!!open[item.id]} onClick={() => void discard(item)}
-            aria-label={"Delete draft " + item.file.path} title="Delete draft"><Trash2 /></button>
+          </AppButton>
+          <AppButton disabled={!!open[item.id]} onClick={() => void discard(item)}
+            aria-label={"Delete draft " + item.file.path} title="Delete draft"><Trash2 /></AppButton>
         </div>)}
       </div>
     </Popover>

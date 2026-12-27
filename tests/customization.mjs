@@ -6,11 +6,11 @@ export async function customization(page, preview) {
     await page.getByTitle("Settings", { exact: true }).click();
     await button("Terminal options").click();
   };
-  const linked = page.getByLabel("Sync terminal theme with app");
+  const linked = page.getByRole("switch", { name: "Sync terminal theme with app" });
   const family = page.getByLabel("Font family");
-  const spacing = page.getByLabel("Line spacing");
-  const opacity = page.getByLabel("Background opacity");
-  const scheme = page.getByLabel("Color scheme", { exact: true });
+  const spacing = page.getByRole("slider", { name: "Line spacing" });
+  const opacity = page.getByRole("slider", { name: "Background opacity" });
+  const scheme = page.getByRole("combobox", { name: "Color scheme", exact: true });
   const importScheme = text => page.getByLabel("Color scheme JSON").setInputFiles({
     name: "example.json", mimeType: "application/json", buffer: Buffer.from(text),
   });
@@ -27,9 +27,18 @@ export async function customization(page, preview) {
   await family.fill("Monaco");
   assert.match(await rows.evaluate(el => getComputedStyle(el).fontFamily), /^["']?Monaco.*monospace/);
   const before = await height();
-  await spacing.fill("1.60");
+  await spacing.press("End");
+  for (let i = 0; i < 4; i++) await spacing.press("PageDown");
+  assert.equal(await spacing.inputValue(), "1.6");
   assert(await height() > before);
-  await opacity.fill("80");
+  const track = page.locator(".slider-option").filter({ has: opacity }).locator('[data-slot="slider-track"]');
+  await track.scrollIntoViewIfNeeded();
+  const {x, y, width, height: trackHeight} = await track.boundingBox();
+  await page.mouse.move(x + width / 4, y + trackHeight / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width * (80 - 30) / (100 - 30), y + trackHeight / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await opacity.inputValue(), "80");
   await importScheme("{");
   await page.getByText(/not valid JSON/).waitFor();
   await importScheme('{"foreground":"#abc","background":"url(https://invalid.example)"}');
@@ -39,7 +48,7 @@ export async function customization(page, preview) {
   const ocean = JSON.stringify({ name: "Deep ocean", background: "#18263a", foreground: "#def",
     cursorColor: "#9ad5e9", green: "#9bdfb4", blue: "#90c8fa", brightPurple: "#eac3f8" });
   await importScheme(ocean);
-  await page.waitForFunction(() => document.querySelector("#terminal-scheme").value === "Deep ocean");
+  await scheme.filter({ hasText: "Deep ocean" }).waitFor();
   assert(!(await linked.isChecked()));
   assert.equal((await saved()).schemes[0].brightMagenta, "#eac3f8");
   assert.equal((await saved()).schemes[0].cursor, "#9ad5e9");
@@ -52,13 +61,20 @@ export async function customization(page, preview) {
     await page.locator(".font-stepper").evaluate(el => el.scrollIntoView({ block: "start" }));
     await preview("customization");
   }
-  await linked.check();
-  assert.equal(await scheme.inputValue(), "");
-  await linked.uncheck();
-  assert.equal(await scheme.inputValue(), "Deep ocean");
+  await linked.click();
+  assert.equal(await scheme.innerText(), "Follow app theme");
+  await linked.click();
+  assert.equal(await scheme.innerText(), "Deep ocean");
   await page.getByRole("group", { name: "Terminal theme" }).getByRole("button", { name: "Dark" }).click();
-  assert.equal(await scheme.inputValue(), "");
-  await scheme.selectOption("Deep ocean");
+  assert.equal(await scheme.innerText(), "Use terminal theme");
+  await scheme.press("Enter");
+  await page.getByRole("option", { name: "Deep ocean" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await scheme.getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator(".settings-modal").evaluate(el => el.scrollTop), 0);
+  await scheme.click();
+  await page.getByRole("option", { name: "Deep ocean" }).click();
+  assert.equal(await scheme.innerText(), "Deep ocean");
   assert(await page.evaluate(() => window.firstTerm === document.querySelector(".xterm")));
   assert.equal(await page.evaluate(() => window.calls.filter(c => c.cmd === "connect_host").length), 1);
   await button("Done").click();
@@ -67,7 +83,7 @@ export async function customization(page, preview) {
   await rows.waitFor();
   assert.equal(await background(page), color);
   await settings();
-  assert.equal(await scheme.inputValue(), "Deep ocean");
+  assert.equal(await scheme.innerText(), "Deep ocean");
   assert.equal(await family.inputValue(), "Monaco");
   assert.equal(await spacing.inputValue(), "1.6");
   assert.equal(await opacity.inputValue(), "80");
@@ -90,7 +106,8 @@ export async function customization(page, preview) {
     await page.getByTitle("Remove color scheme").click();
     await button("Delete scheme").click();
     await button("Reset terminal options").click();
-    await linked.check();
+    await linked.click();
+    assert(await linked.isChecked());
     await child.waitForFunction(() => getComputedStyle(document.querySelector(".terminal-card")).backgroundColor === "rgb(255, 255, 255)");
     assert.equal(await family.inputValue(), "");
     assert.equal(await spacing.inputValue(), "1.32");

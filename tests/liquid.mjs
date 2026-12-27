@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 export async function liquid(page, shot, capture) {
   const calls = cmd => page.evaluate(cmd => window.calls.filter(c => c.cmd === cmd), cmd);
+  const radio = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
   const edit = name => button("Edit connection " + name);
   const dialog = page.getByRole("dialog", { name: "Edit Connection" });
@@ -17,6 +18,35 @@ export async function liquid(page, shot, capture) {
 
   await edit("Web server").waitFor();
   if (shot) await shot("welcome");
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const path = await page.locator(".welcome-tip").evaluate(async trigger => {
+    const source = trigger.getBoundingClientRect().toJSON();
+    trigger.click();
+    await new Promise(requestAnimationFrame);
+    const field = document.querySelector(".palette");
+    const flight = field.getAnimations().find(a => a.id === "search-flight");
+    // Scrub the actual animation so slow frames cannot skip the assertions.
+    flight.pause();
+    const at = fraction => {
+      flight.currentTime = flight.effect.getTiming().duration * fraction;
+      return field.getBoundingClientRect().toJSON();
+    };
+    return { source, start: at(0), end: at(1), midway: at(.4) };
+  });
+  for (const key of ["x", "y", "width", "height"]) {
+    assert(Math.abs(path.start[key] - path.source[key]) < 1, "Search should launch from the clicked button");
+  }
+  assert(path.start.y > path.midway.y && path.midway.y > path.end.y);
+  assert(path.end.width > path.start.width);
+  assert(await search.evaluate(el => el === document.activeElement));
+  await key("b");
+  assert.equal(await search.inputValue(), "b");
+  assert.equal(await palette.evaluate(el => el.getAnimations().some(a => a.id === "search-flight")), false);
+  await key("Escape");
+  await key("Escape");
+  await palette.waitFor({state:"detached"});
+  assert.equal(await page.locator(".welcome-tip").evaluate(el => getComputedStyle(el).opacity), "1");
+  await page.emulateMedia({reducedMotion:"reduce"});
   await edit("Web server").click();
   assert.equal(await input("Name").inputValue(), "Web server");
   assert.equal(await input("Host").inputValue(), "192.0.2.24");
@@ -25,14 +55,22 @@ export async function liquid(page, shot, capture) {
   await input("Port").fill("0");
   await button("Save Changes").click();
   await dialog.getByRole("alert").filter({hasText:"65535"}).waitFor();
+  assert.equal(await button("Save Changes").getAttribute("data-state"), "idle");
   await input("Port").fill("2222");
   await input("Passphrase").fill("sample");
   assert(await button("Save Changes").isDisabled());
-  await button("Password").click();
+  await radio("Password").click();
   assert.equal(await input("Password").inputValue(), "");
-  await button("Private Key").click();
+  await radio("Private Key").click();
   await input("Name").fill("Staging");
+  await page.evaluate(() => { window.delaySave = true; });
   await input("Name").press("Enter");
+  const action = button("Save Changes");
+  await action.locator("[data-glass-spin]").waitFor();
+  assert.equal(await action.getAttribute("data-state"), "pending");
+  assert(await action.isDisabled());
+  await action.press("Enter");
+  await page.evaluate(() => window.finishSave());
   await edit("Staging").waitFor();
   const saves = await calls("save_host");
   assert.equal(saves.length, 1);
@@ -65,13 +103,24 @@ export async function liquid(page, shot, capture) {
   await key("Escape");
   assert.equal(await page.locator(".status-address").textContent(), "alex@192.0.2.24");
   await page.getByTitle("Toggle sidebar").click();
+  for (const name of ["New terminal", "SFTP view"]) {
+    const trigger = button(name);
+    const menu = page.getByRole("menu", { name, exact: true });
+    await trigger.press("Enter");
+    await menu.waitFor();
+    await key("ArrowDown");
+    await key("Escape");
+    await menu.waitFor({ state: "hidden" });
+    assert(await trigger.evaluate(el => el === document.activeElement), name);
+  }
   await page.getByTitle("Settings",{exact:true}).click();
-  await button("Connections").click();
+  await page.getByRole("radio", { name: "Connections", exact: true }).click();
   await edit("Build server").click();
   assert.equal(await input("Name").inputValue(), "Build server");
   await page.setViewportSize({width:960,height:620});
   await dialog.locator("summary").click();
-  await input("Add jump host").selectOption("2");
+  await page.getByRole("combobox", { name: "Add jump host" }).click();
+  await page.getByRole("option", { name: /^Analytics/ }).click();
   await input("Attach to tmux on login").fill("dev");
   assert(await inWindow(button("Save Changes")));
   assert(await inWindow(button("Save and Connect")));
@@ -85,6 +134,7 @@ export async function liquid(page, shot, capture) {
   await button("Cancel").click();
   await page.setViewportSize({width:1440,height:810});
   await page.locator(".sidebar-search").click();
+  assert.equal(await palette.getAttribute("data-from-search"), null);
   await palette.getByRole("button",{name:"Hosts", exact:true}).waitFor();
   assert.equal(await search.getAttribute("aria-expanded"), "false");
   if (shot) {
@@ -93,6 +143,9 @@ export async function liquid(page, shot, capture) {
   }
   await palette.getByRole("button",{name:"Hosts",exact:true}).click();
   assert.equal(await results.count(), 3);
+  // Even with reduced motion the kit waits for the droplets to return
+  // before exposing the results to pointer input.
+  await page.waitForFunction(() => document.querySelector(".palette [data-glass-host]").offsetHeight > 80);
   await search.fill("192.0.2.36");
   assert.equal(await results.count(), 1);
   assert.match(await results.first().innerText(), /Build server/);
@@ -106,7 +159,12 @@ export async function liquid(page, shot, capture) {
   await key("Tab");
   assert.equal(await search.inputValue(), "Web server");
   await search.fill("app.py");
+  assert.equal(await results.count(), 1);
+  // The kit shows filter chips when more than one layer has matches.
+  await search.fill("a");
   await palette.getByRole("button", { name:"Files", exact:true }).click();
+  await palette.locator('button[aria-label="Files"][aria-pressed=true]').waitFor();
+  await search.fill("app.py");
   assert.equal(await results.count(), 1);
   await search.fill("missing-file");
   await palette.getByText("No matching files").waitFor();
@@ -120,13 +178,42 @@ export async function liquid(page, shot, capture) {
   assert.equal((await calls("save_host")).length, 2);
   await page.emulateMedia({colorScheme:"light", reducedMotion:"no-preference"});
   await key("Meta+k");
+  const host = palette.locator("[data-glass-host]");
+  await host.waitFor();
+  const webgl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+  if (webgl) {
+    await palette.locator("[data-glass-ready]").waitFor();
+    // Read the kit's own per-frame values. A CSS-only imitation wouldn't
+    // report the intermediate positions or the return to a single field.
+    await page.evaluate(() => {
+      window.glassMotion = [];
+      const drop = document.querySelector(".palette [data-glass-drop]");
+      function record() {
+        if (!drop?.isConnected) return;
+        const amount = Number(drop.style.getPropertyValue("--glass-drop-out"));
+        if (window.glassMotion.at(-1) !== amount) window.glassMotion.push(amount);
+        requestAnimationFrame(record);
+      }
+      record();
+    });
+    await page.waitForFunction(() => window.glassMotion.at(-1) >= .99);
+  }
   await palette.getByRole("button", {name:"Hosts",exact:true}).waitFor();
   await search.fill("split");
   await results.first().waitFor();
+  if (webgl) {
+    await page.waitForFunction(() => window.glassMotion.at(-1) <= .01);
+    const motion = await page.evaluate(() => window.glassMotion);
+    const peak = motion.findIndex(value => value >= .99);
+    const between = value => value > .01 && value < .99;
+    assert(motion.slice(0,peak).some(between), "Glass droplets should separate");
+    assert(motion.slice(peak).some(between), "Glass droplets should merge");
+  }
   await key("ArrowRight");
   assert.equal(await search.inputValue(), "Split Right");
   await search.fill("split");
   if (shot) {
+    await page.waitForFunction(() => document.querySelector(".palette [data-glass-host]").offsetHeight > 380);
     await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     await shot("search-light");
   }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 export async function sessionSafety(page) {
+  const radio = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
   const title = name => page.getByTitle(name, { exact: true });
   const calls = cmd => page.evaluate(cmd => window.calls.filter(c => c.cmd === cmd), cmd);
@@ -12,13 +13,13 @@ export async function sessionSafety(page) {
 
   // A display rename is safe. Retargeting the live shell is not.
   await title("Settings").click();
-  await button("Connections").click();
+  await page.getByRole("radio", { name: "Connections", exact: true }).click();
   await page.locator(".set-host-row").filter({ hasText: "Web server" }).getByTitle("Rename").click();
   await page.locator(".set-rename-input").fill("Frontend");
   await button("Save").click();
   await page.locator(".tb-tab").getByText("Frontend", { exact: true }).waitFor();
   await button("Done").click();
-  await button("Hosts").click();
+  await radio("Hosts").click();
   await title("Edit Frontend").click();
   await address.fill("192.0.2.90");
   await save.click();
@@ -41,8 +42,9 @@ export async function sessionSafety(page) {
   const abandoned = await page.evaluate(() => window.resumeConnection());
   await page.waitForFunction(sid => window.calls.some(c => c.cmd === "disconnect" && c.sessionId === sid), abandoned);
   await page.locator(".route-options summary").click();
-  await page.getByLabel("Add jump host").selectOption("2");
-  await page.getByLabel("Reconnect after network loss").check();
+  await page.getByRole("combobox", { name: "Add jump host" }).click();
+  await page.getByRole("option", { name: /^Analytics/ }).click();
+  await page.getByRole("switch", { name: "Reconnect after network loss" }).click();
   // A failed profile write must leave the previous address intact, release
   // the mutation guard and avoid dialing until the write actually succeeds.
   await page.evaluate(() => {

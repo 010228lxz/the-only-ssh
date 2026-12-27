@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SearchAddon } from "@xterm/addon-search";
 import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch } from "lucide-react";
@@ -219,12 +220,12 @@ function FindBar({ sid }: { sid: string }) {
     <ScanSearch size={15} />
     <input autoFocus placeholder="Find in terminal" value={query} onChange={e => setQuery(e.target.value)} />
     <span role="status">{query && (invalid ? "Invalid regex" : status)}</span>
-    <button title="Match case" disabled={regex} aria-pressed={exact || regex} onClick={() => setExact(!exact)}>Aa</button>
-    <button title="Whole word" aria-pressed={wholeWord} onClick={() => setWholeWord(!wholeWord)}>ab</button>
-    <button title="Regular expression (case sensitive)" aria-pressed={regex} onClick={() => setRegex(!regex)}>.*</button>
-    <button title="Previous match" onClick={() => find("prev")}><ChevronUp /></button>
-    <button title="Next match" onClick={() => find("next")}><ChevronDown /></button>
-    <button title="Close search" onClick={close}><X /></button>
+    <AppButton title="Match case" disabled={regex} aria-pressed={exact || regex} onClick={() => setExact(!exact)}>Aa</AppButton>
+    <AppButton title="Whole word" aria-pressed={wholeWord} onClick={() => setWholeWord(!wholeWord)}>ab</AppButton>
+    <AppButton title="Regular expression (case sensitive)" aria-pressed={regex} onClick={() => setRegex(!regex)}>.*</AppButton>
+    <AppButton title="Previous match" onClick={() => find("prev")}><ChevronUp /></AppButton>
+    <AppButton title="Next match" onClick={() => find("next")}><ChevronDown /></AppButton>
+    <AppButton title="Close search" onClick={close}><X /></AppButton>
   </div>;
 }
 
@@ -304,10 +305,10 @@ function PaneHeader({ session }: { session: SessionInfo }) {
     title="Drag to an edge to split, the center to swap, or the tab bar to detach">
     <span className={`dot ${session.connected ? "on" : ""}`} />
     <span>{sessionTitle(sessions, session)}</span>
-    <button title="Split right" onClick={() => splitPane("right")}><Columns2 /></button>
-    <button title="Split down" onClick={() => splitPane("down")}><Rows2 /></button>
-    <button title="Move pane to new tab" onClick={() => detachPane(session.id)}><UnfoldHorizontal /></button>
-    <button title="Close pane" onClick={() => closeSession(session.id)}><X /></button>
+    <AppButton title="Split right" onClick={() => splitPane("right")}><Columns2 /></AppButton>
+    <AppButton title="Split down" onClick={() => splitPane("down")}><Rows2 /></AppButton>
+    <AppButton title="Move pane to new tab" onClick={() => detachPane(session.id)}><UnfoldHorizontal /></AppButton>
+    <AppButton title="Close pane" onClick={() => closeSession(session.id)}><X /></AppButton>
   </div>;
 }
 
@@ -317,13 +318,13 @@ function RestoreDirectory({ session }: { session: SessionInfo }) {
   if (!path || hidden || !path.startsWith("/") || /[\x00-\x1f\x7f-\x9f]/.test(path)) return null;
   return <div className="term-banner">
     <span title={path}>{path}</span>
-    <button className="btn-mini" title="Insert a quoted cd command for review" onClick={() => {
+    <AppButton className="btn-mini" title="Insert a quoted cd command for review" onClick={() => {
       const r = terminals.get(session.id);
       r?.term.paste("cd -- '" + path.replaceAll("'", "'\\''") + "'");
       r?.term.focus();
       setHidden(true);
-    }}>Insert cd</button>
-    <button className="btn-mini" onClick={() => setHidden(true)}>Dismiss</button>
+    }}>Insert cd</AppButton>
+    <AppButton className="btn-mini" onClick={() => setHidden(true)}>Dismiss</AppButton>
   </div>;
 }
 
@@ -344,7 +345,7 @@ export default function TerminalArea() {
       {sessions.map(s => {
         const box = boxes.get(s.id);
         const active = s.id === activeId;
-        const reconnecting = connecting.includes(s.id);
+        const reconnecting = connecting?.replaceId === s.id;
         return <section key={s.id} className={`terminal-pane ${active ? "focused" : ""} ${dividers.length ? "split" : ""}`}
           data-pane-id={s.id}
           style={box ? styleFor(box) : { display: "none" }}
@@ -354,12 +355,12 @@ export default function TerminalArea() {
           {!s.connected ? <div className="term-banner">
             <span title={s.closedMessage ?? undefined}>{s.closedReason === "remote_closed" ? "Session ended" :
               s.closedReason === "internal_error" ? "Connection failed unexpectedly" : "Connection lost"}</span>
-            {s.retry && <button className="btn-mini" onClick={() => useStore.getState().patchSession(s.id,{retry:undefined})}>
-              Stop retry {s.retry.attempt}/5</button>}
-            <button className="btn-mini" disabled={reconnecting || !!s.retry?.running} onClick={() => reconnect(s.id)}>
+            {s.retry && <AppButton className="btn-mini" onClick={() => useStore.getState().patchSession(s.id,{retry:undefined})}>
+              Stop retry {s.retry.attempt}/5</AppButton>}
+            <AppButton className="btn-mini" disabled={reconnecting || !!s.retry?.running} onClick={() => reconnect(s.id)}>
               {reconnecting || s.retry?.running ? "Reconnecting…" : s.local ? "New Shell" : "Reconnect"}
-            </button>
-            <button className="btn-mini" onClick={() => closeSession(s.id)}>Close</button>
+            </AppButton>
+            <AppButton className="btn-mini" onClick={() => closeSession(s.id)}>Close</AppButton>
           </div> : <RestoreDirectory session={s} />}
           <div className="term-body"><TerminalView session={s} active={active && view === "terminal" && !detached} /></div>
         </section>;
@@ -368,8 +369,8 @@ export default function TerminalArea() {
     </div></div>
     {detached && activeId && <div className="window-placeholder">
       <strong>Terminal in another window</strong>
-      <button onClick={() => focusWindow(activeId)}>Show window</button>
-      <button onClick={() => dockTab(activeId)}>Bring back</button>
+      <AppButton onClick={() => focusWindow(activeId)}>Show window</AppButton>
+      <AppButton onClick={() => dockTab(activeId)}>Bring back</AppButton>
     </div>}
     {!detached && finding && activeId && <FindBar key={activeId} sid={activeId} />}
   </div>;

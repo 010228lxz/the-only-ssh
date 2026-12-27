@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "../store";
@@ -58,13 +59,13 @@ export default function HostKeyDialog() {
         )}
         <KeyRow label={changed ? "New key" : "Server key"} type={hostKey.keyType} fingerprint={hostKey.fingerprint} />
         <div className="modal-btns">
-          <button className="btn-ghost" autoFocus onClick={cancelHostKey}>Cancel</button>
+          <AppButton className="btn-ghost" autoFocus onClick={cancelHostKey}>Cancel</AppButton>
           {changed ? (
-            <button className="btn-primary danger" onClick={() => confirmHostKey(true)}>
+            <AppButton className="btn-primary danger" onClick={() => confirmHostKey(true)}>
               Replace saved key and connect
-            </button>
+            </AppButton>
           ) : (
-            <button className="btn-primary" onClick={() => confirmHostKey(false)}>Trust and connect</button>
+            <AppButton className="btn-primary" onClick={() => confirmHostKey(false)}>Trust and connect</AppButton>
           )}
         </div>
       </div>

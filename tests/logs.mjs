@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { panelLayout } from "./navigation.mjs";
 
 export async function logs(page, preview) {
+  const radio = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
   const title = name => page.getByTitle(name, { exact: true });
   const output = page.getByRole("region", { name: "Log output" });
@@ -9,9 +11,11 @@ export async function logs(page, preview) {
   const atEnd = () => output.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop < 3);
   await page.reload();
   await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
-  await button("Server Tools").click();
-  await button("Docker").click();
+  await radio("Server Tools").click();
+  await radio("Docker").click();
   await title("View logs for atlas").waitFor();
+  const ops = page.locator(".ops");
+  const layout = await panelLayout(ops);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.adminReads = [];
@@ -46,6 +50,7 @@ export async function logs(page, preview) {
 
   await title("View logs for atlas").click();
   await output.getByText(/connection restored/).waitFor();
+  assert.deepEqual(await panelLayout(ops), layout);
   assert.deepEqual(await page.evaluate(() => window.adminReads[0]),
     { scope: "docker", operation: "logs", id: "abc012345678" });
   assert.ok(await atEnd());
@@ -93,7 +98,8 @@ export async function logs(page, preview) {
   await output.getByText("INFO  Server ready").waitFor();
   assert.doesNotMatch(await output.textContent(), /stale/);
   await page.locator(".ops").getByText("Back", { exact: true }).click();
-  await button("Services").click();
+  assert.deepEqual(await panelLayout(ops), layout);
+  await radio("Services").click();
   await page.evaluate(() => { window.failLogRead = true; });
   await title("View logs for nginx.service").click();
   await page.getByText("Journal unavailable").waitFor();
@@ -109,7 +115,7 @@ export async function logs(page, preview) {
   // Switching tabs while a read is outstanding queues the next list.
   await page.evaluate(() => { window.holdLogRead = true; });
   await page.waitForFunction(() => !!window.releaseLogs);
-  await button("Docker").click();
+  await radio("Docker").click();
   assert.equal(await page.evaluate(() => window.adminReads.at(-1).scope), "services");
   await page.evaluate(() => window.releaseLogs("late journal update"));
   await title("View logs for atlas").waitFor();

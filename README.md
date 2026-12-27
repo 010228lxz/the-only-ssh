@@ -34,7 +34,9 @@ On a Mac, check **Apple menu → About This Mac** to identify your processor. If
 1. Choose **New Connection**. Enter the hostname, port, and username, or select an entry imported from `~/.ssh/config`.
 2. Choose **Password** or **Private Key**. For an encrypted key, enter its passphrase. The Only SSH supports Ed25519, ECDSA, and RSA keys.
 3. Select **Save and Connect**. Compare the host key fingerprint with one obtained independently from your administrator or server console. Select **Trust and connect** only after they match.
-4. Use **+** to open another terminal. If the connection drops, choose **Reconnect** to reuse the tab.
+4. Use **+** to open another terminal on this host, choose a different host or start a local shell. If the connection drops, choose **Reconnect** to reuse the tab.
+
+After a successful connection, a blue and teal wave reveals the terminal. For **Restore session** and recent hosts, the wave starts at the selected row. Turn on **Reduce Motion** in your operating system to open the terminal directly. Automatic retries and split panes open directly.
 
 If a saved host key changes, The Only SSH pauses the connection and shows both fingerprints. Verify the new key before replacing the saved one. The SSH config importer understands aliases and `Include` directives. For `ProxyJump`, use a saved alias for each hop, in order. **Import All** resolves matching aliases first and skips unresolved routes. For a literal address, a user override or a nonstandard port, save a separate gateway profile and select it under **Connection options**. The importer does not run `ProxyCommand`.
 
@@ -64,7 +66,9 @@ The tables in this guide show the default shortcuts. You can change them in **Se
 | Open another terminal to the right | ⌘D | Ctrl+Shift+D |
 | Open another terminal below | ⇧⌘D | Ctrl+Alt+Shift+D |
 
-Click **Search** or use the command palette shortcut. Start typing, press ↓ to browse, or choose a filter. **Hosts** lists saved connections, **Commands** lists actions, **Files** searches the current remote folder and **Library** includes sessions, snippets and workspaces. Filters appear when their content is available.
+Click **Search** or use the command palette shortcut. Start typing, press ↓ to browse, or leave the field empty for two seconds. Available filters separate from the field as droplets and merge back when you type. The animation uses WebGL2 and respects reduced motion. Without WebGL2, the filters appear as round buttons.
+
+**Hosts** lists saved connections, **Commands** lists actions, **Files** searches the current remote folder and **Library** includes sessions, snippets and workspaces. When several categories match, select a chip above the results to narrow the search.
 
 Use ↑ and ↓ to select a result, Tab or → to accept a suggestion and Enter to open it. Escape clears the text, removes the active filter and then closes the palette on successive presses. A folder result opens that folder. A file result selects the file for review.
 
@@ -97,6 +101,8 @@ Layout recovery is on by default. The snapshot excludes passwords, terminal outp
 ## Customize appearance and shortcuts
 
 Open **Settings → Appearance** to choose Follow system, Light, Dark, Pure black (`#000000`) or Frosted matte glass. The glass effect depends on the window material available on your desktop. The app uses opaque surfaces when the system requests reduced transparency or higher contrast.
+
+Use the left and right arrow keys to move between Settings sections while the section selector has focus. In **Terminal options**, drag either slider or use the arrow keys for small adjustments. The preview and open terminals update as you adjust the values.
 
 Turn off **Sync terminal theme with app** to choose a separate theme for the terminal background, text, cursor and ANSI colors. For example, pair [Frosted matte glass with a Pure black terminal](docs/assets/settings.png). Linking the two again preserves the independent terminal choice for later.
 
@@ -132,7 +138,7 @@ Check that every target is at an empty shell prompt before sending. The final bu
 
 ## Server tools
 
-On a connected remote terminal, open **Server Tools** from the sidebar. The header identifies the session that will receive each action. The command palette also opens each tool directly.
+On a connected remote terminal, open **Server Tools** from the sidebar. The header identifies the session that will receive each action. Click or drag the selection between tabs, or use the arrow keys when the controls have focus. The sidebar uses Up and Down. Server Tools and the authentication choices use Left and Right. **Recent** returns to your recent hosts. The command palette also opens each tool directly.
 
 | Tool | How it works |
 | --- | --- |
@@ -161,7 +167,7 @@ The file contains the app theme, sidebar width, editor preference and a list of 
 
 ## Browse and edit remote files
 
-Choose **SFTP** in the titlebar to dock the browser, hide it or open a dedicated tab for the focused session. The file toolbar’s **×** hides the browser. The **×** inside the preview closes only the inspector. Closing an SFTP tab keeps its SSH session and transfers running. Reopen the browser to return to the same folder and draft. Save your work before quitting the app.
+Click **SFTP** in the titlebar to toggle the file browser. Use the arrow beside it to dock the browser, open a dedicated tab for the focused session or hide the browser. The file toolbar’s **×** hides the browser. The **×** inside the preview closes only the inspector. Closing an SFTP tab keeps its SSH session and transfers running. Reopen the browser to return to the same folder and draft. Save your work before quitting the app.
 
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -268,3 +274,5 @@ Maintainers can follow the [update signing guide](docs/signing.md) to configure 
 ## License
 
 [MIT](LICENSE) · Copyright © 2026 wangmengzhe (majorOUC)
+
+The app uses [Liquid Glass](https://liquidglass.onemorethink.dev/docs/button) and UI SDK for the command palette, buttons, menus and Settings controls. The [component sources](src/components/liquid-glass) come directly from the Liquid Glass registries for Search, Button, Action Button, Tabs, Slider, Switch, Select, Button Group, Dropdown Menu and Menu. The connection card uses [Slide to Confirm](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) with a local `autoStart` option to run its spring on launch. Restore session and recent host rows are plain buttons. After a successful connection, [Sweep](https://liquidglass.onemorethink.dev/docs/sweep) expands from the selected row. Reduced motion skips the transition. The controls fall back to CSS when WebGL 2 is unavailable. [Third-party notices](public/liquid-glass-notices.txt) ship with the frontend.

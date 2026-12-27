@@ -1,4 +1,3 @@
-.ops.modal:has(.live-logs) { width:min(920px,94vw); }
 .ops .live-logs { display:flex; flex-direction:column; gap:14px; flex-shrink:1; min-height:0; }
 .live-logs .btn-ghost { display:flex; align-items:center; gap:7px; padding:8px 12px; }
 .live-logs .btn-ghost[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }

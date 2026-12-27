@@ -1,3 +1,5 @@
+import { AppButton } from "./AppButton";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -538,7 +540,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     >
       <div className="files-toolbar">
         {!full && (
-          <button
+          <AppButton
             className="file-label"
             aria-pressed={treeOpen}
             title={treeOpen ? "Hide folder tree" : "Show folder tree"}
@@ -549,49 +551,49 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           >
             <Folder size={17} />
             <span>SFTP</span>
-          </button>
+          </AppButton>
         )}
         <div className="path-wrap">
-          <button
+          <AppButton
             className="icon-btn"
             title="Back"
             disabled={!fs.back?.length || fs.loading}
             onClick={() => goto(fs.back![fs.back!.length - 1], "back")}
           >
             <ChevronLeft size={17} />
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             className="icon-btn"
             title="Forward"
             disabled={!fs.forward?.length || fs.loading}
             onClick={() => goto(fs.forward![fs.forward!.length - 1], "forward")}
           >
             <ChevronRight size={17} />
-          </button>
+          </AppButton>
           <div ref={crumbsRef} className="crumbs">
-            <button className="crumb" title="Root folder" data-folder="/" onClick={() => goto("/")}>
+            <AppButton quiet className="crumb" title="Root folder" data-folder="/" onClick={() => goto("/")}>
               <FolderIcon />
               {!crumbs.length && "/"}
-            </button>
+            </AppButton>
             {crumbs.map((c, i) => {
               const path = "/" + crumbs.slice(0, i + 1).join("/");
               return (
                 <span key={path} className="crumb-wrap">
                   {i > 0 && <ChevronRight size={13} />}
-                  <button
+                  <AppButton quiet
                     className={`crumb ${i === crumbs.length - 1 ? "current" : ""}`}
                     data-folder={path}
                     onClick={() => goto(path)}
                   >
                     {c}
-                  </button>
+                  </AppButton>
                 </span>
               );
             })}
           </div>
-          <button className="icon-btn" title="Path options" onClick={openMenu("path")}>
+          <AppButton className="icon-btn" title="Path options" onClick={openMenu("path")}>
             <ChevronDown size={15} />
-          </button>
+          </AppButton>
         </div>
         <div className="files-actions">
           <DraftMenu scope={scope} visible={visible} ask={ask} recover={draft => {
@@ -600,7 +602,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             setInspector({ file: draft.file, mode: "edit", recovery: draft });
             setExpanded(true);
           }} />
-          <button
+          <AppButton
             className="follow"
             title="Follow Shell"
             aria-pressed={!!active.follow}
@@ -608,54 +610,57 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           >
             <Link2 size={16} />
             <span>Follow Shell</span>
-          </button>
-          <button className="icon-btn optional" title="Refresh" onClick={() => refresh()}>
+          </AppButton>
+          <AppButton className="icon-btn optional" title="Refresh" onClick={() => refresh()}>
             <RefreshCw size={15} />
-          </button>
-          <button className="icon-btn optional" title="New folder" onClick={() => setMkdirOpen(true)}>
+          </AppButton>
+          <AppButton className="icon-btn optional" title="New folder" onClick={() => setMkdirOpen(true)}>
             <FolderPlus size={16} />
-          </button>
-          <div className="upload-group">
-            <button title="Upload files" onClick={onUpload}>
-              <Upload size={15} />
-              <span>Upload</span>
-            </button>
-            <button title="Upload options" onClick={openMenu("upload")}>
-              <ChevronDown size={13} />
-            </button>
+          </AppButton>
+          <div className="glass-ui upload-group">
+            <GlassButtonGroup aria-label="Upload controls">
+              <GlassButtonGroupItem title="Upload files" aria-label="Upload files" onClick={onUpload}>
+                <Upload size={15} />
+                <span className="upload-label">Upload</span>
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem title="Upload options" aria-label="Upload options" onClick={openMenu("upload")}>
+                <ChevronDown size={13} />
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
           </div>
-          <button className="icon-btn" title="File actions" onClick={openMenu("actions")}>
+          <AppButton className="icon-btn" title="File actions" onClick={openMenu("actions")}>
             <Ellipsis size={18} />
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             className="icon-btn"
             title={full ? "Dock SFTP" : "Open in SFTP tab"}
             onClick={() => setFilesMode(full ? "dock" : "tab")}
           >
             {full ? <PanelBottom size={17} /> : <SquareArrowOutUpRight size={16} />}
-          </button>
-          <button className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
+          </AppButton>
+          <AppButton className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
             <X size={17} />
-          </button>
+          </AppButton>
         </div>
       </div>
       <Popover at={menu?.at ?? null} close={() => setMenu(null)}>
         {menu?.kind === "upload" ? (
-          <button onClick={() => void onUploadDir()}>Upload Folder…</button>
+          <AppButton quiet onClick={() => void onUploadDir()}>Upload Folder…</AppButton>
         ) : menu?.kind === "path" ? (
           <>
-            <button onClick={() => setPathInput(fs.path)}>Go to Folder…</button>
-            <button onClick={() => goto(parentDir(fs.path))}>Parent Folder</button>
-            <button onClick={() => toggle(active.hostId, fs.path)}>
+            <AppButton quiet onClick={() => setPathInput(fs.path)}>Go to Folder…</AppButton>
+            <AppButton quiet onClick={() => goto(parentDir(fs.path))}>Parent Folder</AppButton>
+            <AppButton quiet onClick={() => toggle(active.hostId, fs.path)}>
               <Star />
               {bookmarks.includes(fs.path) ? "Remove Bookmark" : "Bookmark Folder"}
-            </button>
-            <button onClick={() => follow(true)}>Sync to Shell Folder</button>
-            <button onClick={insertCd}>Insert cd in Terminal</button>
+            </AppButton>
+            <AppButton quiet onClick={() => follow(true)}>Sync to Shell Folder</AppButton>
+            <AppButton quiet onClick={insertCd}>Insert cd in Terminal</AppButton>
             {bookmarks.map((path) => (
-              <button key={path} onClick={() => goto(path)}>
+              <AppButton quiet key={path} onClick={() => goto(path)}>
                 {path}
-              </button>
+              </AppButton>
             ))}
           </>
         ) : menu?.kind === "server" ? (
@@ -663,48 +668,48 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             {sessions
               .filter((s) => s.connected && !s.local && s.id !== sid)
               .map((s) => (
-                <button key={s.id} onClick={() => stage("copy", s.id)}>
+                <AppButton quiet key={s.id} onClick={() => stage("copy", s.id)}>
                   {s.title} · {files[s.id]?.path}
-                </button>
+                </AppButton>
               ))}
           </>
         ) : (
           <>
             {one && (
               <>
-                <button onClick={() => inspect(one)}>
+                <AppButton quiet onClick={() => inspect(one)}>
                   Quick Look {previewLabel && <small>{previewLabel}</small>}
-                </button>
-                {!one.is_dir && !one.is_symlink && <button onClick={() => inspect(one, "edit")}>Edit File</button>}
-                <button onClick={() => inspect(one, "info")}>Get Info</button>
-                <button disabled={active.editing} onClick={() => setRename(one)}>
+                </AppButton>
+                {!one.is_dir && !one.is_symlink && <AppButton quiet onClick={() => inspect(one, "edit")}>Edit File</AppButton>}
+                <AppButton quiet onClick={() => inspect(one, "info")}>Get Info</AppButton>
+                <AppButton quiet disabled={active.editing} onClick={() => setRename(one)}>
                   Rename
-                </button>
-                <button onClick={() => void onDownload(one)}>Download…</button>
+                </AppButton>
+                <AppButton quiet onClick={() => void onDownload(one)}>Download…</AppButton>
                 {!one.is_dir && !one.is_symlink && (
-                  <button onClick={() => resume(one).catch((e) => showToast(errorMessage(e)))}>
+                  <AppButton quiet onClick={() => resume(one).catch((e) => showToast(errorMessage(e)))}>
                     Resume Download…
-                  </button>
+                  </AppButton>
                 )}
-                {/\.zip$/i.test(one.name) && <button onClick={() => stage("extract")}>Extract ZIP</button>}
+                {/\.zip$/i.test(one.name) && <AppButton quiet onClick={() => stage("extract")}>Extract ZIP</AppButton>}
               </>
             )}
             {!!chosen.length && (
               <>
-                <button onClick={copy}>Copy {chosen.length > 1 ? chosen.length + " Items" : ""}</button>
-                <button onClick={() => stage("duplicate")}>Duplicate</button>
+                <AppButton quiet onClick={copy}>Copy {chosen.length > 1 ? chosen.length + " Items" : ""}</AppButton>
+                <AppButton quiet onClick={() => stage("duplicate")}>Duplicate</AppButton>
                 {sessions.some((s) => s.connected && !s.local && s.id !== sid) && (
-                  <button
+                  <AppButton quiet
                     onClick={() => {
                       const at = menu!.at;
                       requestAnimationFrame(() => setMenu({ kind: "server", at }));
                     }}
                   >
                     Copy to Server…
-                  </button>
+                  </AppButton>
                 )}
-                <button onClick={() => stage("zip")}>Compress to ZIP</button>
-                <button
+                <AppButton quiet onClick={() => stage("zip")}>Compress to ZIP</AppButton>
+                <AppButton quiet
                   disabled={active.editing}
                   onClick={async () => {
                     if (
@@ -726,26 +731,26 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                   }}
                 >
                   Delete…
-                </button>
+                </AppButton>
                 <hr />
               </>
             )}
-            <button disabled={!clipboard} onClick={() => clipboard && stage("copy", sid, clipboard)}>
+            <AppButton quiet disabled={!clipboard} onClick={() => clipboard && stage("copy", sid, clipboard)}>
               Paste
-            </button>
-            <button onClick={() => setMkdirOpen(true)}>New Folder…</button>
-            <button onClick={() => refresh()}>Refresh Folder</button>
-            <button onClick={() => compare().catch((e) => showToast(errorMessage(e)))}>
+            </AppButton>
+            <AppButton quiet onClick={() => setMkdirOpen(true)}>New Folder…</AppButton>
+            <AppButton quiet onClick={() => refresh()}>Refresh Folder</AppButton>
+            <AppButton quiet onClick={() => compare().catch((e) => showToast(errorMessage(e)))}>
               Compare Local Folder…
-            </button>
-            <button onClick={() => setHidden(!hidden)}>{hidden ? "Hide" : "Show"} Hidden Files</button>
-            <button
+            </AppButton>
+            <AppButton quiet onClick={() => setHidden(!hidden)}>{hidden ? "Hide" : "Show"} Hidden Files</AppButton>
+            <AppButton quiet
               onClick={() => {
                 setEditDefault(!editDefault);
               }}
             >
               {editDefault && <Check />}Edit on Double-Click
-            </button>
+            </AppButton>
           </>
         )}
       </Popover>
@@ -767,7 +772,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               if (e.key === "Escape") setPathInput(null);
             }}
           />
-          <button className="btn-mini">Go</button>
+          <AppButton className="btn-mini">Go</AppButton>
         </form>
       )}
       {mkdirOpen && (
@@ -811,9 +816,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           {fs.error && (
             <div className="files-hint error">
               {fs.error}
-              <button className="btn-mini" onClick={() => goto(fs.path)}>
+              <AppButton className="btn-mini" onClick={() => goto(fs.path)}>
                 Retry
-              </button>
+              </AppButton>
             </div>
           )}
           {!fs.loading && !fs.error && (
@@ -899,7 +904,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                     </td>
                     <td className="col-act" onClick={(e) => e.stopPropagation()}>
                       {confirmDel !== f.path && !f.is_dir && (
-                        <button
+                        <AppButton quiet
                           className="icon-btn preview-btn"
                           title={previewLabel ? `Quick Look (${previewLabel})` : "Quick Look"}
                           onClick={() => {
@@ -908,10 +913,10 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                           }}
                         >
                           <Eye size={14} />
-                        </button>
+                        </AppButton>
                       )}
                       {confirmDel !== f.path && (
-                        <button
+                        <AppButton quiet
                           className="icon-btn"
                           title={f.is_dir ? "Download folder" : "Download"}
                           onClick={() => onDownload(f)}
@@ -926,9 +931,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                           >
                             <path d="M8 2.5v9M4 8l4 4 4-4M2.5 13.5h11" />
                           </svg>
-                        </button>
+                        </AppButton>
                       )}
-                      <button
+                      <AppButton quiet
                         className={`icon-btn ${confirmDel === f.path ? "danger" : ""}`}
                         title={confirmDel === f.path ? "Click again to confirm deletion" : "Delete"}
                         disabled={active.editing}
@@ -948,7 +953,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                             <path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4" />
                           </svg>
                         )}
-                      </button>
+                      </AppButton>
                     </td>
                   </tr>
                 ))}
@@ -978,9 +983,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           <div className="directory-diff">
             <header>
               Folder comparison · top level, size and modified time
-              <button title="Close comparison" className="icon-btn" onClick={() => setDiff(null)}>
+              <AppButton title="Close comparison" className="icon-btn" onClick={() => setDiff(null)}>
                 <X size={16} />
-              </button>
+              </AppButton>
             </header>
             {!diff.length && <p>No metadata differences found.</p>}
             {diff.map(([name, label]) => (

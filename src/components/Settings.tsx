@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Trash2 } from "lucide-react";
+import { FolderSync, Trash2 } from "lucide-react";
+import { AppButton } from "./AppButton";
+import { GlassTabs } from "./liquid-glass/glass-tabs";
+import { GlassButton } from "./liquid-glass/glass-button";
 import { useStore } from "../store";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import Appearance from "./Appearance";
+import PanelScroll from "./PanelScroll";
 import { EditConnectionButton } from "./Library";
 import { RecoverySetting } from "./Recovery";
 import { SavedDrafts } from "./DraftMenu";
@@ -15,6 +19,7 @@ import { cmpVer, isWindows } from "../util";
 import type { Host, UpdateInfo } from "../types";
 
 const pages = ["Appearance", "Shortcuts", "Connections", "Updates"] as const;
+const sections = pages.map(value => ({ value, label: value }));
 
 interface UpdState {
   kind: "idle" | "checking" | "latest" | "newer" | "found" | "downloading" | "ready" | "error";
@@ -37,6 +42,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   const [instDir, setInstDir] = useState(() => localStorage.getItem("linuxssh.instDir") || "");
   const [installing, setInstalling] = useState(false);
   const installingRef = useRef(false);
+  const navigation = useRef<HTMLDivElement>(null);
 
   const pickDir = async (key: "linuxssh.updDir" | "linuxssh.instDir", set: (v: string) => void) => {
     const p = await openDialog({ directory: true, multiple: false, title: "Choose a folder" });
@@ -51,6 +57,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   };
 
   useEffect(() => {
+    navigation.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
     getVersion().then(setVer).catch(() => setVer(""));
   }, []);
 
@@ -150,155 +157,156 @@ export default function Settings({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className="modal settings-modal" role="dialog" aria-label="Settings" aria-modal="true">
-        <div className="modal-title op-line">
+        <div className="modal-title op-line glass-ui">
           <span>Settings</span>
-          <button className="btn-ghost" onClick={() => {
+          <GlassButton icon={<FolderSync />} iconPosition="start" onClick={() => {
             onClose();
             useStore.getState().openTool({kind:"sync"});
-          }}>Folder Sync…</button>
+          }}>Folder Sync…</GlassButton>
         </div>
 
-        <nav className="settings-tabs" aria-label="Settings sections">
-          {pages.map(name => <button key={name} autoFocus={name === "Appearance"}
-            aria-pressed={name === page} onClick={() => setPage(name)}>{name}</button>)}
-        </nav>
-        <div className="settings-page" key={page}>
-        {page === "Appearance" && <Appearance />}
-        {page === "Shortcuts" && <Shortcuts />}
-        {page === "Connections" && <>
-        <RecoverySetting />
-        {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
-        <div className="set-hosts">
-          {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}
-          {hosts.map((h) => (
-            <div className="set-host-row" key={h.id}>
-              {delId === h.id ? (
-                <>
-                  <span className="set-del-tip">Delete “{h.name}”? Its saved credentials are removed too</span>
-                  <button className="btn-mini danger" onClick={() => commitDelete(h)}>Delete</button>
-                  <button className="btn-mini" onClick={() => setDelId(null)}>Cancel</button>
-                </>
-              ) : editId === h.id ? (
-                <>
-                  <input
-                    className="set-rename-input"
-                    aria-label="Connection name"
-                    autoFocus
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") commitRename(h);
-                    }}
-                  />
-                  <button className="btn-mini primary" onClick={() => commitRename(h)}>Save</button>
-                  <button className="btn-mini" onClick={() => setEditId(null)}>Cancel</button>
-                </>
-              ) : (
-                <>
-                  <div className="set-host-info">
-                    <button className="set-host-name" title="Rename" aria-label={`Rename ${h.name}`}
-                      onClick={() => {
-                        setEditId(h.id);
-                        setEditName(h.name);
-                      }}>{h.name}</button>
-                    <span className="set-host-addr">{h.username}@{h.host}:{h.port}</span>
-                  </div>
-                  <EditConnectionButton name={h.name} onClick={() => {
-                    onClose();
-                    useStore.getState().openDialog({ mode: "edit", host: h });
-                  }} />
-                  <button className="icon-btn danger" title="Delete connection" onClick={() => setDelId(h.id)}>
-                    <Trash2 size={16} />
-                  </button>
-                </>
-              )}
+        <div className="glass-ui" ref={navigation}>
+          <GlassTabs aria-label="Settings sections" className="settings-tabs" size="lg"
+            surface="liquid" highlightClassName="settings-selection"
+            options={sections} value={page} onValueChange={setPage} />
+        </div>
+        <PanelScroll className="settings-page" key={page}>
+          {page === "Appearance" && <Appearance />}
+          {page === "Shortcuts" && <Shortcuts />}
+          {page === "Connections" && <>
+            <RecoverySetting />
+            {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
+            <div className="set-hosts glass-ui">
+              {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}
+              {hosts.map((h) => (
+                <div className="set-host-row" key={h.id}>
+                  {delId === h.id ? (
+                    <>
+                      <span className="set-del-tip">Delete “{h.name}”? Its saved credentials are removed too</span>
+                      <GlassButton size="sm" className="settings-danger" onClick={() => commitDelete(h)}>Delete</GlassButton>
+                      <GlassButton size="sm" onClick={() => setDelId(null)}>Cancel</GlassButton>
+                    </>
+                  ) : editId === h.id ? (
+                    <>
+                      <input
+                        className="set-rename-input"
+                        aria-label="Connection name"
+                        autoFocus
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitRename(h);
+                        }}
+                      />
+                      <GlassButton size="sm" material="tinted" className="glass-primary" onClick={() => commitRename(h)}>Save</GlassButton>
+                      <GlassButton size="sm" onClick={() => setEditId(null)}>Cancel</GlassButton>
+                    </>
+                  ) : (
+                    <>
+                      <div className="set-host-info">
+                        <AppButton quiet className="set-host-name" title="Rename" aria-label={`Rename ${h.name}`}
+                          onClick={() => {
+                            setEditId(h.id);
+                            setEditName(h.name);
+                          }}>{h.name}</AppButton>
+                        <span className="set-host-addr">{h.username}@{h.host}:{h.port}</span>
+                      </div>
+                      <EditConnectionButton name={h.name} onClick={() => {
+                        onClose();
+                        useStore.getState().openDialog({ mode: "edit", host: h });
+                      }} />
+                      <AppButton quiet className="icon-btn danger" title="Delete connection" onClick={() => setDelId(h.id)}>
+                        <Trash2 size={16} />
+                      </AppButton>
+                    </>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        {hosts.length > 0 && <div className="set-hint">Click a name to rename it or the pencil to edit connection details. Deleting a connection removes its saved credentials and closes its open sessions.</div>}
-        <SavedDrafts />
-        </>}
-        {page === "Updates" && <>
-        <div className="set-upd">
-          <span className="set-ver">Current version v{ver || "…"}</span>
-          <button className="btn-mini" disabled={upd.kind === "checking"} onClick={check}>
-            {upd.kind === "checking" ? "Checking…" : "Check for updates"}
-          </button>
-        </div>
-        {upd.kind === "latest" && <div className="set-upd-msg ok">You’re up to date (v{upd.tag})</div>}
-        {upd.kind === "newer" && (
-          <div className="set-upd-msg newer">This build (v{ver}) is newer than the latest public release (v{upd.tag}); it is an unreleased test build and needs no update</div>
-        )}
-        {upd.kind === "found" && (
-          <div className="set-upd-msg found">
-            <span>Update available: v{upd.tag}</span>
-            {!canDownload && (
-              <span className="set-upd-note">
-                {!asset
-                  ? "This release has no installer for this platform."
-                  : !asset.sha256_available
-                    ? "This release publishes no checksum, so the app cannot verify a download. Open the release page to get it manually."
-                    : "This build could not verify a maintainer signature. In-app installation is disabled."}
-              </span>
+            {hosts.length > 0 && <div className="set-hint">Click a name to rename it or the pencil to edit connection details. Deleting a connection removes its saved credentials and closes its open sessions.</div>}
+            <SavedDrafts />
+          </>}
+          {page === "Updates" && <section className="settings-updates glass-ui">
+            <div className="set-upd">
+              <span className="set-ver">Current version v{ver || "…"}</span>
+              <GlassButton disabled={upd.kind === "checking"} onClick={check}>
+                {upd.kind === "checking" ? "Checking…" : "Check for updates"}
+              </GlassButton>
+            </div>
+            {upd.kind === "latest" && <div className="set-upd-msg ok">You’re up to date (v{upd.tag})</div>}
+            {upd.kind === "newer" && (
+              <div className="set-upd-msg newer">This build (v{ver}) is newer than the latest public release (v{upd.tag}); it is an unreleased test build and needs no update</div>
             )}
-            <div className="set-upd-btns">
-              {canDownload && (
-                <button className="btn-mini primary" onClick={startDownload}>Download update</button>
+            {upd.kind === "found" && (
+              <div className="set-upd-msg found">
+                <span>Update available: v{upd.tag}</span>
+                {!canDownload && (
+                  <span className="set-upd-note">
+                    {!asset
+                      ? "This release has no installer for this platform."
+                      : !asset.sha256_available
+                        ? "This release publishes no checksum, so the app cannot verify a download. Open the release page to get it manually."
+                        : "This build could not verify a maintainer signature. In-app installation is disabled."}
+                  </span>
+                )}
+                <div className="set-upd-btns">
+                  {canDownload && (
+                    <GlassButton material="tinted" className="glass-primary" onClick={startDownload}>Download update</GlassButton>
+                  )}
+                  <GlassButton onClick={() => api.openReleasePage().catch((e) => showToast(errorMessage(e)))}>
+                    Open release page
+                  </GlassButton>
+                </div>
+              </div>
+            )}
+            {upd.kind === "downloading" && (
+              <div className="set-upd-msg found">
+                <span>
+                  Downloading v{upd.tag} … {upd.total ? Math.min(99, Math.round(((upd.got ?? 0) / upd.total) * 100)) : 0}%
+                </span>
+                <div className="set-upd-bar">
+                  <div style={{ width: `${upd.total ? Math.min(100, ((upd.got ?? 0) / upd.total) * 100) : 0}%` }} />
+                </div>
+              </div>
+            )}
+            {upd.kind === "ready" && (
+              <div className="set-upd-msg found">
+                <span>v{upd.tag} downloaded and verified</span>
+                <div className="set-upd-btns">
+                  <GlassButton material="tinted" className="glass-primary" disabled={installing} onClick={install}>
+                    {installing ? "Starting…" : installLabel}
+                  </GlassButton>
+                </div>
+                <span className="set-upd-note">
+                  {info?.install_mode === "open_package"
+                    ? "Opens the disk image; drag The Only SSH into Applications to finish. Your connections, credentials and preferences are kept."
+                    : "Quietly removes the old version, installs to the chosen folder (by default the current install location) and starts the new one. Your connections, credentials and preferences are kept."}
+                </span>
+              </div>
+            )}
+            {upd.kind === "error" && <div className="set-upd-msg err">Update failed: {upd.msg}</div>}
+            <div className="set-upd-paths">
+              <div className="set-path-row">
+                <span className="set-path-label">Update download folder</span>
+                <span className="set-path-val" title={updDir || "Temporary folder (The Only SSH-update)"}>{updDir || "Default: temporary folder (The Only SSH-update)"}</span>
+                <GlassButton onClick={() => pickDir("linuxssh.updDir", setUpdDir)}>Choose folder</GlassButton>
+                {updDir && <GlassButton onClick={() => resetDir("linuxssh.updDir", setUpdDir)}>Reset</GlassButton>}
+              </div>
+              {isWindows() && (
+                <div className="set-path-row">
+                  <span className="set-path-label">Install folder</span>
+                  <span className="set-path-val" title={instDir || "Current install location"}>{instDir || "Default: current install location"}</span>
+                  <GlassButton onClick={() => pickDir("linuxssh.instDir", setInstDir)}>Choose folder</GlassButton>
+                  {instDir && <GlassButton onClick={() => resetDir("linuxssh.instDir", setInstDir)}>Reset</GlassButton>}
+                </div>
               )}
-              <button className="btn-mini" onClick={() => api.openReleasePage().catch((e) => showToast(errorMessage(e)))}>
-                Open release page
-              </button>
             </div>
-          </div>
-        )}
-        {upd.kind === "downloading" && (
-          <div className="set-upd-msg found">
-            <span>
-              Downloading v{upd.tag} … {upd.total ? Math.min(99, Math.round(((upd.got ?? 0) / upd.total) * 100)) : 0}%
-            </span>
-            <div className="set-upd-bar">
-              <div style={{ width: `${upd.total ? Math.min(100, ((upd.got ?? 0) / upd.total) * 100) : 0}%` }} />
-            </div>
-          </div>
-        )}
-        {upd.kind === "ready" && (
-          <div className="set-upd-msg found">
-            <span>v{upd.tag} downloaded and verified</span>
-            <div className="set-upd-btns">
-              <button className="btn-mini primary" disabled={installing} onClick={install}>
-                {installing ? "Starting…" : installLabel}
-              </button>
-            </div>
-            <span className="set-upd-note">
-              {info?.install_mode === "open_package"
-                ? "Opens the disk image; drag The Only SSH into Applications to finish. Your connections, credentials and preferences are kept."
-                : "Quietly removes the old version, installs to the chosen folder (by default the current install location) and starts the new one. Your connections, credentials and preferences are kept."}
-            </span>
-          </div>
-        )}
-        {upd.kind === "error" && <div className="set-upd-msg err">Update failed: {upd.msg}</div>}
-        <div className="set-upd-paths">
-          <div className="set-path-row">
-            <span className="set-path-label">Update download folder</span>
-            <span className="set-path-val" title={updDir || "Temporary folder (The Only SSH-update)"}>{updDir || "Default: temporary folder (The Only SSH-update)"}</span>
-            <button className="btn-mini" onClick={() => pickDir("linuxssh.updDir", setUpdDir)}>Choose folder</button>
-            {updDir && <button className="btn-mini" onClick={() => resetDir("linuxssh.updDir", setUpdDir)}>Reset</button>}
-          </div>
-          {isWindows() && (
-            <div className="set-path-row">
-              <span className="set-path-label">Install folder</span>
-              <span className="set-path-val" title={instDir || "Current install location"}>{instDir || "Default: current install location"}</span>
-              <button className="btn-mini" onClick={() => pickDir("linuxssh.instDir", setInstDir)}>Choose folder</button>
-              {instDir && <button className="btn-mini" onClick={() => resetDir("linuxssh.instDir", setInstDir)}>Reset</button>}
-            </div>
-          )}
-        </div>
-        <div className="set-hint">Updates come from GitHub Releases. In-app updates require a trusted maintainer signature and a matching SHA-256 checksum. Downloaded installers stay in the chosen folder.</div>
+            <div className="set-hint">Updates come from GitHub Releases. In-app updates require a trusted maintainer signature and a matching SHA-256 checksum. Downloaded installers stay in the chosen folder.</div>
 
-        </>}
-        </div>
-        <div className="modal-btns">
-          <button className="btn-primary" onClick={onClose}>Done</button>
+          </section>}
+        </PanelScroll>
+        <div className="modal-btns glass-ui">
+          <GlassButton material="tinted" className="glass-primary" onClick={onClose}>Done</GlassButton>
         </div>
       </div>
     </div>

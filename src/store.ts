@@ -4,6 +4,7 @@ import * as api from "./api";
 import { errorMessage, toAppError, type AppError } from "./errors";
 import { discardPending, normalizeGroup } from "./util";
 import { sessionEndpoint, sessionRoute } from "./sessionSafety";
+import { createProgress } from "./connectionProgress";
 import type {
   AcceptedKey,
   CloseReason,
@@ -58,7 +59,14 @@ export interface HostKeyPrompt {
   options: ConnectOptions;
 }
 
-export interface ConnectOptions {
+export interface ConnectionLaunch {
+  /** An interactive connection can reveal the new session in a view transition. */
+  reveal?: (publish: () => void, origin?: { x: number; y: number }) => Promise<void>;
+  /** Restore and recent host launches return to the selected profile on failure. */
+  origin?: { x: number; y: number };
+}
+
+export interface ConnectOptions extends ConnectionLaunch {
   /** Switch to an already connected tab of the same host instead of opening another one (default). */
   reuse?: boolean;
   replaceId?: string;
@@ -105,14 +113,14 @@ interface Store {
   connectionError: { hostId: string; error: AppError; options: ConnectOptions } | null;
   snippets: Snippet[];
   workspaces: Workspace[];
-  restoring: { workspace: Workspace; opened: string[] } | null;
+  restoring: { workspace: Workspace; opened: string[]; launch?: ConnectionLaunch; progress: ReturnType<typeof createProgress> } | null;
   openTool(tool: Tool | null): void;
   toggleSidebar(): void;
   splitPane(axis: Axis, hostId?: string): void;
   resizePane(branch: Branch, ratio: number): void;
   dropPane(sid: string, wholeTab: boolean, drop: PaneDrop): boolean;
   detachPane(sid: string): void;
-  restore(workspace: Workspace): void;
+  restore(workspace: Workspace, launch?: ConnectionLaunch): void;
   restoreNext(sid?: string): void;
   saveLibrary(key: "snippets", items: Snippet[]): boolean;
   saveLibrary(key: "workspaces", items: Workspace[]): boolean;
@@ -124,8 +132,8 @@ interface Store {
   transfers: Transfer[];
   dialog: DialogState | null;
   hostKey: HostKeyPrompt | null;
-  /** Connections being made right now, keyed by the tab they replace or by `host:<id>`. */
-  connecting: string[];
+  /** Only one foreground connection can own the progress card and prompts. */
+  connecting: { hostId: string; replaceId?: string; origin?: ConnectionLaunch["origin"]; progress: ReturnType<typeof createProgress> } | null;
   toast: string | null;
   split: number;
   sidebarWidth: number;
@@ -240,13 +248,13 @@ export const useStore = create<Store>((set, get) => ({
   detachPane(sid) {
     get().dropPane(sid, false, { kind: "tab", index: get().tabs.length });
   },
-  restore(workspace) {
-    if (get().restoring || get().connecting.length) return;
+  restore(workspace, launch) {
+    if (get().restoring || get().connecting) return;
     if (workspace.panes.some(p => p.hostId !== "@local" && !get().hosts.some(h => h.id === p.hostId))) {
       get().showToast("A host in this workspace has been deleted. Save a new layout to replace it.");
       return;
     }
-    set({ restoring: { workspace, opened: [] }, tool: null, view: "terminal" });
+    set({ restoring: { workspace, opened: [], launch, progress: createProgress() }, tool: null, view: "terminal" });
     get().restoreNext();
   },
   // Only advance after a successful connection, including any host-key and
@@ -267,8 +275,9 @@ export const useStore = create<Store>((set, get) => ({
       }));
       return;
     }
-    set({ restoring: { workspace, opened } });
+    set({ restoring: { ...state, opened } });
     void get().connect(pane.hostId, undefined, {
+      ...state.launch,
       reuse: false, restoring: true, path: pane.path, cwd: pane.cwd,
       split: pane.split && { ...pane.split, from: opened[pane.split.from] },
     });
@@ -291,7 +300,7 @@ export const useStore = create<Store>((set, get) => ({
   transfers: [],
   dialog: null,
   hostKey: null,
-  connecting: [],
+  connecting: null,
   toast: null,
   split: 52,
   sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 272,
@@ -379,8 +388,13 @@ export const useStore = create<Store>((set, get) => ({
     if (get().restoring && !opts.restoring) return false;
     const existing = get().sessions.find((x) => x.hostId === hostId && x.connected);
     if (reuse && !replaceId && existing && !password) {
-      get().setActive(existing.id);
-      set({ dialog: null, connectionError: null });
+      const activate = () => {
+        if (!get().sessions.some(s => s.id === existing.id)) return;
+        get().setActive(existing.id);
+        set({ dialog: null, connectionError: null });
+      };
+      if (opts.origin && opts.reveal && existing.id !== get().activeId) await opts.reveal(activate, opts.origin);
+      else activate();
       return true;
     }
     const host = get().hosts.find((h) => h.id === hostId);
@@ -393,13 +407,13 @@ export const useStore = create<Store>((set, get) => ({
       return false;
     }
     // Only one connection can own a host-key or credential sheet at a time.
-    const key = replaceId ?? `host:${hostId}`;
-    if (get().connecting.length || previous?.retry?.running) return false;
+    if (get().connecting || previous?.retry?.running) return false;
     if (previous && !opts.automatic) get().patchSession(previous.id, { retry: undefined });
     const local = hostId === "@local";
     const retry = previous?.retry;
     if (opts.automatic && (!previous || !retry || previous.connected)) return false;
-    const attempt = [key];
+    const restore = opts.restoring ? get().restoring : null;
+    const attempt = { hostId, replaceId, origin: opts.origin, progress: restore?.progress ?? createProgress() };
     pendingRoutes.add(route);
     const runningRetry = opts.automatic && retry ? { ...retry, running: true } : undefined;
     if (runningRetry && previous) {
@@ -412,56 +426,80 @@ export const useStore = create<Store>((set, get) => ({
     let connectedId: string | undefined;
     try {
       const r = local ? await api.openLocal() : await api.connectHost(hostId, password, 80, 24, accept, opts.acceptFor, opts.hopPasswords);
-      if (!currentAttempt() || (replaceId && !get().sessions.some((x) => x.id === replaceId))) {
-        // The tab was closed while the connection was being made: do not bring it back
-        discardPending(r.session_id);
-        earlyClosed.delete(r.session_id);
-        api.disconnect(r.session_id).catch(() => {});
-        return false;
+      // One card and one reveal for the whole layout, even when its last
+      // pane is a split or a local shell.
+      const lastPane = restore && restore.opened.length + 1 === restore.workspace.panes.length;
+      const ready = () => currentAttempt() && !earlyClosed.has(r.session_id)
+        && (!restore || restore.opened.every(id => get().sessions.some(s => s.id === id && s.connected)));
+      if (!opts.automatic && !get().dialog && (lastPane || (!restore && !local)) && ready()) {
+        await attempt.progress.finish(ready, !!opts.origin);
       }
-      const { sessions, activeId } = get();
-      const docked = sessions.some(s => s.id === activeId && s.fileMode === "dock");
-      const session: SessionInfo = {
-        id: r.session_id, local,
-        hostId: r.host_id,
-        title: get().hosts.find(h => h.id === r.host_id)?.name || r.title,
-        latency: r.latency_ms,
-        connected: true,
-        restoreCwd: opts.cwd,
-        fileMode: local ? "hidden" : previous?.fileMode ?? (docked ? "dock" : "hidden"),
-        showHidden: previous?.showHidden, fileSplit: previous?.fileSplit, follow: previous?.follow,
+      if (opts.origin && host && currentAttempt() && earlyClosed.has(r.session_id)) {
+        const closed = earlyClosed.get(r.session_id)!;
+        earlyClosed.delete(r.session_id);
+        discardPending(r.session_id);
+        api.disconnect(r.session_id).catch(() => {});
+        throw { kind: "session_closed", message: closed.message || "The connection closed before the terminal opened." };
+      }
+      const shouldReveal = restore ? lastPane && opts.origin : !local && !opts.split;
+      const reveal = shouldReveal && !opts.automatic && !replaceId && ready() && opts.reveal;
+      const publish = () => {
+        if (!currentAttempt() || (replaceId && !get().sessions.some((x) => x.id === replaceId))) {
+          // The tab was closed while the connection was being made: do not bring it back
+          discardPending(r.session_id);
+          earlyClosed.delete(r.session_id);
+          api.disconnect(r.session_id).catch(() => {});
+          return;
+        }
+        const { sessions, activeId } = get();
+        const docked = sessions.some(s => s.id === activeId && s.fileMode === "dock");
+        const session: SessionInfo = {
+          id: r.session_id, local,
+          hostId: r.host_id,
+          title: get().hosts.find(h => h.id === r.host_id)?.name || r.title,
+          latency: r.latency_ms,
+          connected: true,
+          restoreCwd: opts.cwd,
+          fileMode: local ? "hidden" : previous?.fileMode ?? (docked ? "dock" : "hidden"),
+          showHidden: previous?.showHidden, fileSplit: previous?.fileSplit, follow: previous?.follow,
+        };
+        set((s) => {
+          const at = replaceId ? s.sessions.findIndex((x) => x.id === replaceId) : -1;
+          const sessions =
+            at >= 0 ? s.sessions.map((x, i) => (i === at ? session : x)) : [...s.sessions, session];
+          const files = { ...s.files };
+          if (replaceId) delete files[replaceId];
+          if (!local) files[session.id] = { path, entries: [], loading: true, error: null };
+          const tabs = addPane(s.tabs, session.id, opts.split, replaceId);
+          if (opts.automatic) return { sessions, tabs, files, activeId: s.activeId === replaceId ? session.id : s.activeId };
+          return { sessions, tabs,
+            ...(reveal ? { connecting: null } : {}),
+            activeId: session.id, dialog: null, files, view: "terminal", finding: false, reveal: null };
+        });
+        connectedId = session.id;
+        if (reveal && restore) get().restoreNext(session.id);
       };
-      set((s) => {
-        const at = replaceId ? s.sessions.findIndex((x) => x.id === replaceId) : -1;
-        const sessions =
-          at >= 0 ? s.sessions.map((x, i) => (i === at ? session : x)) : [...s.sessions, session];
-        const files = { ...s.files };
-        if (replaceId) delete files[replaceId];
-        if (!local) files[session.id] = { path, entries: [], loading: true, error: null };
-        const tabs = addPane(s.tabs, session.id, opts.split, replaceId);
-        if (opts.automatic) return { sessions, tabs, files, activeId: s.activeId === replaceId ? session.id : s.activeId };
-        return { sessions, tabs,
-          activeId: session.id, dialog: null, files, view: "terminal", finding: false, reveal: null };
-      });
+      if (reveal) await reveal(publish, opts.origin);
+      else publish();
+      if (!connectedId) return false;
       if (replaceId) {
         discardPending(replaceId);
         api.disconnect(replaceId).catch(() => {});
       }
-      const early = earlyClosed.get(session.id);
+      const early = earlyClosed.get(connectedId);
       if (early) {
-        earlyClosed.delete(session.id);
-        get().markClosed(session.id, early.reason, early.message);
+        earlyClosed.delete(connectedId);
+        get().markClosed(connectedId, early.reason, early.message);
         // Nothing can be listed on a connection that is already closed
         set((s) => ({
           files: {
             ...s.files,
-            [session.id]: { path: ".", entries: [], loading: false, error: "The connection was closed" },
+            [r.session_id]: { path: ".", entries: [], loading: false, error: "The connection was closed" },
           },
         }));
       } else if (!local) {
-        get().listFiles(session.id, path);
+        get().listFiles(connectedId, path);
       }
-      connectedId = session.id;
       return true;
     } catch (e) {
       if (!currentAttempt()) return false;
@@ -479,6 +517,15 @@ export const useStore = create<Store>((set, get) => ({
       const d = err.details ?? {};
       const hop = get().hosts.find(h => h.id === d.hop_id);
       const options = { ...opts, accept: undefined, acceptFor: hop?.id ?? hostId };
+      // Host verification and missing credentials are intermediate steps.
+      // A failed launch, however, can be corrected in the selected profile.
+      if (opts.origin && host && !["host_key_unknown", "host_key_changed", "password_required"].includes(err.kind)
+          && !(hop && err.kind === "auth_failed")) {
+        const editable = { ...options, acceptFor: undefined, hopPasswords: undefined };
+        set({ dialog: { mode: "edit", host, options: editable },
+          connectionError: { hostId, error: err, options: editable } });
+        return false;
+      }
       switch (err.kind) {
         case "host_key_unknown":
         case "host_key_changed":
@@ -521,7 +568,7 @@ export const useStore = create<Store>((set, get) => ({
         get().patchSession(previous.id, { retry });
       }
       if (get().connecting === attempt) {
-        set({ connecting: [] });
+        set({ connecting: null });
         if (opts.restoring && connectedId) get().restoreNext(connectedId);
       }
     }
@@ -530,7 +577,7 @@ export const useStore = create<Store>((set, get) => ({
   stopWaiting() {
     // The blocking SSH call can finish after dismissal. Its result will be
     // disconnected above and cannot consume a subsequent attempt's prompt.
-    set({ connecting: [], restoring: null, connectionError: null, dialog: null });
+    set({ connecting: null, restoring: null, connectionError: null, dialog: null });
   },
 
   reconnect(sid) {

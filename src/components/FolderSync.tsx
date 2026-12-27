@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -96,9 +97,9 @@ export default function FolderSync() {
     <section className="modal ops" role="dialog" aria-label="Folder Sync">
       <header className="op-line">
         <h2>Folder Sync</h2>
-        <button className="icon-btn" disabled={busy} title="Close folder sync" onClick={() => openTool(null)}>
+        <AppButton className="icon-btn" disabled={busy} title="Close folder sync" onClick={() => openTool(null)}>
           <X size={18} />
-        </button>
+        </AppButton>
       </header>
       <small>
         Choose iCloud Drive or another shared folder. Publish and apply changes manually on each computer. Anyone
@@ -108,7 +109,7 @@ export default function FolderSync() {
         <div className="op-line">
           <b>{folder || "Sync is off"}</b>
           {folder && (
-            <button
+            <AppButton
               className="btn-ghost"
               disabled={busy}
               onClick={() => {
@@ -120,11 +121,11 @@ export default function FolderSync() {
               }}
             >
               Disconnect
-            </button>
+            </AppButton>
           )}
-          <button className="btn-ghost" disabled={busy} onClick={choose}>
+          <AppButton className="btn-ghost" disabled={busy} onClick={choose}>
             Choose Folder
-          </button>
+          </AppButton>
         </div>
         <small>
           Includes theme, sidebar width, editor preference and {profiles.length} direct host profiles. Excludes
@@ -141,9 +142,9 @@ export default function FolderSync() {
                   ? "No shared file yet"
                   : "Shared file"}
             </b>
-            <button className="btn-ghost" disabled={busy} onClick={() => exchange(folder)}>
+            <AppButton className="btn-ghost" disabled={busy} onClick={() => exchange(folder)}>
               Refresh
-            </button>
+            </AppButton>
           </div>
           {snapshot && (
             <>
@@ -172,21 +173,21 @@ export default function FolderSync() {
           {confirm && <b>Replace the shared file with this computer’s profiles and preferences?</b>}
           <div className="op-line">
             {confirm ? (
-              <button className="btn-ghost" onClick={() => setConfirm(false)}>
+              <AppButton className="btn-ghost" onClick={() => setConfirm(false)}>
                 Cancel
-              </button>
+              </AppButton>
             ) : (
-              <button disabled={!snapshot || busy || !!hostsError} className="btn-ghost" onClick={apply}>
+              <AppButton disabled={!snapshot || busy || !!hostsError} className="btn-ghost" onClick={apply}>
                 Apply to This Computer
-              </button>
+              </AppButton>
             )}
-            <button
+            <AppButton
               disabled={busy || snapshot === undefined || !!hostsError}
               className="btn-primary"
               onClick={() => (snapshot && !confirm ? setConfirm(true) : exchange(folder, true))}
             >
               {confirm ? "Replace File" : "Publish to Folder"}
-            </button>
+            </AppButton>
           </div>
         </>
       )}

@@ -1,0 +1,30 @@
+.titlebar .glass-ui .tb-tab-add {
+  width: 40px;
+  height: 40px;
+  border-width: 0;
+  padding: 0;
+}
+.titlebar .glass-ui .tb-tab-add svg { width: 21px; height: 21px; }
+
+.titlebar .tb-files-tools { display: flex; flex: none; }
+.titlebar .tb-files-tools [role=toolbar] { padding: 3px; }
+.titlebar .tb-files-tools button { padding-inline: 10px; font-size: 15px; font-weight: 500; }
+.titlebar .tb-files-tools button[aria-haspopup] { padding-inline: 5px; }
+.titlebar .tb-files-tools button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.titlebar .tb-files-tools button[aria-pressed] svg { width: 18px; height: 18px; }
+@media (max-width: 1080px) {
+  .titlebar .tb-files-tools .tb-sftp-caption { display: none; }
+  .titlebar .tb-files-tools button[aria-pressed] { padding-inline: 5px; }
+}
+
+/* Keep the glass canvas free to reach its trigger when a long host list scrolls. */
+.tb-menu[data-glass-popup] { width: 340px; }
+.tb-menu[data-glass-popup] [data-glass-list] {
+  max-height: min(460px, calc(100vh - 112px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+:is(.tb-menu, .tb-files-menu)[data-glass-popup] [role=menuitem] { flex: none; height: 44px; }
+.tb-menu [role=menuitem] .tb-menu-addr { font-size: 13px; }
+.tb-menu [role=menuitem] .dot { flex: none; }

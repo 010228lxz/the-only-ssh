@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 export async function broadcastNotifications(page, preview) {
   const title = name => page.getByTitle(name, { exact:true });
+  const radio = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", {name, exact:true});
   const calls = cmd => page.evaluate(cmd => window.calls.filter(c => c.cmd === cmd), cmd);
   const notices = () => calls("plugin:notification|notify");
@@ -32,7 +33,7 @@ export async function broadcastNotifications(page, preview) {
   const checks = dialog.getByRole("checkbox");
   const review = button("Review command");
   const send = button("Send to 2 terminals");
-  await button("Broadcast").click();
+  await radio("Broadcast").click();
   assert.equal(await checks.count(), 3);
   assert.equal(await checks.first().isChecked(), false);
   await button("Select all").click();
@@ -45,7 +46,7 @@ export async function broadcastNotifications(page, preview) {
   await review.click();
   await page.keyboard.press("Escape");
   assert.deepEqual(await calls("term_write"), []);
-  await button("Broadcast").click();
+  await radio("Broadcast").click();
   await checks.first().check();
   await checks.nth(1).check();
   await command.fill("uptime");
@@ -65,7 +66,7 @@ export async function broadcastNotifications(page, preview) {
       cmd === "term_write" && args.sessionId === "demo2" ?
         Promise.reject(new Error("Write failed")) : invoke(cmd, args, options);
   });
-  await button("Broadcast").click();
+  await radio("Broadcast").click();
   await command.fill("hostname");
   await checks.first().check();
   await checks.nth(1).check();
@@ -74,7 +75,7 @@ export async function broadcastNotifications(page, preview) {
   await dialog.getByText("Failed", {exact:true}).waitFor();
   await dialog.getByText("Sent", {exact:true}).waitFor();
   await button("Done").click();
-  await button("Broadcast").click();
+  await radio("Broadcast").click();
   await command.fill("whoami");
   await checks.first().check();
   await checks.nth(1).check();
@@ -94,8 +95,8 @@ export async function broadcastNotifications(page, preview) {
   const sample = async cpu => page.evaluate(cpu =>
     window.emit("monitor:stats", {session_id:"demo",stats:{...window.stats, cpu}}), cpu);
   await connect();
-  await button("Server Tools").click();
-  await button("Alerts").click();
+  await radio("Server Tools").click();
+  await radio("Alerts").click();
   await page.getByLabel("CPU threshold").fill("85");
   await button("Save Alerts").click();
   await page.evaluate(() => {window.notificationPermission = "denied";});
@@ -116,8 +117,8 @@ export async function broadcastNotifications(page, preview) {
   await button("Send test").click();
   await page.getByText("Desktop alerts unavailable").waitFor();
   await connect();
-  await button("Server Tools").click();
-  await button("Alerts").click();
+  await radio("Server Tools").click();
+  await radio("Alerts").click();
   assert(await disconnect.isChecked());
   await limits.uncheck();
   await page.keyboard.press("Escape");
@@ -133,8 +134,8 @@ export async function broadcastNotifications(page, preview) {
   await lost("demo", "user");
   assert.deepEqual(await notices(), []);
   await connect();
-  await button("Server Tools").click();
-  await button("Alerts").click();
+  await radio("Server Tools").click();
+  await radio("Alerts").click();
   await disconnect.uncheck();
   await page.keyboard.press("Escape");
   await lost("demo");

@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useRef, useState } from "react";
 import { Check, Radio, X } from "lucide-react";
 import { termWrite } from "../api";
@@ -74,7 +75,7 @@ export default function Broadcast() {
     <header>
       <Radio size={21} />
       <h2>{results ? "Broadcast results" : review ? "Review broadcast" : "Broadcast command"}</h2>
-      <button className="icon-btn" title="Close broadcast" onClick={close}><X size={18} /></button>
+      <AppButton className="icon-btn" title="Close broadcast" onClick={close}><X size={18} /></AppButton>
     </header>
     {review ? <pre dir="ltr">{review.text}</pre> : <label>Command
       <textarea aria-label="Command" autoFocus spellCheck={false} placeholder="uptime"
@@ -83,10 +84,10 @@ export default function Broadcast() {
     {invalid && <p role="alert">Use one line without control characters or invisible formatting.</p>}
     <div className="broadcast-heading">
       <b>SSH terminals</b>
-      {!review && available.length > 1 && <button className="btn-ghost" onClick={() =>
+      {!review && available.length > 1 && <AppButton className="btn-ghost" onClick={() =>
         setSelection(selected.length === available.length ? [] : available.map(t => t.id))}>
         {selected.length === available.length ? "Clear selection" : "Select all"}
-      </button>}
+      </AppButton>}
     </div>
     <div className="broadcast-targets">
       {targets.map(t => <label key={t.id}>
@@ -105,16 +106,16 @@ export default function Broadcast() {
       <p>{review ? "This sends the command and presses Enter in each listed terminal. Check that every shell is at an empty prompt."
         : "Choose at least two connected SSH terminals. You’ll review the command before sending."}</p>}
     <footer>
-      {results ? <button className="btn-primary" onClick={close}>Done</button> :
+      {results ? <AppButton className="btn-primary" onClick={close}>Done</AppButton> :
         review ? <>
-          <button className="btn-ghost" autoFocus disabled={sending} onClick={() => setReview(undefined)}>Back</button>
-          <button className="btn-primary" disabled={sending || changed} onClick={e => {
+          <AppButton className="btn-ghost" autoFocus disabled={sending} onClick={() => setReview(undefined)}>Back</AppButton>
+          <AppButton className="btn-primary" disabled={sending || changed} onClick={e => {
             if (e.detail <= 1) void confirm();
-          }}>{sending ? "Sending…" : "Send to " + targets.length + " terminals"}</button>
+          }}>{sending ? "Sending…" : "Send to " + targets.length + " terminals"}</AppButton>
         </> : <>
-          <button className="btn-ghost" onClick={close}>Cancel</button>
-          <button className="btn-primary" disabled={!command.trim() || invalid || selected.length < 2}
-            onClick={() => setReview({ text: command, targets: selected })}>Review command</button>
+          <AppButton className="btn-ghost" onClick={close}>Cancel</AppButton>
+          <AppButton className="btn-primary" disabled={!command.trim() || invalid || selected.length < 2}
+            onClick={() => setReview({ text: command, targets: selected })}>Review command</AppButton>
         </>}
     </footer>
   </section>;

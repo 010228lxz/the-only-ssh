@@ -1,3 +1,4 @@
+import { AppButton } from "./AppButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -58,15 +59,15 @@ export default function ConflictDialog({ prompt }: { prompt: ConflictPrompt }) {
           {more > 0 && <li className="conflict-more">…and {more} more</li>}
         </ul>
         <div className="modal-btns">
-          <button className="btn-ghost" ref={cancel} onClick={() => prompt.resolve("cancel")}>Cancel</button>
+          <AppButton className="btn-ghost" ref={cancel} onClick={() => prompt.resolve("cancel")}>Cancel</AppButton>
           {prompt.allowSkip && (
-            <button className="btn-ghost" onClick={() => prompt.resolve("skip")}>
+            <AppButton className="btn-ghost" onClick={() => prompt.resolve("skip")}>
               {prompt.skipLabel ?? "Skip existing"}
-            </button>
+            </AppButton>
           )}
-          <button className="btn-primary" onClick={() => prompt.resolve("overwrite")}>
+          <AppButton className="btn-primary" onClick={() => prompt.resolve("overwrite")}>
             {prompt.overwriteLabel ?? "Overwrite"}
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>,

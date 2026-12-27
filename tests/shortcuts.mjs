@@ -6,7 +6,7 @@ export async function shortcuts(page) {
   const edit = name => button("Change " + name);
   const settings = async () => {
     await page.getByTitle("Settings", { exact: true }).click();
-    await button("Shortcuts").click();
+    await page.getByRole("radio", { name: "Shortcuts", exact: true }).click();
   };
   const menuHints = () => page.evaluate(() => window.calls.filter(c => c.cmd === "set_font_menu_shortcuts").at(-1)?.shortcuts);
   const size = () => page.evaluate(() => Number(localStorage.getItem("linuxssh.fontSize") ?? 16));
@@ -61,7 +61,7 @@ export async function shortcuts(page) {
   await press("Meta+k");
   assert.equal(await page.locator(".palette").count(), 0);
   await press("Meta+Shift+p");
-  await page.getByLabel("Search commands").waitFor();
+  await page.getByRole("combobox", { name: "Search commands" }).waitFor();
   await press("Escape");
   await settings();
   await button("Reset all").click();

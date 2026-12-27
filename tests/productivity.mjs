@@ -6,7 +6,7 @@ export async function productivity(page, shot) {
   const button = name => page.getByRole("button", { name, exact: true });
   const cmd = async (query, expected = query) => {
     await press("Meta+k");
-    const input = page.getByLabel("Search commands");
+    const input = page.getByRole("combobox", { name: "Search commands" });
     await input.fill(query);
     await page.getByRole("option").filter({ hasText: expected }).first().click();
   };
@@ -99,7 +99,7 @@ export async function productivity(page, shot) {
   await page.locator(".crumb.current").getByText("atlas").waitFor();
   if (shot) {
     await press("Meta+k");
-    await page.getByLabel("Search commands").fill("split");
+    await page.getByRole("combobox", { name: "Search commands" }).fill("split");
     await page.getByRole("option").first().waitFor();
     await page.mouse.move(0, 0);
     await shot("commands");
@@ -206,7 +206,7 @@ export async function productivity(page, shot) {
   await press("Control+c");
   assert.deepEqual((await writes()).map(c => c.data), ["\x0b", "\x06", "\x03"]);
   await press("Control+Shift+k");
-  await page.getByLabel("Search commands").waitFor();
+  await page.getByRole("combobox", { name: "Search commands" }).waitFor();
   await press("Escape");
   await press("Control+Shift+f");
   await find.waitFor();

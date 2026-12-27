@@ -1,3 +1,5 @@
+import { AppButton } from "./AppButton";
+import { GlassTabs } from "./liquid-glass/glass-tabs";
 import { useEffect, useState, useRef } from "react";
 import { Bell, Box, Cable, FileText, RefreshCw, Settings2, X } from "lucide-react";
 import { useStore } from "../store";
@@ -8,17 +10,27 @@ import type { SessionInfo } from "../types";
 import { sessionTitle } from "../util";
 import { serverCommand, type AdminTab } from "../admin";
 import LogViewer from "./LogViewer";
+import PanelScroll from "./PanelScroll";
 import Tunnels from "./Tunnels";
 
 const pages = { Tunnels: Cable, Docker: Box, Services: Settings2, Alerts: Bell };
 type Page = keyof typeof pages;
+const sections = (Object.keys(pages) as Page[]).map(value => {
+  const Icon = pages[value];
+  return { value, label: value, icon: <Icon /> };
+});
+
 export default function Operations({ sid, page = "Tunnels" }: { sid: string; page?: Page }) {
   const [tab, setTab] = useState(page);
+  const navigation = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    navigation.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
+  }, []);
   const { sessions, openTool, hosts } = useStore();
   const item = sessions.find((s) => s.id === sid);
   const host = hosts.find((h) => h.id === item?.hostId);
   return (
-    <section className="modal ops" role="dialog" aria-label="Server Tools">
+    <section className="modal ops" role="dialog" aria-label="Server Tools" aria-modal="true">
       <header className="op-line">
         <div>
           <h2>Server Tools</h2>
@@ -26,30 +38,25 @@ export default function Operations({ sid, page = "Tunnels" }: { sid: string; pag
             {item && sessionTitle(sessions, item)} {host && ` · ${host.username}@${host.host}:${host.port}`}
           </small>
         </div>
-        <button className="icon-btn" title="Close server tools" onClick={() => openTool(null)}>
+        <AppButton className="icon-btn" title="Close server tools" onClick={() => openTool(null)}>
           <X size={18} />
-        </button>
+        </AppButton>
       </header>
       {item?.connected && !item.local ? (
         <>
-          <div className="op-tabs">
-            {(Object.keys(pages) as Page[]).map((name) => {
-              const Icon = pages[name];
-              return (
-                <button key={name} aria-pressed={name === tab} onClick={() => setTab(name)}>
-                  <Icon size={16} />
-                  {name}
-                </button>
-              );
-            })}
+          <div className="glass-ui" ref={navigation}>
+            <GlassTabs aria-label="Server tools sections" size="lg" surface="hybrid" className="op-tabs"
+              options={sections} value={tab} onValueChange={setTab} />
           </div>
-          {tab === "Alerts" ? (
-            <Alerts session={item} />
-          ) : tab === "Tunnels" ? (
-            <Tunnels key={sid} sid={sid} />
-          ) : (
-            <Manager key={sid + tab} sid={sid} tab={tab} />
-          )}
+          <PanelScroll className="op-content" key={tab}>
+            {tab === "Alerts" ? (
+              <Alerts session={item} />
+            ) : tab === "Tunnels" ? (
+              <Tunnels key={sid} sid={sid} />
+            ) : (
+              <Manager key={sid} sid={sid} tab={tab} />
+            )}
+          </PanelScroll>
         </>
       ) : (
         <p>This session has ended. Reopen Server Tools from a connected terminal.</p>
@@ -122,9 +129,9 @@ function Manager({ sid, tab }: { sid: string; tab: AdminTab }) {
           placeholder={docker ? "Filter containers" : "Filter systemd services"}
           onChange={(e) => setFilter(e.target.value)}
         />
-        <button className="icon-btn" title="Refresh list" disabled={busy} onClick={() => run()}>
+        <AppButton className="icon-btn" title="Refresh list" disabled={busy} onClick={() => run()}>
           <RefreshCw size={16} />
-        </button>
+        </AppButton>
       </div>
       {error && <div className="form-error">{error}</div>}
       {confirm && (
@@ -132,12 +139,12 @@ function Manager({ sid, tab }: { sid: string; tab: AdminTab }) {
           <b>
             Confirm {confirm.verb} of {confirm.row.name}?
           </b>
-          <button className="btn-ghost" onClick={() => setConfirm(undefined)}>
+          <AppButton className="btn-ghost" onClick={() => setConfirm(undefined)}>
             Cancel
-          </button>
-          <button className="btn-primary" onClick={() => run(confirm.verb.toLowerCase(), confirm.row)}>
+          </AppButton>
+          <AppButton className="btn-primary" onClick={() => run(confirm.verb.toLowerCase(), confirm.row)}>
             Confirm {confirm.verb}
-          </button>
+          </AppButton>
         </div>
       )}
       <div className="op-list">
@@ -152,23 +159,23 @@ function Manager({ sid, tab }: { sid: string; tab: AdminTab }) {
                 <small>{r.detail}</small>
               </div>
               <span className={up ? "op-up" : ""}>{r.state}</span>
-              <button
+              <AppButton quiet
                 disabled={busy}
                 className="icon-btn"
                 title={`View logs for ${r.name}`}
                 onClick={() => { setConfirm(undefined); setLogs(r); }}
               >
                 <FileText size={16} />
-              </button>
+              </AppButton>
               {[up ? "Stop" : "Start", "Restart"].map((verb) => (
-                <button
+                <AppButton quiet
                   key={verb}
                   disabled={busy}
                   className="btn-ghost"
                   onClick={() => setConfirm({ row: r, verb })}
                 >
                   {verb}
-                </button>
+                </AppButton>
               ))}
             </div>
           );
@@ -222,7 +229,7 @@ function Alerts({ session }: { session: SessionInfo }) {
         ))}
         <div className="op-line">
           <small>{message || "Set an in-app alert at 1–100%. Clear a field to disable it."}</small>
-          <button className="btn-primary">Save Alerts</button>
+          <AppButton className="btn-primary">Save Alerts</AppButton>
         </div>
       </form>
       <DesktopAlerts host={hostId} />
