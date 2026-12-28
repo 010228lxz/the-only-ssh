@@ -40,9 +40,11 @@ export default function ConnectDialog() {
   const waiting = useStore(s => !!s.connecting);
   const [form, setForm] = useState<Host>(dialog?.host ?? EMPTY);
   const [password, setPassword] = useState("");
-  const [pendingAction, setPendingAction] = useState<"import" | "primary" | "secondary" | null>(null);
-  const busy = pendingAction !== null;
-  const primary = useRef<HTMLButtonElement>(null);
+  const [action, setAction] = useState<"import" | "save" | "saved" | "connect" | null>(null);
+  const busy = action !== null;
+  const saved = action === "saved";
+  const pending = busy && !saved;
+  const enterAction = useRef<HTMLButtonElement>(null);
   // Enter can fire again before `busy` has re-rendered, so a ref blocks overlapping submits
   const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,21 +81,29 @@ export default function ConnectDialog() {
     setPassword("");
     setShowSecret(false);
     setError(null);
-    setPendingAction(null);
+    setAction(null);
   }, [dialog]);
 
   useEffect(() => {
+    if (!saved || !dialog) return;
+    const timer = window.setTimeout(() => {
+      if (useStore.getState().dialog === dialog) closeDialog();
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [saved, dialog, closeDialog]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!busy && !submitting.current && !e.defaultPrevented && !e.isComposing && e.key === "Escape") closeDialog();
+      if (!pending && !submitting.current && !e.defaultPrevented && !e.isComposing && e.key === "Escape") closeDialog();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeDialog, busy]);
+  }, [closeDialog, pending]);
 
   if (!dialog) return null;
   const authMode = dialog.mode === "auth";
   const editing = dialog.mode === "edit";
-  const primaryLabel = authMode ? "Connect" : editing ? "Save Changes" : "Save and Connect";
+  const connectLabel = authMode ? "Connect" : "Save and Connect";
 
   const set = <K extends keyof Host>(k: K, v: Host[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -133,7 +143,7 @@ export default function ConnectDialog() {
   const importAll = async () => {
     const available = [...hosts];
     let pending = [...cfgEntries];
-    setPendingAction("import");
+    setAction("import");
     try {
       while (pending.length) {
         const deferred = [];
@@ -154,7 +164,7 @@ export default function ConnectDialog() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setPendingAction(null);
+      setAction(null);
     }
   };
 
@@ -168,24 +178,25 @@ export default function ConnectDialog() {
   const submit = async (saveOnly: boolean) => {
     if (submitting.current || busy) throw new Error("Wait for the previous request to finish.");
     submitting.current = true;
+    setAction(saveOnly ? "save" : "connect");
     setShowSecret(false);
     setError(null);
     useStore.setState({ connectionError: null });
+    let completed = false;
     try {
       // The action button treats any resolved promise as success, including
       // false. A declined connection must leave the button ready to retry.
-      const completed = await submitForm(saveOnly);
+      completed = await submitForm(saveOnly);
       if (!completed) throw new Error("The connection could not be completed.");
     } finally {
       submitting.current = false;
-      setPendingAction(null);
+      if (useStore.getState().dialog === dialog) setAction(saveOnly && completed ? "saved" : null);
     }
   };
 
   const submitForm = async (saveOnly: boolean) => {
     if (authMode) {
       if (!password) throw new Error(form.auth === "key" ? "Enter the key passphrase" : "Enter the password");
-      setPendingAction("primary");
       if (dialog.targetId) {
         return connect(dialog.targetId, dialog.targetPassword, {
           ...dialog.options, reveal: revealConnection, hopPasswords: { ...dialog.options?.hopPasswords, [form.id]: password }
@@ -200,16 +211,11 @@ export default function ConnectDialog() {
     }
     if (!form.username.trim()) throw new Error("Enter the username");
     if (form.auth === "key" && !form.key_path?.trim()) throw new Error("Choose a private key file");
-    setPendingAction(editing && !saveOnly ? "secondary" : "primary");
     const groups = [...new Set(hosts.map((h) => h.group))];
     // Only connect_host can store a credential, after successful authentication.
-    const saved = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
-    if (saveOnly) {
-      closeDialog();
-      showToast(`Saved ${saved.name}`);
-      return true;
-    }
-    return connect(saved.id, password || undefined, { reuse: false, ...dialog.options, reveal: revealConnection });
+    const profile = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
+    if (saveOnly) return true;
+    return connect(profile.id, password || undefined, { reuse: false, ...dialog.options, reveal: revealConnection });
   };
 
   const pickKey = async () => {
@@ -244,7 +250,7 @@ export default function ConnectDialog() {
   );
 
   return (
-    <div className="modal-mask connection-mask" onMouseDown={e => !busy && e.target === e.currentTarget && closeDialog()}>
+    <div className="modal-mask connection-mask" onMouseDown={e => !pending && e.target === e.currentTarget && closeDialog()}>
       <section className="modal liquid-surface connection-sheet" data-mode={dialog.mode}
         role="dialog" aria-modal="true" aria-labelledby="connection-title" onPointerMove={followRim}
         onKeyDown={e => {
@@ -252,7 +258,8 @@ export default function ConnectDialog() {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.closest(".field")
               && !e.defaultPrevented && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            if (!e.repeat) primary.current?.click();
+            // Editing with Enter saves the profile without opening a terminal.
+            if (!e.repeat) enterAction.current?.click();
           }
         }}>
         <header className="connection-heading">
@@ -262,7 +269,7 @@ export default function ConnectDialog() {
             {authMode ? <p>{dialog.targetId && <strong>Jump host · </strong>}{form.username}@{form.host}:{form.port}</p>
               : editing && dialog.host && <p>{dialog.host.name}</p>}
           </div>
-          <AppButton aria-label="Close connection editor" className="glass-close" disabled={busy} onClick={closeDialog}>
+          <AppButton aria-label="Close connection editor" className="glass-close" disabled={pending} onClick={closeDialog}>
             <X size={19} />
           </AppButton>
         </header>
@@ -415,16 +422,16 @@ export default function ConnectDialog() {
               onClick={waiting ? useStore.getState().stopWaiting : closeDialog}>
               {waiting ? "Stop Waiting" : "Cancel"}
             </GlassButton>
-            {editing && <GlassButton size="lg" data-connect-trigger="" disabled={busy && pendingAction !== "secondary"}
-              onClick={() => submit(false).catch(submitFailed)}>
-              {pendingAction === "secondary" ? "Connecting…" : "Save and Connect"}
+            {editing && <GlassButton ref={enterAction} size="lg" className="save-changes" aria-live="polite"
+              data-saved={saved || undefined} disabled={!!password || (busy && action !== "save")}
+              onClick={() => submit(true).catch(submitFailed)}>
+              {saved ? "Saved" : action === "save" ? "Saving…" : "Save Changes"}
             </GlassButton>}
-            <GlassActionButton ref={primary} size="lg" material="tinted" className="connection-primary"
-              resetKey={dialog} aria-label={primaryLabel} data-connect-trigger={editing ? undefined : ""}
-              disabled={(busy && pendingAction !== "primary") || (editing && !!password)}
-              onAction={() => submit(editing)} onActionError={submitFailed}
-              pendingLabel={editing ? "Saving…" : "Connecting…"}>
-              {primaryLabel}
+            <GlassActionButton ref={editing ? undefined : enterAction} size="lg" material="tinted" className="connection-primary"
+              resetKey={dialog} aria-label={connectLabel} data-connect-trigger=""
+              disabled={busy && action !== "connect"}
+              onAction={() => submit(false)} onActionError={submitFailed} pendingLabel="Connecting…">
+              {connectLabel}
             </GlassActionButton>
           </div>
         </footer>

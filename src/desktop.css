@@ -1,5 +1,6 @@
 .mac { border-radius: 0; }
-.window-content { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* Oversized glass canvases must not let focus restoration scroll the whole window. */
+.window-content { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: clip; }
 button { color: inherit; font: inherit; }
 button:disabled { opacity: .47; }
 button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -30,7 +31,6 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 .tb-tab-close { margin-left: auto; width: 28px; height: 28px; padding: 0; border-radius: 7px; opacity: .7; }
 .app .monitor-switch { width: auto; padding: 0 12px; gap: 9px; }
 .app .monitor-switch[aria-pressed=true] { background: var(--raised); }
-.section-menu button { min-height: 38px; font-size: 14px; }
 .tb-menu-addr { font-size: 12px; }
 .tx-menu { padding: 8px; border-radius: 14px; }
 .tb-controls { margin-right: -16px; }
@@ -210,16 +210,7 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .editor pre, .editor textarea { background: var(--field); border-radius: 10px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); user-select: text; }
 .editor textarea { min-height: 84px; resize: vertical; }
 .editor .field > span { font-size: 12px; }
-.section-menu {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 12; width: 153px;
-  padding: 5px; border-radius: 13px; font: 13px var(--font);
-}
-.section-menu button {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-  border: 0; border-radius: 8px; background: transparent; padding: 8px 9px;
-}
-.section-menu button:hover, .library-row:hover { background: var(--glass); }
-.section-menu button[aria-pressed=true] { background: var(--accent-soft); }
+.library-row:hover { background: var(--glass); }
 .library-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; }
 .library h4 { font-size: 12px; font-weight: 500; color: var(--text-3); margin: 15px 6px 6px; overflow-wrap: anywhere; }
 .library-row { gap: 2px; border-radius: 9px; font-size: 15px; min-height: 54px; }
@@ -232,15 +223,15 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root, :root[data-theme=dark] { --tint: var(--bg); --sheet: var(--card); --text-2: var(--text); --text-3: var(--text); }
-  .app, .sidebar, .modal, .section-menu, .titlebar, .statusbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .app, .sidebar, .modal, .titlebar, .statusbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 .app :is(.sidebar,.files-card,.mon-wrap,.statusbar,.tx-menu,.line-nums),
 .app :is(.sidebar,.files-card,.mon-wrap) *, .tx-menu { font-variant-numeric: tabular-nums; }
-.app :is(.tb-tab,.tb-switch-btn,.icon-btn,.side-nav > button,.crumb,.file-label,.follow,.ft-row), .section-menu button {
+.app :is(.tb-tab,.tb-switch-btn,.icon-btn,.side-nav > button,.crumb,.file-label,.follow,.ft-row) {
   transition: background-color 160ms ease, box-shadow 160ms ease, color 160ms ease, transform 160ms var(--spring);
 }
-.app :is(.tb-tab,.tb-switch-btn,.icon-btn,.side-nav > button,.crumb,.file-label,.follow,.ft-row):hover:not(:disabled), .section-menu button:hover:not(:disabled) {
+.app :is(.tb-tab,.tb-switch-btn,.icon-btn,.side-nav > button,.crumb,.file-label,.follow,.ft-row):hover:not(:disabled) {
   background: var(--glass); box-shadow: var(--shine);
 }
 .app button:active:not(:disabled, [data-glass-ready]) { transform: scale(.97); }
@@ -409,9 +400,9 @@ body:is(.resizing,.resizing-h) :is(.term-region,.side-drawer,.tb-brand,.inspecto
 .inspector header, .inspector footer, .directory-diff header {
   display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 36px;
 }
-.inspector header { background: var(--glass); border-radius: 12px 12px 0 0; }
+.inspector header { background: color-mix(in srgb, var(--panel), var(--text) 6%); border-radius: 12px 12px 0 0; }
 .inspector .icon-btn { width: 22px; height: 24px; flex: none; }
-.inspector .icon-btn svg, .floating-menu svg { width: 15px; height: 15px; }
+.inspector .icon-btn svg { width: 15px; height: 15px; }
 .inspector strong, .inspector footer span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inspector footer { color: var(--text-3); font-size: 12px; min-height: 32px; }
 .inspector img { flex: 1; min-height: 0; object-fit: contain; padding: 8px; }
@@ -445,16 +436,12 @@ body:is(.resizing,.resizing-h) :is(.term-region,.side-drawer,.tb-brand,.inspecto
 .hljs-title, .hljs-section, .hljs-attr, .hljs-meta { color: light-dark(#885600,#ffdb8f); }
 .hljs-built_in, .hljs-variable, .hljs-tag { color: var(--sky); }
 .hljs-comment { color: var(--text-3); }
-.section-menu.floating-menu { position: fixed; right: auto; z-index: 65; padding: 8px; width: 224px; max-height: calc(100vh - 16px); overflow: auto; }
-.floating-menu button { overflow-wrap: anywhere; justify-content: flex-start; }
-.floating-menu small { margin-left: auto; color: var(--text-3); }
-.floating-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 8px; }
 @keyframes reveal-menu { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:scale(1); } }
 @keyframes dismiss-menu { to { opacity:0; transform:scale(.97); } }
-:root :is(.floating-menu,.tx-menu) { transform-origin: top center; animation: reveal-menu 160ms ease-in-out; }
-:root :is(.floating-menu,.tx-menu)[aria-hidden=true] { animation: dismiss-menu 160ms ease-in-out forwards; pointer-events:none; }
+:root .tx-menu { transform-origin: top center; animation: reveal-menu 160ms ease-in-out; }
+:root .tx-menu[aria-hidden=true] { animation: dismiss-menu 160ms ease-in-out forwards; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) {
-  :is(.floating-menu,.tx-menu)[aria-hidden=true] { display:none; }
+  .tx-menu[aria-hidden=true] { display:none; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root, :root[data-theme=dark] { --panel:var(--card); --side-bg:var(--card); --sheet:var(--card); --text-3:var(--text); }

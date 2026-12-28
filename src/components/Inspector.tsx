@@ -1,6 +1,6 @@
 import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, File, Maximize2, Minimize2, X, ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight, CodeXml, File, FolderOpen, Maximize2, Minimize2, MousePointer2, X, ExternalLink } from "lucide-react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { fileAction, localFiles, type ReadResult, type Stage } from "../fileTools";
@@ -8,7 +8,10 @@ import { fmtPerm, fmtSize, fmtTime } from "../util";
 import { actionFor } from "../shortcuts";
 import type { FileEntry } from "../types";
 import type { Ask } from "./ConflictDialog";
-import Popover, { below, type Anchor } from "./Popover";
+import {
+  GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from "./liquid-glass/glass-dropdown-menu";
 import SourceView from "./SourceView";
 import DraftComparison from "./DraftComparison";
 import { useDraftRecovery, type LocalDraft } from "../drafts";
@@ -37,7 +40,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
   const [tail, setTail] = useState(mode === "tail");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [menu, setMenu] = useState<Anchor | null>(null);
+  const [menu, setMenu] = useState(false);
   const [external, setExternal] = useState("");
   const [reload, setReload] = useState(0);
   const [width, setWidth] = useState(48);
@@ -239,14 +242,15 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
   const editable = !!data?.revision && !tail;
   const comparing = !!compareBase && !external;
   useEffect(() => {
-    if (!visible) setMenu(null);
-  }, [visible]);
+    if (!visible || locked) setMenu(false);
+  }, [visible, locked]);
   return (
     <div
       ref={scroll}
       className={`inspector ${expanded || comparing ? "wide" : ""}`}
       style={{ width: width + "%" }}
       onKeyDown={(e) => {
+        if (menu || e.defaultPrevented) return;
         e.stopPropagation();
         if (e.key === "Escape") void discard(close);
         if (actionFor(e.nativeEvent, "editor") === "save") {
@@ -264,19 +268,26 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
         </strong>
         {editable && !external && !comparing && (
           <>
-            <AppButton
-              className="icon-btn"
-              title="Open in external editor"
-              disabled={locked}
-              onClick={(e) => setMenu(below(e.currentTarget))}
-            >
-              <ExternalLink />
-            </AppButton>
-            <Popover at={menu} close={() => setMenu(null)}>
-              <AppButton quiet onClick={() => void startExternal("vscode")}>Visual Studio Code</AppButton>
-              <AppButton quiet onClick={() => void startExternal("cursor")}>Cursor</AppButton>
-              <AppButton quiet onClick={() => void startExternal("choose")}>Choose Editor…</AppButton>
-            </Popover>
+            <div className="glass-ui file-menu-control">
+              <GlassDropdownMenu over="center" open={menu} onOpenChange={setMenu}>
+                <GlassDropdownMenuTrigger className="file-menu-trigger" title="Open in external editor"
+                  aria-label="Open in external editor" disabled={locked}>
+                  <ExternalLink />
+                </GlassDropdownMenuTrigger>
+                <GlassDropdownMenuContent className="file-menu editor-menu" aria-label="Open in external editor">
+                  <GlassDropdownMenuItem onSelect={() => void startExternal("vscode")}>
+                    <CodeXml /> Visual Studio Code
+                  </GlassDropdownMenuItem>
+                  <GlassDropdownMenuItem onSelect={() => void startExternal("cursor")}>
+                    <MousePointer2 /> Cursor
+                  </GlassDropdownMenuItem>
+                  <GlassDropdownMenuSeparator />
+                  <GlassDropdownMenuItem onSelect={() => void startExternal("choose")}>
+                    <FolderOpen /> Choose Editor…
+                  </GlassDropdownMenuItem>
+                </GlassDropdownMenuContent>
+              </GlassDropdownMenu>
+            </div>
             <AppButton
               className="btn-mini"
               disabled={saving || (edit && !dirty)}

@@ -1,7 +1,7 @@
 import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { usePresence } from "./Popover";
+import { usePresence } from "./usePresence";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { baseName } from "../util";

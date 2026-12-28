@@ -1,5 +1,15 @@
 import { AppButton } from "./AppButton";
+import { createMenuController, Menu, MenuContextTrigger } from "@ui-sdk/react/menu";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
+import {
+  GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from "./liquid-glass/glass-dropdown-menu";
+import {
+  GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuItem, GlassMenuSeparator, GlassMenuShortcut,
+  GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger, GlassMenuTrigger,
+} from "./liquid-glass/glass-menu";
+import "./fileMenus.css";
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -12,19 +22,36 @@ import { draftScope } from "../drafts";
 import { insertInTerminal } from "../floating";
 import DraftMenu from "./DraftMenu";
 import Inspector, { type Inspect } from "./Inspector";
-import Popover, { below, type Anchor } from "./Popover";
 import { terminals } from "../util";
 import { actionFor, useShortcutLabel } from "../shortcuts";
 import {
+  ArchiveRestore,
+  ArrowUp,
+  ClipboardPaste,
+  Copy,
+  CopyPlus,
+  Download,
   Eye,
+  EyeOff,
+  FileArchive,
+  FileDown,
+  FilePenLine,
   Folder,
+  FolderOpen,
+  FolderSync,
+  GitCompare,
+  Info,
   Link2,
+  MousePointerClick,
+  Server,
+  SquareTerminal,
+  TextCursorInput,
+  Trash2,
   Ellipsis,
   SquareArrowOutUpRight,
   PanelBottom,
   X,
   Star,
-  Check,
   File,
   ChevronDown,
   ChevronLeft,
@@ -109,7 +136,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const reveal = useStore((s) => (s.activeId === sid ? s.reveal : null));
   const { favorites, toggle, clipboard } = useFileLibrary();
   const bookmarks = favorites[active.hostId] ?? [];
-  const [menu, setMenu] = useState<{ at: Anchor; kind: "path" | "upload" | "actions" | "server" } | null>(null);
+  const [menu, setMenu] = useState<"path" | "upload" | "actions" | "context" | null>(null);
+  const [contextMenu] = useState(() => createMenuController());
   const [selected, setSelected] = useState<string[]>([]);
   const [inspector, setInspector] = useState<Inspect | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -500,11 +528,31 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     const result = await compareDirectory(dir, fs.entries);
     if (useStore.getState().files[sid]?.path === fs.path) setDiff(result);
   }
-  const openMenu = (kind: NonNullable<typeof menu>["kind"]) => (e: React.MouseEvent<HTMLButtonElement>) =>
-    setMenu({ kind, at: below(e.currentTarget) });
+  async function deleteSelection() {
+    const decision = await ask({
+      title: "Delete permanently?",
+      message: "Only empty folders can be deleted.",
+      names: chosen.map(f => f.name),
+      allowSkip: false,
+      overwriteLabel: "Delete",
+    });
+    if (decision !== "overwrite") return;
+    void run(async () => {
+      for (const f of chosen) {
+        await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
+        closeRemovedPreview(f.path);
+      }
+      setSelected([]);
+    });
+  }
+
+  const menuProps = (kind: NonNullable<typeof menu>) => ({
+    open: menu === kind,
+    onOpenChange: (open: boolean) => setMenu(current => open ? kind : current === kind ? null : current),
+  });
   function keydown(e: React.KeyboardEvent) {
-    if ((e.target as Element).closest("input,textarea,button,.inspector") || menu || e.nativeEvent.isComposing)
-      return;
+    if (e.defaultPrevented || menu || e.nativeEvent.isComposing ||
+        (e.target as Element).closest("input,textarea,button,.inspector,[role=menu]")) return;
     const action = actionFor(e.nativeEvent, "files");
     const key = e.key.toLowerCase();
     if (action === "hidden") setHidden(!hidden);
@@ -515,7 +563,10 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     else if (action === "info" && one) inspect(one, "info");
     else if (action === "rename" && one && !active.editing) setRename(one);
     else if (action === "preview" && one && !active.editing) inspector ? setInspector(null) : inspect(one);
-    else if (key === "escape" && !active.editing) {
+    else if (key === "contextmenu" || (key === "f10" && e.shiftKey)) {
+      const anchor = e.currentTarget.querySelector("tr.selected .col-name") ?? e.currentTarget;
+      void contextMenu.open({ anchor, focus: "first" });
+    } else if (key === "escape" && !active.editing) {
       setInspector(null);
       setDiff(null);
     } else if ((key === "arrowdown" || key === "arrowup") && rows.length) {
@@ -530,6 +581,79 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     e.preventDefault();
     e.stopPropagation();
   }
+
+  // The toolbar grows from its button. A right-click opens the same actions at the pointer.
+  const targets = sessions.filter(s => s.connected && !s.local && s.id !== sid);
+  const fileActions = (
+    <>
+      {one && (
+        <>
+          <GlassMenuItem onSelect={() => inspect(one)}>
+            <Eye /> Quick Look {previewLabel && <GlassMenuShortcut>{previewLabel}</GlassMenuShortcut>}
+          </GlassMenuItem>
+          {!one.is_dir && !one.is_symlink && (
+            <GlassMenuItem onSelect={() => inspect(one, "edit")}><FilePenLine /> Edit File</GlassMenuItem>
+          )}
+          <GlassMenuItem onSelect={() => inspect(one, "info")}><Info /> Get Info</GlassMenuItem>
+          <GlassMenuItem disabled={active.editing} onSelect={() => setRename(one)}>
+            <TextCursorInput /> Rename
+          </GlassMenuItem>
+          <GlassMenuItem onSelect={() => void onDownload(one)}><Download /> Download…</GlassMenuItem>
+          {!one.is_dir && !one.is_symlink && (
+            <GlassMenuItem onSelect={() => void resume(one).catch(e => showToast(errorMessage(e)))}>
+              <FileDown /> Resume Download…
+            </GlassMenuItem>
+          )}
+          {/\.zip$/i.test(one.name) && (
+            <GlassMenuItem onSelect={() => stage("extract")}><ArchiveRestore /> Extract ZIP</GlassMenuItem>
+          )}
+          <GlassMenuSeparator />
+        </>
+      )}
+      {chosen.length > 0 && (
+        <>
+          <GlassMenuItem onSelect={copy}><Copy /> Copy {chosen.length > 1 ? chosen.length + " Items" : ""}</GlassMenuItem>
+          <GlassMenuItem onSelect={() => stage("duplicate")}><CopyPlus /> Duplicate</GlassMenuItem>
+          {targets.length > 0 && (
+            <GlassMenuSub>
+              <GlassMenuSubTrigger><Server /> Copy to Server…</GlassMenuSubTrigger>
+              <GlassMenuSubContent className="glass-ui file-menu" aria-label="Copy to Server">
+                {targets.map(s => {
+                  const label = [s.title, files[s.id]?.path].filter(Boolean).join(" · ");
+                  return (
+                    <GlassMenuItem key={s.id} title={label} label={label} onSelect={() => stage("copy", s.id)}>
+                      <Server /> <span className="file-menu-label">{label}</span>
+                    </GlassMenuItem>
+                  );
+                })}
+              </GlassMenuSubContent>
+            </GlassMenuSub>
+          )}
+          <GlassMenuItem onSelect={() => stage("zip")}><FileArchive /> Compress to ZIP</GlassMenuItem>
+          <GlassMenuItem destructive disabled={active.editing} onSelect={() => void deleteSelection()}>
+            <Trash2 /> Delete…
+          </GlassMenuItem>
+          <GlassMenuSeparator />
+        </>
+      )}
+      <GlassMenuItem disabled={!clipboard} onSelect={() => clipboard && stage("copy", sid, clipboard)}>
+        <ClipboardPaste /> Paste
+      </GlassMenuItem>
+      <GlassMenuItem onSelect={() => setMkdirOpen(true)}><FolderPlus /> New Folder…</GlassMenuItem>
+      <GlassMenuItem onSelect={() => refresh()}><RefreshCw /> Refresh Folder</GlassMenuItem>
+      <GlassMenuItem onSelect={() => void compare().catch(e => showToast(errorMessage(e)))}>
+        <GitCompare /> Compare Local Folder…
+      </GlassMenuItem>
+      <GlassMenuSeparator />
+      <GlassMenuItem onSelect={() => setHidden(!hidden)}>
+        {hidden ? <EyeOff /> : <Eye />} {hidden ? "Hide" : "Show"} Hidden Files
+      </GlassMenuItem>
+      <GlassMenuCheckboxItem value="edit" checked={editDefault} onCheckedChange={setEditDefault} closeOnSelect>
+        <MousePointerClick /> Edit on Double-Click
+      </GlassMenuCheckboxItem>
+    </>
+  );
+
   return (
     <div
       ref={panel}
@@ -591,9 +715,37 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               );
             })}
           </div>
-          <AppButton className="icon-btn" title="Path options" onClick={openMenu("path")}>
-            <ChevronDown size={15} />
-          </AppButton>
+          <div className="glass-ui file-menu-control">
+            <GlassDropdownMenu {...menuProps("path")}>
+              <GlassDropdownMenuTrigger className="file-menu-trigger" title="Path options" aria-label="Path options">
+                <ChevronDown />
+              </GlassDropdownMenuTrigger>
+              <GlassDropdownMenuContent className="file-menu path-menu" aria-label="Path options">
+                <GlassDropdownMenuItem onSelect={() => setPathInput(fs.path)}>
+                  <FolderOpen /> Go to Folder…
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => goto(parentDir(fs.path))}>
+                  <ArrowUp /> Parent Folder
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => toggle(active.hostId, fs.path)}>
+                  <Star /> {bookmarks.includes(fs.path) ? "Remove Bookmark" : "Bookmark Folder"}
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuSeparator />
+                <GlassDropdownMenuItem onSelect={() => follow(true)}>
+                  <FolderSync /> Sync to Shell Folder
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={insertCd}>
+                  <SquareTerminal /> Insert cd in Terminal
+                </GlassDropdownMenuItem>
+                {bookmarks.length > 0 && <GlassDropdownMenuSeparator />}
+                {bookmarks.map(path => (
+                  <GlassDropdownMenuItem key={path} title={path} label={path} onSelect={() => goto(path)}>
+                    <Folder /> <span className="file-menu-label">{path}</span>
+                  </GlassDropdownMenuItem>
+                ))}
+              </GlassDropdownMenuContent>
+            </GlassDropdownMenu>
+          </div>
         </div>
         <div className="files-actions">
           <DraftMenu scope={scope} visible={visible} ask={ask} recover={draft => {
@@ -618,20 +770,42 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             <FolderPlus size={16} />
           </AppButton>
           <div className="glass-ui upload-group">
-            <GlassButtonGroup aria-label="Upload controls">
-              <GlassButtonGroupItem title="Upload files" aria-label="Upload files" onClick={onUpload}>
-                <Upload size={15} />
-                <span className="upload-label">Upload</span>
-              </GlassButtonGroupItem>
-              <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem title="Upload options" aria-label="Upload options" onClick={openMenu("upload")}>
-                <ChevronDown size={13} />
-              </GlassButtonGroupItem>
-            </GlassButtonGroup>
+            <GlassDropdownMenu {...menuProps("upload")}>
+              <GlassButtonGroup aria-label="Upload controls">
+                <GlassButtonGroupItem title="Upload files" aria-label="Upload files" onClick={onUpload}>
+                  <Upload size={15} />
+                  <span className="upload-label">Upload</span>
+                </GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassDropdownMenuTrigger asChild>
+                  <GlassButtonGroupItem title="Upload options" aria-label="Upload options">
+                    <ChevronDown size={13} />
+                  </GlassButtonGroupItem>
+                </GlassDropdownMenuTrigger>
+              </GlassButtonGroup>
+              <GlassDropdownMenuContent className="file-menu upload-menu" aria-label="Upload options">
+                <GlassDropdownMenuItem onSelect={() => void onUploadDir()}>
+                  <Folder /> Upload Folder…
+                </GlassDropdownMenuItem>
+              </GlassDropdownMenuContent>
+            </GlassDropdownMenu>
           </div>
-          <AppButton className="icon-btn" title="File actions" onClick={openMenu("actions")}>
-            <Ellipsis size={18} />
-          </AppButton>
+          <div className="glass-ui file-menu-control">
+            <GlassMenu {...menuProps("actions")}>
+              <GlassMenuTrigger className="file-menu-trigger" title="File actions" aria-label="File actions">
+                <Ellipsis />
+              </GlassMenuTrigger>
+              <GlassMenuContent className="file-menu" aria-label="File actions" align="end">
+                {fileActions}
+              </GlassMenuContent>
+            </GlassMenu>
+            <Menu controller={contextMenu} {...menuProps("context")}>
+              <GlassMenuSubContent className="glass-ui file-menu" aria-label="File actions"
+                side="right" sideOffset={2} alignOffset={0}>
+                {fileActions}
+              </GlassMenuSubContent>
+            </Menu>
+          </div>
           <AppButton
             className="icon-btn"
             title={full ? "Dock SFTP" : "Open in SFTP tab"}
@@ -644,116 +818,6 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           </AppButton>
         </div>
       </div>
-      <Popover at={menu?.at ?? null} close={() => setMenu(null)}>
-        {menu?.kind === "upload" ? (
-          <AppButton quiet onClick={() => void onUploadDir()}>Upload Folder…</AppButton>
-        ) : menu?.kind === "path" ? (
-          <>
-            <AppButton quiet onClick={() => setPathInput(fs.path)}>Go to Folder…</AppButton>
-            <AppButton quiet onClick={() => goto(parentDir(fs.path))}>Parent Folder</AppButton>
-            <AppButton quiet onClick={() => toggle(active.hostId, fs.path)}>
-              <Star />
-              {bookmarks.includes(fs.path) ? "Remove Bookmark" : "Bookmark Folder"}
-            </AppButton>
-            <AppButton quiet onClick={() => follow(true)}>Sync to Shell Folder</AppButton>
-            <AppButton quiet onClick={insertCd}>Insert cd in Terminal</AppButton>
-            {bookmarks.map((path) => (
-              <AppButton quiet key={path} onClick={() => goto(path)}>
-                {path}
-              </AppButton>
-            ))}
-          </>
-        ) : menu?.kind === "server" ? (
-          <>
-            {sessions
-              .filter((s) => s.connected && !s.local && s.id !== sid)
-              .map((s) => (
-                <AppButton quiet key={s.id} onClick={() => stage("copy", s.id)}>
-                  {s.title} · {files[s.id]?.path}
-                </AppButton>
-              ))}
-          </>
-        ) : (
-          <>
-            {one && (
-              <>
-                <AppButton quiet onClick={() => inspect(one)}>
-                  Quick Look {previewLabel && <small>{previewLabel}</small>}
-                </AppButton>
-                {!one.is_dir && !one.is_symlink && <AppButton quiet onClick={() => inspect(one, "edit")}>Edit File</AppButton>}
-                <AppButton quiet onClick={() => inspect(one, "info")}>Get Info</AppButton>
-                <AppButton quiet disabled={active.editing} onClick={() => setRename(one)}>
-                  Rename
-                </AppButton>
-                <AppButton quiet onClick={() => void onDownload(one)}>Download…</AppButton>
-                {!one.is_dir && !one.is_symlink && (
-                  <AppButton quiet onClick={() => resume(one).catch((e) => showToast(errorMessage(e)))}>
-                    Resume Download…
-                  </AppButton>
-                )}
-                {/\.zip$/i.test(one.name) && <AppButton quiet onClick={() => stage("extract")}>Extract ZIP</AppButton>}
-              </>
-            )}
-            {!!chosen.length && (
-              <>
-                <AppButton quiet onClick={copy}>Copy {chosen.length > 1 ? chosen.length + " Items" : ""}</AppButton>
-                <AppButton quiet onClick={() => stage("duplicate")}>Duplicate</AppButton>
-                {sessions.some((s) => s.connected && !s.local && s.id !== sid) && (
-                  <AppButton quiet
-                    onClick={() => {
-                      const at = menu!.at;
-                      requestAnimationFrame(() => setMenu({ kind: "server", at }));
-                    }}
-                  >
-                    Copy to Server…
-                  </AppButton>
-                )}
-                <AppButton quiet onClick={() => stage("zip")}>Compress to ZIP</AppButton>
-                <AppButton quiet
-                  disabled={active.editing}
-                  onClick={async () => {
-                    if (
-                      (await ask({
-                        title: "Delete permanently?",
-                        message: "Only empty folders can be deleted.",
-                        names: chosen.map((f) => f.name),
-                        allowSkip: false,
-                        overwriteLabel: "Delete",
-                      })) === "overwrite"
-                    )
-                      void run(async () => {
-                        for (const f of chosen) {
-                          await api.sftpRemove(sid, f.path, f.is_dir && !f.is_symlink);
-                          closeRemovedPreview(f.path);
-                        }
-                        setSelected([]);
-                      });
-                  }}
-                >
-                  Delete…
-                </AppButton>
-                <hr />
-              </>
-            )}
-            <AppButton quiet disabled={!clipboard} onClick={() => clipboard && stage("copy", sid, clipboard)}>
-              Paste
-            </AppButton>
-            <AppButton quiet onClick={() => setMkdirOpen(true)}>New Folder…</AppButton>
-            <AppButton quiet onClick={() => refresh()}>Refresh Folder</AppButton>
-            <AppButton quiet onClick={() => compare().catch((e) => showToast(errorMessage(e)))}>
-              Compare Local Folder…
-            </AppButton>
-            <AppButton quiet onClick={() => setHidden(!hidden)}>{hidden ? "Hide" : "Show"} Hidden Files</AppButton>
-            <AppButton quiet
-              onClick={() => {
-                setEditDefault(!editDefault);
-              }}
-            >
-              {editDefault && <Check />}Edit on Double-Click
-            </AppButton>
-          </>
-        )}
-      </Popover>
       {pathInput !== null && (
         <form
           className="mkdir-row"
@@ -804,12 +868,11 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             </div>
           </>
         )}
-        <div
+        <MenuContextTrigger
+          controller={contextMenu}
           className="files-scroll"
           onContextMenu={(e) => {
-            e.preventDefault();
             if (!(e.target as Element).closest("tbody tr")) setSelected([]);
-            setMenu({ kind: "actions", at: { x: e.clientX, y: e.clientY } });
           }}
         >
           {fs.loading && <div className="files-hint">Loading…</div>}
@@ -960,7 +1023,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               </tbody>
             </table>
           )}
-        </div>
+        </MenuContextTrigger>
         {inspector && (
           <Inspector
             key={JSON.stringify([inspector.file.path, inspector.mode, inspector.recovery?.id])}

@@ -3,6 +3,22 @@
   align-items: center;
   gap: 16px;
 }
+/* Leave room for the arrow when it merges into the connecting button. */
+.connection-sheet[data-mode=edit] .connection-actions {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(236px, max-content);
+  justify-items: end;
+}
+.connection-actions .save-changes {
+  min-width: 156px;
+}
+.connection-actions .save-changes[aria-busy=true],
+.connection-actions .save-changes[data-saved] {
+  opacity: 1;
+}
+.connection-actions .save-changes[data-saved] {
+  color: var(--accent);
+}
 .connection-actions .connection-primary {
   background-color: var(--text);
   color: var(--card);

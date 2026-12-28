@@ -1,0 +1,55 @@
+.file-menu-control { display: flex; flex: none; }
+.inspector .glass-ui .file-menu-trigger { width: 26px; height: 26px; padding: 0; }
+.files-toolbar .glass-ui .file-menu-trigger {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+@container (max-width: 575px) {
+  .files-toolbar .glass-ui .file-menu-trigger { width: 28px; height: 28px; }
+}
+
+.file-menu[role=menu] {
+  /* UI SDK's available height is registered on the popup and doesn't inherit. */
+  --file-list-height: calc(var(--available-height, 100vh) - 12px);
+  width: min(272px, 100vw - 16px);
+  outline: none;
+}
+.file-menu.path-menu { width: min(246px, 100vw - 16px); }
+.file-menu.upload-menu { width: min(206px, 100vw - 16px); }
+.file-menu.editor-menu { width: min(234px, 100vw - 16px); }
+
+/* The glass extends past the popup to reach the toolbar. Only the list scrolls. */
+.file-menu > :is([data-glass-list], .flex-col) {
+  max-height: var(--file-list-height);
+  border-radius: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.file-menu[data-glass-arriving] > [data-glass-list] { overflow-y: hidden; }
+.file-menu :is([role=menuitem], [role=menuitemcheckbox]) {
+  flex: none;
+  min-width: 0;
+}
+.file-menu-label { overflow: hidden; text-overflow: ellipsis; }
+
+/* The context menu and server submenu are independent glass cards in the top layer. */
+.file-menu[data-glass-host] {
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 24px;
+  overflow: visible;
+  font: 15px/1.5 var(--font);
+  color: var(--text);
+  z-index: 100;
+}
+.file-menu[data-glass-host]:not([data-glass-ready]) {
+  background: var(--sheet);
+  box-shadow: 0 14px 44px rgb(0 0 0 / 18%);
+}
+.file-menu[data-glass-tone=light] { color: #171717; }
+.file-menu[data-glass-tone=dark] { color: white; }
+.file-menu:is([data-glass-host], [data-glass-off]) [data-disabled] { opacity: .4; }

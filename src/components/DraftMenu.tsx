@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, FileClock, Trash2 } from "lucide-react";
 import { draftAddress, removeDraft, useDrafts, type LocalDraft } from "../drafts";
 import { useStore } from "../store";
 import type { Ask } from "./ConflictDialog";
-import Popover, { below, type Anchor } from "./Popover";
+import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from "./liquid-glass/glass-menu";
 import "./drafts.css";
 
 type Props = { scope: string; visible: boolean; ask: Ask; recover: (draft: LocalDraft) => void };
@@ -76,11 +76,11 @@ export function SavedDrafts() {
 }
 
 export default function DraftMenu({ scope, visible, ask, recover }: Props) {
-  const [menu, setMenu] = useState<Anchor | null>(null);
+  const [menu, setMenu] = useState(false);
   const { items, open } = useDrafts();
   const drafts = items.filter(item => item.scope === scope);
   useEffect(() => {
-    if (!visible || !drafts.length) setMenu(null);
+    if (!visible || !drafts.length) setMenu(false);
   }, [visible, drafts.length]);
   if (!drafts.length) return null;
 
@@ -94,24 +94,30 @@ export default function DraftMenu({ scope, visible, ask, recover }: Props) {
     });
     if (result === "overwrite") deleteSavedCopy(item);
   }
-  return <>
-    <AppButton className="icon-btn draft-list-button" title="Local drafts" aria-label="Local drafts"
-      aria-expanded={!!menu} onClick={e => setMenu(below(e.currentTarget))}>
-      <FileClock size={17} />
-    </AppButton>
-    <Popover at={menu} close={() => setMenu(null)}>
-      <div className="draft-list">
-        <h3>Local drafts</h3>
-        {drafts.map(item => <div key={item.id}>
-          <AppButton disabled={!!open[item.id]} onClick={() => recover(item)}
-            aria-label={"Recover " + item.file.path} title={item.file.path}>
-            <span>{item.file.path}</span>
-            <small>{open[item.id] ? "Open in an editor" : new Date(item.updatedAt).toLocaleString()}</small>
-          </AppButton>
-          <AppButton disabled={!!open[item.id]} onClick={() => void discard(item)}
-            aria-label={"Delete draft " + item.file.path} title="Delete draft"><Trash2 /></AppButton>
-        </div>)}
-      </div>
-    </Popover>
-  </>;
+  return (
+    <div className="glass-ui file-menu-control">
+      <GlassMenu open={menu} onOpenChange={setMenu}>
+        <GlassMenuTrigger className="file-menu-trigger draft-list-button" title="Local drafts" aria-label="Local drafts">
+          <FileClock />
+        </GlassMenuTrigger>
+        <GlassMenuContent className="file-menu draft-list" aria-label="Local drafts">
+          <h3>Local drafts</h3>
+          {drafts.map(item => (
+            <div className="draft-menu-row" key={item.id}>
+              <GlassMenuItem disabled={!!open[item.id]} onSelect={() => recover(item)}
+                aria-label={"Recover " + item.file.path} title={item.file.path}>
+                <FileClock />
+                <span className="file-menu-label">
+                  {item.file.path}
+                  <small>{open[item.id] ? "Open in an editor" : new Date(item.updatedAt).toLocaleString()}</small>
+                </span>
+              </GlassMenuItem>
+              <GlassMenuItem destructive disabled={!!open[item.id]} onSelect={() => void discard(item)}
+                aria-label={"Delete draft " + item.file.path} title="Delete draft"><Trash2 /></GlassMenuItem>
+            </div>
+          ))}
+        </GlassMenuContent>
+      </GlassMenu>
+    </div>
+  );
 }

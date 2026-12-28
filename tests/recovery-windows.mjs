@@ -97,7 +97,7 @@ export async function recoveryWindows(page, preview) {
     await child.locator(".term-find [role=status]").getByText("1 of 1").waitFor();
     await child.keyboard.press("Escape");
     await title("Path options").filter({visible:true}).click();
-    await button("Insert cd in Terminal").click();
+    await page.getByRole("menuitem", {name:"Insert cd in Terminal", exact:true}).click();
     await page.waitForFunction(() => window.calls.filter(c=>c.cmd==="term_write").length === 2);
     assert.deepEqual((await calls("term_write")).at(-1),
       {cmd:"term_write", sessionId:original, data:"cd -- '/srv/atlas/logs'"});

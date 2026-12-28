@@ -106,11 +106,10 @@ export async function productivity(page, shot) {
     await press("Escape");
     await press("Escape");
   }
-  const sid = await page.evaluate(() => {
-    const term = window.calls.filter(c => c.cmd === "monitor_start").at(-1);
-    window.emit("term:closed", { session_id: term.sessionId, reason: "connection_lost" });
-    return term.sessionId;
-  });
+  // A background monitor can restart after the second pane gets focus.
+  const sid = await page.locator(".terminal-pane.focused:visible").getAttribute("data-pane-id");
+  assert.equal(sid, await page.locator(".terminal-pane:visible").nth(1).getAttribute("data-pane-id"));
+  await page.evaluate(session_id => window.emit("term:closed", { session_id, reason: "connection_lost" }), sid);
   const before = await layout();
   await page.getByText("Connection lost", { exact: true }).waitFor();
   await fail(unreachable);

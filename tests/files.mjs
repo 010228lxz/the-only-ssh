@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 export async function files(page) {
   const title = (name) => page.getByTitle(name, { exact: true });
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const menuItem = (name) => page.getByRole("menuitem", { name, exact: true });
+  const fileMenu = page.locator('.file-menu[data-glass-popup][role="menu"]');
   const press = (key) => page.keyboard.press(key);
   const row = (name) => page.locator(".files-table:visible").getByText(name, { exact: true });
   const app = row("app.py");
@@ -30,7 +32,7 @@ export async function files(page) {
   assert.equal(await page.locator(".term-region").evaluate((el) => el.clientHeight), 0);
   assert.equal(await editor.inputValue(), "print('draft')");
   await title("Path options").click();
-  await button("Bookmark Folder").click();
+  await menuItem("Bookmark Folder").click();
   await page.locator(".folder-side").getByText("/srv/atlas", { exact: true }).waitFor();
   await page.locator(".tb-tab").first().click();
   await page.locator(".shell-only").waitFor();
@@ -72,7 +74,7 @@ export async function files(page) {
   await app.waitFor();
   assert.equal(await page.locator(".tb-tab").count(), 1);
   await app.click({ button: "right" });
-  await button("Compare Local Folder…").click();
+  await menuItem("Compare Local Folder…").click();
   await page.locator(".directory-diff").getByText("local.txt").waitFor();
   await title("Close comparison").click();
   await app.click();
@@ -98,7 +100,7 @@ export async function files(page) {
   await app.click();
   await press("Space");
   await title("Open in external editor").click();
-  await button("Visual Studio Code").click();
+  await menuItem("Visual Studio Code").click();
   await button("Open and Sync").click();
   await button("Stop Syncing").waitFor();
   await page.evaluate(() => (window.external = "external edit"));
@@ -117,8 +119,65 @@ export async function files(page) {
   await osc("/srv/atlas");
   await app.waitFor();
   await title("Follow Shell").click();
+  // Check the short menus with no selection and ample room on screen.
+  for (const [name, action] of [
+    ["Upload options", "Upload Folder…"],
+    ["File actions", "New Folder…"],
+    ["Path options", "Go to Folder…"],
+  ]) {
+    await title(name).click();
+    await menuItem(action).waitFor();
+    if (name === "File actions") {
+      await fileMenu.getByRole("menuitemcheckbox", { name: "Edit on Double-Click" }).waitFor();
+    }
+    await page.waitForFunction(() => {
+      const list = document.querySelector(".file-menu [data-glass-list]");
+      return list?.lastElementChild && Number(getComputedStyle(list).opacity) >= 0.99 &&
+        Number(getComputedStyle(list.lastElementChild).opacity) >= 0.99;
+    });
+    const layout = await fileMenu.locator("[data-glass-list]").evaluate((list) => {
+      const rows = [...list.querySelectorAll("[role^=menuitem]")].map((row) => {
+        const icon = row.querySelector("svg").getBoundingClientRect();
+        const range = document.createRange();
+        const text = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, node =>
+          node.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+        range.selectNodeContents(text.nextNode());
+        const label = range.getBoundingClientRect().left;
+        return { icon: icon.left, label, gap: label - icon.right };
+      });
+      return {
+        rows, left: list.getBoundingClientRect().left,
+        x: list.scrollWidth - list.clientWidth, y: list.scrollHeight - list.clientHeight,
+      };
+    });
+    assert.equal(layout.x, 0, name + " should fit horizontally");
+    assert.equal(layout.y, 0, name + " should fit vertically");
+    for (const { icon, label, gap } of layout.rows) {
+      assert(icon > layout.left && gap > 0, name + " icon and text padding");
+      assert(Math.abs(icon - layout.rows[0].icon) < 1, name + " icon alignment");
+      assert(Math.abs(label - layout.rows[0].label) < 1, name + " label alignment");
+    }
+    await press("Escape");
+    await fileMenu.waitFor({ state: "hidden" });
+  }
   await page.setViewportSize({ width: 960, height: 620 });
   assert(await page.locator(".files-toolbar").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  // A selected file adds enough commands to require scrolling at this height.
+  await app.click();
+  await title("File actions").click();
+  await menuItem("Rename").waitFor();
+  await press("End");
+  await page.waitForFunction(() => {
+    const menu = document.querySelector(".file-menu[data-glass-popup]");
+    const list = menu?.querySelector("[data-glass-list]");
+    if (!list || !list.lastElementChild?.hasAttribute("data-highlighted")) return false;
+    const box = menu.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight && list.scrollWidth === list.clientWidth &&
+      list.scrollTop > 0 && list.lastElementChild.getBoundingClientRect().bottom <= box.bottom;
+  });
+  await press("Escape");
+  await fileMenu.waitFor({ state: "hidden" });
+  assert(await app.evaluate(el => el.closest("tr").classList.contains("selected")));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const size = (sel, prop, value) =>
     page.waitForFunction(([s,p,v]) => document.querySelector(s)[p] === v, [sel,prop,value]);
@@ -126,11 +185,13 @@ export async function files(page) {
   await size(".side-drawer", "clientWidth", 0);
   await title("Toggle sidebar").click();
   await size(".side-drawer", "clientWidth", 272);
-  await title("Path options").click();
-  await button("Go to Folder…").waitFor();
-  assert.equal(await page.locator(".floating-menu").evaluate(el=>getComputedStyle(el).animationDuration),"0.16s");
+  await title("Path options").press("Enter");
+  await menuItem("Go to Folder…").waitFor();
+  await fileMenu.locator(":scope > canvas").waitFor({ state: "attached" });
+  await press("ArrowDown");
   await press("Escape");
-  await page.locator(".floating-menu").waitFor({state:"detached"});
+  await fileMenu.waitFor({ state: "hidden" });
+  assert(await title("Path options").evaluate(el => el === document.activeElement));
   await title("Hide SFTP").click();
   await size(".files-region", "clientHeight", 0);
   await press("Meta+j");

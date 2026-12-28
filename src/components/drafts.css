@@ -1,11 +1,9 @@
-.files-actions .draft-list-button { color: var(--accent); background: var(--accent-soft); }
-.section-menu.floating-menu:has(.draft-list) { width: min(380px, 90vw); }
+.files-actions .draft-list-button svg { color: var(--accent); }
+.file-menu.draft-list { width: min(380px, 90vw); }
 .draft-list h3 { margin: 6px 10px 8px; font-size: 14px; }
-.draft-list > div { display: flex; align-items: center; }
-.draft-list button:first-child { display: block; min-width: 0; }
-.draft-list button:last-child { flex: none; width: 36px; }
-.draft-list button span { display: block; overflow-wrap: anywhere; }
-.draft-list button small { display: block; margin-top: 4px; }
+.draft-menu-row { display: flex; align-items: center; flex: none; }
+.draft-menu-row [role=menuitem]:first-child { flex: 1; height: 58px; }
+.draft-menu-row small { display: block; opacity: .65; font-size: 12px; }
 .saved-drafts { margin-top: 20px; }
 .saved-drafts h3 { margin: 0; font-size: 15px; }
 .saved-drafts p, .draft-details small { margin: 6px 0 10px; font-size: 13px; color: var(--text-3); }

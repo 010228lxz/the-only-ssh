@@ -34,7 +34,7 @@ export async function fileRecovery(page, preview) {
   };
   const reopen = async () => {
     await button("Local drafts").click();
-    await button("Recover /srv/atlas/app.py").click();
+    await page.getByRole("menuitem", { name: "Recover /srv/atlas/app.py", exact: true }).click();
   };
   const protect = async () => {
     await button("Keep local draft").click();
@@ -45,10 +45,10 @@ export async function fileRecovery(page, preview) {
   const comparison = page.getByRole("region", { name: "Compare remote file and draft" });
   await connect();
   await row("app.py").click({ button: "right" });
-  await button("Edit File").click();
+  await page.getByRole("menuitem", { name: "Edit File", exact: true }).click();
   await editor.waitFor();
   await row("README.md").click({ button: "right" });
-  await button("Rename").click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
   await page.getByLabel("Rename", { exact: true }).fill("README2.md");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => !!window.finishMove);
@@ -104,7 +104,7 @@ export async function fileRecovery(page, preview) {
   assert.equal(await page.evaluate(() => window.saves.length), 2);
   await button("Keep & Close").click();
   await button("Local drafts").click();
-  await button("Delete draft /srv/atlas/app.py").click();
+  await page.getByRole("menuitem", { name: "Delete draft /srv/atlas/app.py", exact: true }).click();
   await button("Cancel").click();
 
   // Reading and deleting a draft remain possible without the original profile.

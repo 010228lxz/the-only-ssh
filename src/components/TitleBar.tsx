@@ -12,7 +12,7 @@ import { fmtSize, sessionTitle } from "../util";
 import { leaves } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { dockTab, floatTab, focusWindow, useDetached } from "../floating";
-import { usePresence } from "./Popover";
+import { usePresence } from "./usePresence";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
 import {
   GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger,

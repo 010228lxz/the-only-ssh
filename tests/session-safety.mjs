@@ -58,9 +58,16 @@ export async function sessionSafety(page) {
   });
   await save.click();
   await hostError.filter({ hasText: "Profile write failed" }).waitFor();
+  assert.equal(await save.getAttribute("data-state"), "idle");
+  assert.equal(await button("Saved").count(), 0);
   assert.equal((await calls("connect_host")).length, 2);
   assert.equal(await page.locator(".library-row").filter({ hasText: "Build server" }).getByText("alex@192.0.2.36").count(), 1);
+  await page.evaluate(() => { window.delayConnection = true; window.resumeConnection = undefined; });
   await save.click();
+  await page.waitForFunction(() => !!window.resumeConnection);
+  await save.locator("[data-glass-drop] [data-glass-spin]").waitFor();
+  assert(await button("Save Changes").isDisabled());
+  await page.evaluate(() => window.resumeConnection());
   await page.locator(".tb-tab.active").getByText("Build server", { exact: true }).waitFor();
   assert.equal((await calls("save_host")).at(-1).host.host, "192.0.2.91");
 

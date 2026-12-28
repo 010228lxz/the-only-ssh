@@ -76,7 +76,7 @@
 }
 :root .app, .split-view { background: transparent; box-shadow: none; }
 .welcome, .mon-wrap { background: var(--workspace); }
-:root .modal, :root .tx-menu, .section-menu {
+:root .modal, :root .tx-menu {
   background: var(--sheet);
   border: 1px solid var(--edge);
   box-shadow: 0 14px 44px rgb(0 0 0 / 18%);
@@ -88,7 +88,7 @@
   color: var(--card);
   box-shadow: none;
 }
-:root[data-ui-theme=glass] :is(.titlebar,.side-drawer,.statusbar,.modal,.section-menu,.tx-menu,.files-card,.welcome,.mon-wrap),
+:root[data-ui-theme=glass] :is(.titlebar,.side-drawer,.statusbar,.modal,.tx-menu,.files-card,.welcome,.mon-wrap),
 :root[data-translucent-terminal=true] .terminal-card {
   -webkit-backdrop-filter: blur(36px) saturate(85%);
   backdrop-filter: blur(36px) saturate(85%);

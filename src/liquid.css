@@ -30,7 +30,7 @@
   --well: #111;
 }
 
-:root .liquid-surface, :root :is(.tx-menu, .floating-menu) {
+:root .liquid-surface, :root .tx-menu {
   background: var(--liquid-face);
   -webkit-backdrop-filter: blur(30px) saturate(135%);
   backdrop-filter: blur(30px) saturate(135%);
@@ -53,8 +53,7 @@
 .app:has(> :is(.search-mask,.connection-mask)) > .window-content { filter: blur(4px); }
 .connection-mask ~ .toast { bottom: 4px; padding-block: 6px; pointer-events: none; }
 :root[data-theme=dark] .modal-mask:is(.search-mask, .connection-mask) { background: #0005; }
-:root :is(.tx-menu,.section-menu.floating-menu) { border-radius: 20px; padding: 8px; }
-:root .section-menu button { border-radius: 12px; }
+:root .tx-menu { border-radius: 20px; padding: 8px; }
 .app :is(.sidebar-search, .tb-tab, .tb-switch-btn, .tb-tab-close) { border-radius: 999px; }
 .app .sidebar-search {
   min-height: 48px; gap: 12px; padding-inline: 16px;
@@ -175,7 +174,7 @@
   .route-options { margin-top: 18px; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root .liquid-surface, :root :is(.tx-menu, .floating-menu) {
+  :root .liquid-surface, :root .tx-menu {
     background: var(--card); border: 1px solid var(--line); box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
