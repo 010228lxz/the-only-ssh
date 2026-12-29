@@ -25,6 +25,9 @@ mockIPC((cmd, args) => {
   window.calls.push({ cmd, ...args });
   switch (cmd) {
     case "list_hosts": return hosts;
+    case "plugin:clipboard-manager|write_text":
+      return Promise.resolve(window.holdCopy).then(() => { window.clipboardText = args.text; });
+    case "plugin:clipboard-manager|read_text": return window.holdPaste ?? window.clipboardText ?? "";
     case "plugin:notification|request_permission": return window.notificationPermission ?? "granted";
     case "plugin:notification|notify": {
       if (window.notificationFailure) throw new Error("Desktop alerts unavailable");

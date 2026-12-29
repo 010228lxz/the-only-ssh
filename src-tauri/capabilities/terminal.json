@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "terminal",
-  "description": "Detached terminals exchange events, close their window and allow the notification plugin to read permission status at startup.",
+  "description": "Detached terminals exchange events, copy and paste text, close their window and check notification permission.",
   "windows": ["terminal-*"],
-  "permissions": ["core:event:default", "core:window:allow-close", "notification:allow-is-permission-granted"]
+  "permissions": ["core:event:default", "core:window:allow-close", "notification:allow-is-permission-granted", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text"]
 }

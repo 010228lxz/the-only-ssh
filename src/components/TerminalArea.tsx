@@ -1,5 +1,6 @@
 import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { SearchAddon } from "@xterm/addon-search";
 import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch } from "lucide-react";
 import { directoryFromOSC, leaves, type Pane, type Branch } from "../layout";
@@ -15,21 +16,45 @@ import type { SessionInfo } from "../types";
 
 import { rendererTheme, terminalFont, useAppearance } from "../theme";
 
-function copySelection(term: Terminal) {
-  const sel = term.getSelection();
-  if (!sel) return;
-  navigator.clipboard
-    .writeText(sel)
-    .catch(() => useStore.getState().showToast("Copy failed: could not write to the system clipboard"));
+// Serialize clipboard access across panes so an immediate paste sees the
+// finished selection. Never cache clipboard contents in the session store.
+let clipboardReady: Promise<void> | undefined;
+
+function queueClipboard(action: () => Promise<void>, message: string) {
+  const job = (clipboardReady ?? Promise.resolve()).then(action);
+  clipboardReady = job;
+  // If a copy fails, skip any paste already waiting on it to avoid sending
+  // stale clipboard text. The next independent gesture can try again.
+  const finish = () => {
+    if (clipboardReady === job) clipboardReady = undefined;
+  };
+  void job.then(finish, () => {
+    finish();
+    useStore.getState().showToast(message);
+  });
 }
 
-function pasteClipboard(term: Terminal) {
-  navigator.clipboard
-    .readText()
-    .then((t) => {
-      if (t) term.paste(t);
-    })
-    .catch(() => useStore.getState().showToast("Paste failed: could not read the system clipboard"));
+function copySelection(term: Terminal) {
+  const text = term.getSelection();
+  if (!text) return;
+  queueClipboard(() => invoke<void>("plugin:clipboard-manager|write_text", { text }),
+    "Could not copy the terminal selection.");
+}
+
+function pasteClipboard(term: Terminal, sid: string) {
+  const focused = () => {
+    const state = useStore.getState();
+    return document.activeElement === term.textarea && state.activeId === sid &&
+      !away(sid) && state.sessions.some(s => s.id === sid && s.connected);
+  };
+  queueClipboard(async () => {
+    if (!focused()) return;
+    const text = await invoke<string>("plugin:clipboard-manager|read_text");
+    // The user may have changed tabs or closed the pane during the read.
+    if (!text || !focused()) return;
+    term.clearSelection();
+    term.paste(text);
+  }, "Could not paste text from the clipboard.");
 }
 
 function TerminalView({ session, active }: { session: SessionInfo; active: boolean }) {
@@ -79,6 +104,32 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
     });
     attachTerminal(session.id, term, fit, search);
 
+    // Only copy a completed mouse selection. Find also selects text in xterm.
+    const finishSelection = (e: MouseEvent) => {
+      if (e.button === 0) copySelection(term);
+    };
+    const cancelSelection = () => window.removeEventListener("mouseup", finishSelection);
+    const startSelection = (e: MouseEvent) => {
+      if (e.button === 2) {
+        // Reserve the secondary button for paste, including in mouse-aware TUIs.
+        e.preventDefault();
+        e.stopPropagation();
+        term.focus();
+      } else if (e.button === 0) {
+        // A drag may end outside the original pane.
+        window.addEventListener("mouseup", finishSelection, { once: true });
+      }
+    };
+    const rightClick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation(); // Skip xterm's native menu and textarea repositioning.
+      if (e.button !== 2 && !e.ctrlKey) return; // Ignore keyboard menu requests.
+      term.focus();
+      pasteClipboard(term, session.id);
+    };
+    el.addEventListener("mousedown", startSelection, true);
+    el.addEventListener("contextmenu", rightClick, true);
+    window.addEventListener("blur", cancelSelection);
 
     term.onData((d) => {
       if (initializing || away(session.id)) return;
@@ -97,7 +148,7 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       if (!copy && action !== "paste") return true;
       e.preventDefault(); // Avoid a second paste from the native browser event.
       if (copy) copySelection(term);
-      else pasteClipboard(term);
+      else pasteClipboard(term, session.id);
       return false;
     });
     let resizeTimer: number | undefined;
@@ -131,6 +182,10 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
 
     return () => {
       unsubscribe();
+      cancelSelection();
+      window.removeEventListener("blur", cancelSelection);
+      el.removeEventListener("mousedown", startSelection, true);
+      el.removeEventListener("contextmenu", rightClick, true);
       ro.disconnect();
       if (resizeTimer) window.clearTimeout(resizeTimer);
       detachTerminal(session.id);
@@ -155,17 +210,7 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
     }
   }, [active, session.id]);
 
-  return (
-    <div
-      ref={ref}
-      className="term-host"
-      onContextMenu={(e) => {
-        e.preventDefault();
-        const r = terminals.get(session.id);
-        if (r) pasteClipboard(r.term);
-      }}
-    />
-  );
+  return <div ref={ref} className="term-host" />;
 }
 
 function FindBar({ sid }: { sid: string }) {

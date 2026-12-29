@@ -11,6 +11,7 @@ import { monitorUpload } from "./monitor-upload.mjs";
 import { recoveryWindows } from "./recovery-windows.mjs";
 import { appearance } from "./appearance.mjs";
 import { paneDrag } from "./pane-drag.mjs";
+import { terminalClipboard } from "./terminal-clipboard.mjs";
 import { shortcuts } from "./shortcuts.mjs";
 import { advanced } from "./advanced.mjs";
 import { files } from "./files.mjs";
@@ -199,6 +200,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await advanced(page);
     await paneDrag(page, preview);
     await sessionSafety(page);
+    await terminalClipboard(page);
     await recoveryWindows(page, preview);
     await fileRecovery(page, preview);
     await broadcastNotifications(page, preview);

@@ -85,6 +85,10 @@ export async function recoveryWindows(page, preview) {
     await child.keyboard.press("x");
     await page.waitForFunction(() => window.calls.some(c=>c.cmd==="term_write"));
     assert.deepEqual(await calls("term_write"), [{cmd:"term_write", sessionId:original, data:"x"}]);
+    await child.evaluate(() => { window.clipboardText = "floating"; });
+    await child.locator(".terminal-pane.focused .term-host").click({ button: "right" });
+    await page.waitForFunction(() => window.calls.some(c => c.cmd === "term_write" && c.data === "floating"));
+    assert.deepEqual((await calls("term_write")).at(-1), {cmd:"term_write", sessionId:original, data:"floating"});
     const mod = await page.evaluate(() => /Macintosh/.test(navigator.userAgent) ? "Meta" : "Control");
     await child.keyboard.press(mod + "+=");
     await page.waitForFunction(() => localStorage.getItem("linuxssh.fontSize") === "17");
@@ -98,7 +102,7 @@ export async function recoveryWindows(page, preview) {
     await child.keyboard.press("Escape");
     await title("Path options").filter({visible:true}).click();
     await page.getByRole("menuitem", {name:"Insert cd in Terminal", exact:true}).click();
-    await page.waitForFunction(() => window.calls.filter(c=>c.cmd==="term_write").length === 2);
+    await page.waitForFunction(() => window.calls.filter(c=>c.cmd==="term_write").length === 3);
     assert.deepEqual((await calls("term_write")).at(-1),
       {cmd:"term_write", sessionId:original, data:"cd -- '/srv/atlas/logs'"});
     await title("Settings").click();

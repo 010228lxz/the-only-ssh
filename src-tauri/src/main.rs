@@ -520,6 +520,7 @@ async fn open_release_page(state: State<'_, AppState>) -> AppResult<()> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .on_window_event(terminal_window::lifecycle)
         .manage(AppState::new())
