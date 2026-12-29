@@ -1,4 +1,5 @@
 import { AppButton } from "./AppButton";
+import { useDesktopMenu } from "./useDesktopMenu";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileClock, Trash2 } from "lucide-react";
 import { draftAddress, removeDraft, useDrafts, type LocalDraft } from "../drafts";
@@ -76,7 +77,7 @@ export function SavedDrafts() {
 }
 
 export default function DraftMenu({ scope, visible, ask, recover }: Props) {
-  const [menu, setMenu] = useState(false);
+  const { menu, setMenu } = useDesktopMenu<boolean>(false);
   const { items, open } = useDrafts();
   const drafts = items.filter(item => item.scope === scope);
   useEffect(() => {
@@ -90,6 +91,7 @@ export default function DraftMenu({ scope, visible, ask, recover }: Props) {
       message: "Only the copy on this device will be removed.",
       names: [item.file.path],
       overwriteLabel: "Delete draft",
+      destructive: true,
       allowSkip: false,
     });
     if (result === "overwrite") deleteSavedCopy(item);

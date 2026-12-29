@@ -1,0 +1,18 @@
+@media (forced-colors: active) {
+  /* Only the decorative track and thumb use explicit system colors. The
+     labels and focus indicators keep the browser's color adjustments. */
+  [data-glass-track], [data-glass-thumb] {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+  }
+  [data-glass-track] {
+    background: Canvas !important;
+  }
+  [data-glass-track] > span:first-child {
+    background: Highlight !important;
+  }
+  [data-glass-thumb] {
+    background: CanvasText !important;
+    border: 2px solid Canvas !important;
+  }
+}

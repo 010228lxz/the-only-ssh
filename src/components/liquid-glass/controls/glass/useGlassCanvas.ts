@@ -1,15 +1,23 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { GlassViewHandle, GlassViewSpec } from './runtime'
+import './forced-colors.css'
+
+const forcedColors = window.matchMedia('(forced-colors: active)')
+const systemColors = () => forcedColors.matches
+function subscribeColors(update: () => void) {
+  forcedColors.addEventListener('change', update)
+  return () => forcedColors.removeEventListener('change', update)
+}
 
 /**
  * Registers a canvas with the shared glass renderer. The spec is read fresh every
  * frame, so callers keep animation state in refs and simply return a new spec.
  *
- * `failed`: the glass cannot be drawn (no WebGL2, or its context was lost and has not come
- * back). The control then hides its canvas and shows a plain CSS look in its place.
+ * `fallback`: use the CSS track if WebGL2 is unavailable or the system palette
+ * must be respected. Forced colors cannot recolor pixels drawn on a canvas.
  */
 export function useGlassCanvas(spec: GlassViewSpec) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -17,10 +25,12 @@ export function useGlassCanvas(spec: GlassViewSpec) {
   specRef.current = spec
   const handle = useRef<GlassViewHandle | null>(null)
   const [failed, setFailed] = useState(false)
+  const forced = useSyncExternalStore(subscribeColors, systemColors)
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas || forced) return
+    setFailed(false)
     let disposed = false
     // The renderer loads lazily: it is the control's own chunk, fetched when one is on the page.
     import('./runtime')
@@ -39,7 +49,7 @@ export function useGlassCanvas(spec: GlassViewSpec) {
       handle.current?.dispose()
       handle.current = null
     }
-  }, [])
+  }, [forced])
 
   // Any React render (new props, theme, size) repaints once.
   useEffect(() => {
@@ -47,5 +57,5 @@ export function useGlassCanvas(spec: GlassViewSpec) {
   })
 
   const invalidate = useCallback(() => handle.current?.invalidate(), [])
-  return { canvasRef, invalidate, failed }
+  return { canvasRef, invalidate, fallback: forced || failed }
 }

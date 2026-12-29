@@ -1,4 +1,5 @@
 import { AppButton } from "./AppButton";
+import { GlassSelect } from "./liquid-glass/glass-select";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
 import { useStore } from "../store";
@@ -7,6 +8,12 @@ import {
   type Forward, type TunnelProfile,
 } from "../tunnelProfiles";
 import "./tunnels.css";
+
+const forwardingModes = [
+  { value: "local", label: "Local" },
+  { value: "remote", label: "Remote" },
+  { value: "dynamic", label: "Dynamic · SOCKS5" },
+] satisfies { value: Forward["mode"]; label: string }[];
 
 function description(f: Forward) {
   if (f.mode === "dynamic") return `SOCKS5 · 127.0.0.1:${f.port}`;
@@ -59,18 +66,16 @@ export default function Tunnels({ sid }: { sid: string }) {
 
   return <>
     <div className="op-card tunnel-builder" onChangeCapture={() => setError("")}>
-      <form className="op-line" onSubmit={async e => {
+      <form className="op-line tunnel-forward" onSubmit={async e => {
         e.preventDefault();
         setError(await tunnelAction(sid, { kind: "start", ...spec }) ?? "");
       }}>
-        <label>
-          Forwarding
-          <select value={mode} onChange={e => setMode(e.target.value as Forward["mode"])}>
-            <option value="local">Local</option>
-            <option value="remote">Remote</option>
-            <option value="dynamic">Dynamic · SOCKS5</option>
-          </select>
-        </label>
+        <GlassSelect className="glass-ui compact-select" label="Forwarding" options={forwardingModes}
+          value={mode} onValueChange={next => {
+            if (!next) return;
+            setMode(next as Forward["mode"]);
+            setError("");
+          }} />
         <label>
           {remote ? "Remote" : "Local"} port
           <input type="number" min={1} max={65535} required value={port} onChange={e => setPort(e.target.value)} />

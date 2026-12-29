@@ -1,4 +1,5 @@
 import { AppButton } from "./AppButton";
+import { useDesktopMenu } from "./useDesktopMenu";
 import { createMenuController, Menu, MenuContextTrigger } from "@ui-sdk/react/menu";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
 import {
@@ -106,6 +107,7 @@ async function startUploads(sid: string, dir: string, paths: string[], ask: Ask)
           : "These files already exist on the server. Overwriting replaces them only after the new upload is complete.",
         names,
         overwriteLabel: folders ? "Merge and overwrite" : "Overwrite",
+        destructive: true,
         skipLabel: folders ? "Merge, keep existing" : "Skip existing",
         allowSkip: clashes.length > 1 || folders,
       });
@@ -138,7 +140,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const reveal = useStore((s) => (s.activeId === sid ? s.reveal : null));
   const { favorites, toggle, clipboard } = useFileLibrary();
   const bookmarks = favorites[active.hostId] ?? [];
-  const [menu, setMenu] = useState<"path" | "upload" | "actions" | "context" | null>(null);
+  const { menu, setMenu, menuProps } = useDesktopMenu<"path" | "upload" | "actions" | "context" | null>(null);
   const [contextMenu] = useState(() => createMenuController());
   const [selected, setSelected] = useState<string[]>([]);
   const [inspector, setInspector] = useState<Inspect | null>(null);
@@ -337,6 +339,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               : "A file with this name already exists there.",
             names: [f.name],
             overwriteLabel: info.is_dir ? "Merge and overwrite" : "Overwrite",
+            destructive: true,
             skipLabel: "Merge, keep existing",
             allowSkip: info.is_dir,
           });
@@ -526,6 +529,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
         "The first and last 64 KiB of the partial file are checked. Only resume if you trust the rest of the file.",
       names: [f.path, dest],
       overwriteLabel: "Resume Download",
+      destructive: false,
       allowSkip: false,
     });
     if (result === "overwrite") await api.sftpDownload(sid, f.path, dest, "resume");
@@ -543,6 +547,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
       names: chosen.map(f => f.name),
       allowSkip: false,
       overwriteLabel: "Delete",
+      destructive: true,
     });
     if (decision !== "overwrite") return;
     void run(async () => {
@@ -554,10 +559,6 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     });
   }
 
-  const menuProps = (kind: NonNullable<typeof menu>) => ({
-    open: menu === kind,
-    onOpenChange: (open: boolean) => setMenu(current => open ? kind : current === kind ? null : current),
-  });
   function keydown(e: React.KeyboardEvent) {
     if (e.defaultPrevented || menu || e.nativeEvent.isComposing ||
         (e.target as Element).closest("input,textarea,button,.inspector,[role=menu]")) return;
@@ -1013,7 +1014,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
                         </AppButton>
                       )}
                       <AppButton quiet
-                        className={`icon-btn ${confirmDel === f.path ? "danger" : ""}`}
+                        className={confirmDel === f.path ? "btn-mini danger" : "icon-btn"}
                         title={confirmDel === f.path ? "Click again to confirm deletion" : "Delete"}
                         disabled={active.editing}
                         onClick={() => onDelete(f)}

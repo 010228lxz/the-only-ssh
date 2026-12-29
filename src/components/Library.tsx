@@ -83,13 +83,19 @@ export function Library() {
     {groups.map(group => <section key={group}>
       {group && <h4>{group}</h4>}
       {visible.filter(row => row.group === group).map(row =>
-        <div className="library-row" key={row.id}>
-          <AppButton quiet onClick={row.choose} title={row.sub}><b>{row.name}</b><small>{row.sub}</small></AppButton>
+        <div className={sideMode === "hosts" ? "library-row host-entry" : "library-row"} key={row.id}>
+          {sideMode === "hosts" ? (
+            <button type="button" className="host-connect" onClick={row.choose}>
+              <b>{row.name}</b><small>{row.sub}</small>
+            </button>
+          ) : (
+            <AppButton quiet onClick={row.choose} title={row.sub}><b>{row.name}</b><small>{row.sub}</small></AppButton>
+          )}
           {deleting === row.id ? <>
             <AppButton className="btn-mini" onClick={() => setDeleting("")}>Cancel</AppButton>
             <AppButton className="btn-mini danger" onClick={() => { row.remove?.(); setDeleting(""); }}>Delete</AppButton>
           </> : <>
-            {sideMode === "hosts" ? <EditConnectionButton name={row.name} onClick={row.edit} /> :
+            {sideMode === "hosts" ? <EditConnectionButton plain name={row.name} onClick={row.edit} /> :
               <AppButton quiet className="icon-btn" title={`Edit ${row.name}`} onClick={row.edit}><Pencil size={13} /></AppButton>}
             {row.remove && <AppButton quiet className="icon-btn" title={`Delete ${row.name}`} onClick={() => setDeleting(row.id)}><Trash2 size={13} /></AppButton>}
           </>}

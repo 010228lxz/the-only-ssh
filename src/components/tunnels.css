@@ -1,5 +1,15 @@
-.ops .tunnel-builder .op-line > label:has(select) {
-  flex: 1 0 132px;
+.tunnel-builder .tunnel-forward {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tunnel-builder .tunnel-forward .compact-select {
+  flex: 1 0 180px;
+}
+.tunnel-forward [data-slot=select-label] {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 400;
 }
 .ops .tunnel-builder .tunnel-save {
   flex-wrap: wrap;

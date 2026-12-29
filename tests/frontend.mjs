@@ -2,6 +2,7 @@ import { versionSix } from "./version-six.mjs";
 import { navigation } from "./navigation.mjs";
 import { home } from "./home.mjs";
 import { liquid } from "./liquid.mjs";
+import { glassFallback } from "./glass-fallback.mjs";
 import { fileRecovery } from "./file-recovery.mjs";
 import { broadcastNotifications } from "./broadcast-notifications.mjs";
 import { customization } from "./customization.mjs";
@@ -210,6 +211,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await tunnelProfiles(page, preview);
     await monitorUpload(page);
     assert.deepEqual(await page.evaluate(() => window.violations), []);
+    await glassFallback(page);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " passed");
   } finally {

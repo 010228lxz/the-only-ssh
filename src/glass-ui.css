@@ -38,17 +38,24 @@
   font: 15px/1.5 var(--font);
   z-index: 100;
 }
+/* Without WebGL the panel follows the app theme and has no sampled tone. */
+:root[data-theme] [data-glass-popup][data-glass-off] { color: var(--text); }
 :is(.glass-ui, .palette, [data-glass-popup]) {
   @tailwind utilities source(none);
 }
+/* GlassLayer clears shadow rings when the canvas takes over. Keep its
+   keyboard outline visible despite the scoped outline-none utility. */
+:is(.glass-ui, .palette, [data-glass-popup]) [data-glass-host]:focus-visible {
+  outline-style: solid;
+}
 .glass-ui [role=radiogroup][data-glass-host] { border-width: 0; }
-.glass-ui :is(.sidebar-tabs, .op-tabs, .auth-choice) [aria-checked=true] { color: var(--accent); }
+.glass-ui [role=radiogroup] [aria-checked=true] { color: var(--accent); }
 .glass-ui .auth-choice [aria-checked=true] { font-weight: 600; }
-.glass-ui :is(.sidebar-tabs, .op-tabs, .auth-choice) [data-glass-highlight] {
+.glass-ui [role=radiogroup] [data-glass-highlight] {
   background: var(--card);
   box-shadow: 0 1px 3px #0002, inset 0 0 0 1px #0000000a;
 }
-[data-theme=dark] .glass-ui :is(.sidebar-tabs, .op-tabs, .auth-choice) [data-glass-highlight] {
+[data-theme=dark] .glass-ui [role=radiogroup] [data-glass-highlight] {
   background: var(--raised);
   box-shadow: inset 0 1px #ffffff24, 0 1px 4px #0002;
 }
@@ -62,17 +69,52 @@
   [data-app-button] > canvas,
   :is(.glass-ui, .palette) [data-glass-host] canvas,
   [data-glass-popup] > canvas { visibility: hidden; }
-  button[data-app-button][data-glass-ready],
-  :is(.glass-ui, .palette) [data-glass-host][data-glass-ready],
-  :is(.glass-ui, .palette) [data-glass-host],
+  :root button[data-app-button=full],
+  :is(.glass-ui, .palette) [data-glass-host]:not([data-app-button=quiet]),
   :is(.glass-ui, .palette) [data-glass-host] [data-glass-fallback],
   [data-glass-popup] {
     visibility: visible;
     color: var(--text) !important;
     background: var(--card) !important;
     border: 1px solid var(--line) !important;
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  .glass-ui [role=radio][aria-checked=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* Quiet buttons mount a canvas on hover. Adding a border then moves the row. */
+  button[data-app-button=quiet]:is(:hover, :focus-visible) {
+    background: var(--field) !important;
+    color: var(--text) !important;
+  }
+  :root button[data-glass-host].danger {
+    background: var(--red) !important;
+    color: var(--card) !important;
+    border-color: var(--red) !important;
+  }
+  /* Keep selection separate from the keyboard outline. The inset border
+     survives forced colors even when the system maps both fills to Canvas. */
+  .app button[aria-pressed=true]:not(.theme-choices *) {
+    position: relative;
+    background: var(--accent-soft) !important;
+    color: var(--accent) !important;
+    border-color: transparent !important;
+  }
+  .app button[aria-pressed=true]:not(.theme-choices *)::after,
+  .glass-ui [role=radio][aria-checked=true]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--accent);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  :is(button[aria-pressed], .glass-ui [role=radio]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   :is(.glass-ui, .palette, [data-glass-popup]) [data-highlighted] { outline: 2px solid Highlight; }
+}
+@media (forced-colors: active) {
+  :root button[data-glass-host].danger {
+    border: 3px double ButtonText !important;
+  }
 }

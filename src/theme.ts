@@ -136,6 +136,7 @@ function apply(prefs: Preferences) {
   root.dataset.terminalTheme = palette;
   root.dataset.translucentTerminal = String(opacity < 100);
   root.style.setProperty("--term-opaque", background);
+  root.style.setProperty("--term-fg", scheme?.colors.foreground ?? terminalThemes[palette].foreground!);
   root.style.setProperty("--term-bg", opacity === 100 ? background : `rgb(${rgb(background).join(" ")} / ${opacity}%)`);
   return palette;
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkDestructiveButton } from "./appearance.mjs";
 
 export async function advanced(page) {
   const radio = name => page.getByRole("radio", { name, exact: true });
@@ -6,6 +7,23 @@ export async function advanced(page) {
   const calls = (cmd) => page.evaluate((cmd) => window.calls.filter((c) => c.cmd === cmd), cmd);
   const close = () => page.keyboard.press("Escape");
   const event = (name, data) => page.evaluate(([name, data]) => window.emit(name, data), [name, data]);
+  const theme = await page.evaluate(() => {
+    const saved = localStorage.getItem("linuxssh.theme");
+    localStorage.setItem("linuxssh.theme", "dark");
+    return saved;
+  });
+  await page.reload();
+  await page.evaluate(saved => {
+    if (saved == null) localStorage.removeItem("linuxssh.theme");
+    else localStorage.setItem("linuxssh.theme", saved);
+    window.failures.push({
+      kind: "host_key_changed", message: "Host key changed",
+      details: { fingerprint: "SHA256:new", known_fingerprint: "SHA256:saved" },
+    });
+  }, theme);
+  await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
+  await checkDestructiveButton(button("Replace saved key and connect"));
+  await button("Cancel").click();
   await page.reload();
   await button("Local Terminal").click();
   await page.getByText("Local shell", { exact: true }).waitFor();

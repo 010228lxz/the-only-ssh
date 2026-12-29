@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkDestructiveButton } from "./appearance.mjs";
 
 export async function files(page) {
   const title = (name) => page.getByTitle(name, { exact: true });
@@ -182,10 +183,40 @@ export async function files(page) {
   }
   await page.setViewportSize({ width: 960, height: 620 });
   assert(await page.locator(".files-toolbar").evaluate((el) => el.scrollWidth <= el.clientWidth));
-  // A selected file adds enough commands to require scrolling at this height.
+  const focusedMenu = page.locator('[role="menu"][data-open]:focus-within');
+  const search = page.getByRole("combobox", { name: "Search commands" });
+  for (const name of ["New terminal", "SFTP view", "Path options"]) {
+    const trigger = title(name);
+    await trigger.click();
+    await focusedMenu.waitFor();
+    await press("Meta+k");
+    await search.waitFor();
+    // Check the DOM directly: making the window inert hides its menus from
+    // role queries but does not remove a popover from the top layer.
+    assert.equal(await page.locator('[role="menu"]:visible').count(), 0, name);
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false", name);
+    assert(await search.evaluate(el => el === document.activeElement), name);
+    await press("Escape");
+    await search.waitFor({ state: "detached" });
+    assert.equal(await page.locator('[role="menu"][data-open]').count(), 0, name);
+  }
+  const removals = () => page.evaluate(() => window.calls.filter(c => c.cmd === "sftp_remove").length);
+  const beforeDelete = await removals();
+  const appRow = page.locator(".files-table:visible tr").filter({ hasText: "app.py" });
+  await appRow.getByTitle("Delete", { exact: true }).click();
+  const confirm = appRow.getByTitle("Click again to confirm deletion");
+  await confirm.hover();
+  await checkDestructiveButton(confirm);
+  assert(await confirm.evaluate(el => {
+    const button = el.getBoundingClientRect(), cell = el.closest("td").getBoundingClientRect();
+    return button.left >= cell.left && button.right <= cell.right;
+  }));
+  // Selecting the row cancels confirmation and adds enough commands to require scrolling.
   await app.click();
+  await confirm.waitFor({ state: "detached" });
+  assert.equal(await removals(), beforeDelete);
   await title("File actions").click();
-  await menuItem("Rename").waitFor();
+  await focusedMenu.getByRole("menuitem", { name: "Rename" }).waitFor();
   await press("End");
   await page.waitForFunction(() => {
     const menu = document.querySelector(".file-menu[data-glass-popup]");

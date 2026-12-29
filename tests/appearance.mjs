@@ -1,6 +1,35 @@
 import assert from "node:assert/strict";
 import { panelLayout } from "./navigation.mjs";
 
+export async function checkDestructiveButton(button) {
+  const page = button.page();
+  await button.scrollIntoViewIfNeeded();
+  if (await page.evaluate(() => matchMedia("(forced-colors: active)").matches)) {
+    assert.equal(await button.evaluate(el => getComputedStyle(el).borderStyle), "double");
+    return;
+  }
+  if (await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))) {
+    await button.and(page.locator("[data-glass-ready]")).waitFor();
+  }
+  const { label, ink, fill } = await button.evaluate(el => {
+    // Glass clears the CSS background after drawing the tinted face.
+    const style = getComputedStyle(el);
+    const canvas = el.querySelector("canvas");
+    const rgb = color => color.match(/\d+/g).slice(0, 3).map(Number);
+    const fill = el.hasAttribute("data-glass-ready") && getComputedStyle(canvas).visibility === "visible"
+      ? Array.from(canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data)
+      : rgb(style.backgroundColor);
+    return { label: el.textContent, ink: rgb(style.color), fill };
+  });
+  const luminance = rgb => {
+    const [r, g, b] = rgb.map(v => v / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b;
+  };
+  assert(fill[0] > Math.max(fill[1], fill[2]) + 60, `${label} should retain its red fill`);
+  const a = luminance(ink), b = luminance(fill);
+  assert((Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5, `${label} must stay readable`);
+}
+
 export async function appearance(page, shot) {
   const button = (name) => page.getByRole("button", {name, exact:true});
   const choose = (group, name) => page.getByRole("group", {name:group})
@@ -46,12 +75,49 @@ export async function appearance(page, shot) {
     }
   }
   await page.setViewportSize(originalSize);
+  await section("Connections").click();
+  for (const colorScheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme });
+    await page.locator(`html[data-theme="${colorScheme}"]`).waitFor();
+    await page.getByTitle("Delete connection", { exact: true }).first().click();
+    const remove = page.locator(".set-host-row").getByRole("button", { name: "Delete", exact: true });
+    await checkDestructiveButton(remove);
+    if (colorScheme === "dark" && page.context().browser().browserType().name() === "chromium") {
+      await page.emulateMedia({ forcedColors: "active" });
+      try {
+        await checkDestructiveButton(remove);
+        assert.notEqual(await button("Cancel").evaluate(el => getComputedStyle(el).borderStyle), "double");
+      } finally {
+        await page.emulateMedia({ forcedColors: null });
+      }
+    }
+    await button("Cancel").click();
+  }
+  await section("Appearance").click();
   await section("Appearance").press("ArrowRight");
   assert(await section("Shortcuts").isChecked());
   await page.keyboard.press("ArrowLeft");
   assert(await section("Appearance").isChecked());
+  // Once WebGL paints a button its box shadow (including any focus ring) is removed.
+  if (await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))) {
+    await navigation.and(page.locator("[data-glass-ready]")).waitFor();
+    await page.locator(".settings-modal .glass-primary[data-glass-ready]").waitFor();
+  }
+  const done = button("Done");
+  await done.press("ArrowRight");
+  assert(await done.evaluate(el => {
+    const style = getComputedStyle(el);
+    return el.matches(":focus-visible") && style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 2;
+  }), "The Settings Done button must show keyboard focus");
   await choose("App theme", "Pure black");
   assert.deepEqual(await pair(), ["black","black"]);
+  const themes = page.getByRole("group", { name: "App theme", exact: true });
+  const system = themes.getByRole("button", { name: "Follow system" });
+  await system.hover();
+  await system.press("ArrowRight");
+  assert(await system.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle === "solid"));
+  assert.equal(await themes.locator("[data-glass-host], canvas").count(), 0, "Keep app theme previews flat on hover and focus");
+  assert.equal(await themes.locator('button[aria-pressed=true] .swatch svg').count(), 1);
   for (const selector of [".titlebar", ".side-drawer", ".terminal-card", ".xterm-viewport", ".settings-modal"]) {
     assert.equal(await color(selector), "rgb(0, 0, 0)", selector);
   }

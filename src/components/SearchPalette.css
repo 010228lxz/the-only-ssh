@@ -9,6 +9,9 @@
 .palette [data-glass-item] { min-height: 54px; padding-inline: 14px; }
 .palette [data-glass-item] span { line-height: 1.4; }
 
+/* A closing menu can stay in the top layer over the palette for its fade. */
+:root:has(.search-mask) :is([role=menu], .tx-menu, [data-glass-select]) { display: none; }
+
 /* Fade only the backdrop so the travelling field stays visible from the
    first frame, even as the rest of the window diffuses behind it. */
 .modal-mask.search-mask:has(.palette[data-from-search]) {

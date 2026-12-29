@@ -17,18 +17,20 @@ import {
 
 function ThemeChoices({ scope, value, scheme }: { scope: "app" | "terminal"; value: ThemePref | null; scheme?: string }) {
   const label = scope === "app" ? "App theme" : "Terminal theme";
+  const Choice = scope === "app" ? "button" : AppButton;
   return <section>
     <h3>{label}{scheme && <small title={scheme}>Imported · {scheme}</small>}</h3>
-    <div className="theme-choices" role="group" aria-label={label}>
+    <div className="theme-choices" data-scope={scope} role="group" aria-label={label}>
       {(Object.keys(themeNames) as ThemePref[]).map(theme => (
-        <AppButton quiet key={theme} aria-pressed={value === theme} onClick={() =>
+        <Choice type="button" {...(scope === "terminal" ? { quiet: true } : {})}
+          key={theme} aria-pressed={value === theme} onClick={() =>
           changeAppearance(scope === "app" ? { app: theme } : { terminal: theme, scheme: "" })}>
           <span aria-hidden="true" className={"swatch swatch-" + theme}>
             {scope === "app" ? <span /> : <b>›_</b>}
             {value === theme && <Check size={14} />}
           </span>
           {themeNames[theme]}
-        </AppButton>
+        </Choice>
       ))}
     </div>
   </section>;
@@ -116,7 +118,7 @@ function TerminalOptions() {
     {remove && remove === scheme && <div className="scheme-remove">
       <span>Delete “{scheme}” from this device?</span>
       <GlassButton onClick={() => setRemove("")}>Cancel</GlassButton>
-      <GlassButton className="settings-danger" onClick={() => {
+      <GlassButton material="tinted" className="danger" onClick={() => {
         setRemove("");
         changeAppearance({ scheme: "", schemes: schemes.filter(s => s.name !== scheme) });
       }}>Delete scheme</GlassButton>

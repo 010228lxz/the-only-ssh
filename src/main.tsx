@@ -10,6 +10,7 @@ import "./styles.css";
 import "./desktop.css";
 import "./appearance.css";
 import "./liquid.css";
+import "./components/monitor.css";
 
 initTheme();
 

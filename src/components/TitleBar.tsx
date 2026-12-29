@@ -13,6 +13,7 @@ import { leaves } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { dockTab, floatTab, focusWindow, useDetached } from "../floating";
 import { usePresence } from "./usePresence";
+import { useDesktopMenu } from "./useDesktopMenu";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
 import {
   GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger,
@@ -70,7 +71,8 @@ export default function TitleBar({
     }
     tabRef.current?.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId, view, tabs]);
-  const [txOpen, setTxOpen] = useState(false);
+  const { menuProps } = useDesktopMenu<"new" | "sftp" | "transfers" | null>(null);
+  const { open: txOpen, onOpenChange: setTxOpen } = menuProps("transfers");
   const [txPos, setTxPos] = useState<React.CSSProperties>({});
   const txBtnRef = useRef<HTMLDivElement>(null);
   const txPanelRef = useRef<HTMLDivElement>(null);
@@ -203,7 +205,7 @@ export default function TitleBar({
       </div>
 
       <div className="tb-tab-add-wrap glass-ui">
-        <GlassMenu onOpenChange={open => { if (open) setTxOpen(false); }}>
+        <GlassMenu {...menuProps("new")}>
           <GlassMenuTrigger className="tb-tab-add" aria-label="New terminal" title="New terminal">
             <Plus size={21} />
           </GlassMenuTrigger>
@@ -246,7 +248,7 @@ export default function TitleBar({
       {active && !active.local && (
         <>
           <div className="tb-files-tools glass-ui">
-            <GlassDropdownMenu onOpenChange={open => { if (open) setTxOpen(false); }}>
+            <GlassDropdownMenu {...menuProps("sftp")}>
               <GlassButtonGroup aria-label="SFTP controls">
                 <GlassButtonGroupItem title="Toggle SFTP" aria-label="Toggle SFTP" aria-pressed={!!docked || view === "sftp"}
                   onClick={() => setFilesMode(docked || view === "sftp" ? "hidden" : active.fileMode === "tab" ? "tab" : "dock")}>

@@ -1,0 +1,41 @@
+/* Toolbar controls share the 34px input height. Leave the popup options
+   at their full size so they remain easy to pick. */
+.glass-ui.compact-select {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.glass-ui.compact-select [data-slot=select-trigger] {
+  height: 34px;
+  padding-inline: 12px 10px;
+  gap: 6px;
+  font-size: 13px;
+}
+
+/* The SDK registers available height on the popup without inheritance.
+   Reserve 6px padding and up to 1px border on each side of the list. */
+[data-glass-select] {
+  --select-room: calc(var(--available-height, 100vh) - 14px);
+  width: var(--anchor-width);
+  max-width: calc(100vw - 16px);
+}
+
+/* Keep the search field in place and let only the options scroll. The
+   canvas must remain free to draw the bridge to the trigger. */
+[data-glass-select] > [data-glass-list] {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--select-room);
+}
+[data-glass-select] > [data-glass-list] > [data-glass-item] { flex: none; }
+[data-glass-select][data-glass-popup] input[data-slot=select-input] {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+[data-glass-select] [role=listbox] {
+  min-height: 0;
+  max-height: min(288px, var(--select-room));
+  overflow-x: hidden;
+}

@@ -87,7 +87,7 @@ export default function Permissions({files,sid,ask,close,refresh,saving,setSavin
         const choice = await ask({ title:"Change permissions on "+targets.length+" items?",
           message:(targets.length-dirs)+" files · "+dirs+(dirs===1?" folder · ":" folders · ")+skipped+" skipped. Completed changes cannot be undone automatically.",
           names:targets.map(f=>octal(applyMode(f))+"  "+f.path),
-          allowSkip:false,overwriteLabel:"Apply changes" });
+          allowSkip:false,overwriteLabel:"Apply changes",destructive:true });
         if (choice!=="overwrite" || abort.current) return;
       }
       const failed:string[] = [];

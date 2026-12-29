@@ -72,7 +72,7 @@ export function Switch({
   const drag = useRef<{ id: number; startX: number; startPos: number; moved: boolean; trail: { x: number; t: number }[] } | null>(null)
   const pointerToggled = useRef(false)
 
-  const { canvasRef, failed } = useGlassCanvas({
+  const { canvasRef, fallback } = useGlassCanvas({
     width: (TRACK.w + MARGIN.x * 2) * unit,
     height: (TRACK.h + MARGIN.top + MARGIN.bottom) * unit,
     unit,
@@ -186,14 +186,14 @@ export function Switch({
           top: -MARGIN.top * unit,
           width: (TRACK.w + MARGIN.x * 2) * unit,
           height: (TRACK.h + MARGIN.top + MARGIN.bottom) * unit,
-          visibility: failed ? 'hidden' : undefined,
+          visibility: fallback ? 'hidden' : undefined,
         }}
       />
-      {/* Without WebGL2: the same track and knob in plain CSS. */}
-      {failed && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-full bg-[#c6c5c9] dark:bg-[#34353b]">
+      {fallback && (
+        <span data-glass-track="" aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-full bg-[#c6c5c9] dark:bg-[#34353b]">
           <span className="absolute inset-0 motion-safe:transition-opacity motion-safe:duration-200" style={{ background: color ?? glassTokens.light.accent, opacity: on ? 1 : 0 }} />
           <span
+            data-glass-thumb=""
             className="absolute rounded-full border border-black/10 bg-white motion-safe:transition-transform motion-safe:duration-200"
             style={{ left: PAD * unit, top: PAD * unit, width: KNOB.w * unit, height: KNOB.h * unit, transform: `translateX(${on ? travel * unit : 0}px)` }}
           />

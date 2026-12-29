@@ -3,6 +3,7 @@
 .live-logs .btn-ghost[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }
 .log-controls, .log-search { display:flex; align-items:center; gap:10px; }
 .log-controls { flex-wrap:wrap; }
+.log-controls .compact-select { width:126px; }
 .log-search { flex:1 1 260px; min-width:0; gap:4px; }
 .log-search > input { flex:1; }
 .log-search small { white-space:nowrap; margin-inline:6px; }

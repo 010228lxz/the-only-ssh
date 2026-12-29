@@ -1,4 +1,5 @@
 import { AppButton } from "./AppButton";
+import { useDesktopMenu } from "./useDesktopMenu";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CodeXml, File, FolderOpen, Maximize2, Minimize2, MousePointer2, X, ExternalLink } from "lucide-react";
 import { useStore } from "../store";
@@ -48,7 +49,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
   }, [sid, tail, item]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const { menu, setMenu } = useDesktopMenu<boolean>(false);
   const [external, setExternal] = useState("");
   const [reload, setReload] = useState(0);
   const [width, setWidth] = useState(48);
@@ -153,6 +154,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
       names: [f.path],
       allowSkip: false,
       overwriteLabel: "Open and Sync",
+      destructive: false,
     });
     if (choice !== "overwrite" || !alive.current) return;
     setSaving(true);
@@ -214,6 +216,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
       names: [f.path],
       allowSkip: false,
       overwriteLabel: "Enable recovery",
+      destructive: false,
     });
     if (choice === "overwrite" && alive.current) local.enable();
   }
@@ -230,6 +233,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
         names: [f.name],
         allowSkip: false,
         overwriteLabel: external ? "Stop Syncing" : "Discard",
+        destructive: true,
       })) !== "overwrite"
     )
       return;

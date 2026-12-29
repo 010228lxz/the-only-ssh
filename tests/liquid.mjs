@@ -239,5 +239,46 @@ export async function liquid(page, shot, capture) {
   await key("Escape");
   await palette.waitFor({state:"detached"});
   await page.emulateMedia({reducedMotion:"reduce"});
+  await accessibleToggles(page);
   assert.deepEqual(await page.evaluate(() => window.violations), []);
+}
+
+async function accessibleToggles(page) {
+  const title = name => page.getByTitle(name, { exact: true });
+  const monitor = title("Monitor");
+  const sftp = title("Toggle SFTP");
+  const selected = async button => {
+    assert.equal(await button.getAttribute("aria-pressed"), "true");
+    assert(await button.evaluate(el => {
+      const edge = getComputedStyle(el, "::after");
+      return edge.content !== "none" && edge.borderStyle === "solid"
+        && parseFloat(edge.borderWidth) >= 2 && edge.borderColor !== getComputedStyle(el).backgroundColor;
+    }), `${await button.getAttribute("title")} needs a visible pressed state`);
+  };
+  await page.emulateMedia({ contrast: "more" });
+  try {
+    const fill = () => monitor.evaluate(el => getComputedStyle(el).backgroundColor);
+    const resting = await fill();
+    await monitor.click();
+    await sftp.click();
+    await title("Follow Shell").click();
+    await page.keyboard.press("Meta+f");
+    const whole = title("Whole word");
+    await whole.press("Space");
+    assert.notEqual(await fill(), resting);
+    const controls = [monitor, sftp, title("Follow Shell"), whole];
+    for (const control of controls) await selected(control);
+    if (page.context().browser().browserType().name() === "chromium") {
+      await page.emulateMedia({ forcedColors: "active" });
+      for (const control of controls) await selected(control);
+    }
+    assert(await whole.evaluate(el => el.matches(":focus-visible")
+      && getComputedStyle(el).outlineStyle === "solid" && parseFloat(getComputedStyle(el).outlineOffset) > 0));
+    await page.keyboard.press("Escape");
+    await title("Follow Shell").click();
+    await sftp.click();
+    await monitor.click();
+  } finally {
+    await page.emulateMedia({ contrast: null, forcedColors: null });
+  }
 }

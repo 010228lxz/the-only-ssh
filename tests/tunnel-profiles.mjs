@@ -6,6 +6,12 @@ export async function tunnelProfiles(page, preview) {
   const starts = () => page.evaluate(() => window.calls.filter(c => c.cmd === "tunnel" && c.action.kind === "start"));
   const radio = name => page.getByRole("radio", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
+  const forwarding = page.getByRole("combobox", { name: "Forwarding" });
+  const chooseMode = async label => {
+    await forwarding.click();
+    await page.getByRole("option", { name: label, exact: true }).click();
+    assert.equal(await forwarding.innerText(), label);
+  };
   const title = name => page.getByTitle(name, { exact: true });
   const profile = name => page.locator(".tunnel-profiles > .op-line").filter({ hasText: name });
   const name = page.getByLabel("Profile name", { exact:true });
@@ -41,7 +47,17 @@ export async function tunnelProfiles(page, preview) {
   await page.getByText("This tunnel is already saved.").waitFor();
   assert.equal((await saved()).length, 1);
   assert.doesNotMatch(JSON.stringify(await saved()), /passphrase|password|id_ed25519|key_path/);
-  await page.getByLabel("Forwarding").selectOption("dynamic");
+  await forwarding.press("Enter");
+  const dynamic = page.getByRole("option", { name: "Dynamic · SOCKS5" });
+  await dynamic.waitFor();
+  assert(await dynamic.evaluate(el => el.firstElementChild.scrollWidth <= el.firstElementChild.clientWidth),
+    "The forwarding menu must show the full SOCKS5 label");
+  await page.keyboard.press("Escape");
+  await dynamic.waitFor({ state: "hidden" });
+  assert(await forwarding.evaluate(el => el === document.activeElement));
+  await chooseMode("Dynamic · SOCKS5");
+  assert.equal((await starts()).length, 0, "Choosing a mode must not start a tunnel");
+  assert.equal(await page.getByText("This tunnel is already saved.").count(), 0);
   await name.fill("Browser proxy");
   await page.getByLabel("Local port").fill("1080");
   await button("Save profile").click();
@@ -97,7 +113,7 @@ export async function tunnelProfiles(page, preview) {
   await page.evaluate(() => window.finishStart());
   await profile("Web preview").getByText("Active in another terminal").waitFor();
   assert.equal((await starts()).length, 2);
-  await page.getByLabel("Forwarding").selectOption("dynamic");
+  await chooseMode("Dynamic · SOCKS5");
   await button("Start Tunnel").click();
   await page.getByText("Port 8080 is already in use.").waitFor();
   await profile("Browser proxy").getByRole("button", {name:"Start"}).click();
@@ -122,7 +138,7 @@ export async function tunnelProfiles(page, preview) {
   await button("Save and Connect").click();
   await open();
   assert.equal(await profile("Web preview").count(), 0);
-  await page.getByLabel("Forwarding").selectOption("remote");
+  await chooseMode("Remote");
   await name.fill("Remote preview");
   await auto.check();
   await button("Save profile").click();

@@ -105,11 +105,11 @@ export function RangeSlider({
     const pc = saturate(s.press.x)
     const inset = lens.hx * (1 - 0.44 * pc)
     // The plain CSS thumb has no springs: it stands where the value is.
-    if (failed) return { lens, x: Math.min(length - REST.w / 2, Math.max(REST.w / 2, fraction * length)) }
+    if (fallback) return { lens, x: Math.min(length - REST.w / 2, Math.max(REST.w / 2, fraction * length)) }
     return { lens, x: Math.min(length - inset, Math.max(inset, s.value.x * length - PRESS_LEAD * scale * pc)) }
   }
 
-  const { canvasRef, failed } = useGlassCanvas({
+  const { canvasRef, fallback } = useGlassCanvas({
     width: areaW + MARGIN.x * 2 * unit,
     height: (MARGIN.top + MARGIN.bottom) * unit,
     unit,
@@ -166,6 +166,8 @@ export function RangeSlider({
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || drag.current) return
+    // Our drag prevents the native focus change. Keyboard steps belong to this thumb.
+    e.currentTarget.querySelector<HTMLInputElement>('input[role="slider"]')?.focus({ preventScroll: true })
     e.currentTarget.setPointerCapture(e.pointerId)
     sim.current.pressed = true
     const x = localX(e)
@@ -232,16 +234,16 @@ export function RangeSlider({
               top: areaH / 2 - MARGIN.top * unit,
               width: areaW + MARGIN.x * 2 * unit,
               height: (MARGIN.top + MARGIN.bottom) * unit,
-              visibility: failed ? 'hidden' : undefined,
+              visibility: fallback ? 'hidden' : undefined,
             }}
           />
-          {/* Without WebGL2: the same track and thumb in plain CSS. */}
-          {failed && (
+          {fallback && (
             <span aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-[#c6c5c9] dark:bg-[#34353b]" style={{ height: TRACK * unit }}>
+              <span data-glass-track="" className="absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-[#c6c5c9] dark:bg-[#34353b]" style={{ height: TRACK * unit }}>
                 <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${fraction * 100}%`, background: color ?? glassTokens.light.accent }} />
               </span>
               <span
+                data-glass-thumb=""
                 className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/10 bg-white"
                 style={{ left: `clamp(${(REST.w * unit) / 2}px, ${fraction * 100}%, calc(100% - ${(REST.w * unit) / 2}px))`, width: REST.w * unit, height: REST.h * unit }}
               />

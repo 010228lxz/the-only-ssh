@@ -153,7 +153,6 @@
 .route-options .jump-host-choice {
   display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: center;
 }
-.route-options .jump-host-choice [data-slot=select-value] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .route-options .field { margin: 18px 0 6px; }
 .route-options .field input { scroll-margin-bottom: 26px; }
 .route-options .route-chain { margin: 18px 0; line-height: 1.6; font-size: 14px; color: var(--text-2); }

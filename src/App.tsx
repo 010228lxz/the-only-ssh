@@ -53,6 +53,7 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
     message: `Retry the ${p.kind} of “${p.name}” for ${session.title}? For folders, your choice applies to all matching files. Cancel leaves completed files in place.`,
     names: [conflict],
     overwriteLabel: "Retry and overwrite",
+    destructive: true,
     allowSkip: true,
     skipLabel: "Keep existing",
   });

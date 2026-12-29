@@ -1,4 +1,5 @@
 import { AppButton } from "./AppButton";
+import { GlassSelect } from "./liquid-glass/glass-select";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
 import { serverCommand, type AdminTab } from "../admin";
@@ -11,6 +12,10 @@ const levels = {
   Info: /\b(info|notice)\b/i,
   Debug: /\b(debug|trace)\b/i,
 };
+const levelOptions = [
+  { value: "", label: "All levels" },
+  ...Object.keys(levels).map(label => ({ value: label, label })),
+];
 
 function useLogTail(sid: string, tab: AdminTab, id: string) {
   const [text, setText] = useState<string>();
@@ -147,11 +152,12 @@ export default function LogViewer({ sid, tab, entry, back }: Props) {
           </AppButton>
         </div>
         <AppButton className="btn-ghost" aria-pressed={only} onClick={() => setOnly(!only)}>Matches only</AppButton>
-        <select aria-label="Filter log level" title="Filter lines by severity keywords in the log text"
-          value={level} onChange={(e) => { setLevel(e.target.value as typeof level); setSelected(0); }}>
-          <option value="">All levels</option>
-          {Object.keys(levels).map((name) => <option key={name}>{name}</option>)}
-        </select>
+        <GlassSelect className="glass-ui compact-select" label="Filter log level" hideLabel
+          title="Filter lines by severity keywords in the log text" options={levelOptions}
+          value={level} onValueChange={next => {
+            setLevel((next ?? "") as typeof level);
+            setSelected(0);
+          }} />
       </div>
       {tail.error && <div className="form-error" role="alert">{tail.error}</div>}
       <div className="op-log" role="region" aria-label="Log output" tabIndex={0} ref={output}

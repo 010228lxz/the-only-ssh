@@ -28,7 +28,7 @@
 .resume-layout button:first-of-type svg { flex: none; color: var(--accent); }
 .resume-layout:has(button:first-of-type:enabled:hover) { border-color: var(--accent); }
 .resume-layout .icon-btn { flex: none; width: 32px; height: 32px; border-radius: 50%; }
-.resume-layout small, .recovery-setting label > span + span, .resume-drafts {
+.resume-layout small, .recovery-setting.glass-ui label > span + span, .resume-drafts {
   color: var(--text-3); font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere;
 }
 .resume-layout small, .recovery-setting label > span + span { display: block; margin-top: 4px; }

@@ -7,6 +7,11 @@ const hosts = ["Web server", "Build server", "Analytics"].map((name, i) => ({
   id: String(i), name, group: "Default", host: ["192.0.2.24", "192.0.2.36", "192.0.2.52"][i],
   username: "alex", port: 22, auth: "key", key_path: "~/.ssh/id_ed25519", save_password: false,
 }));
+if (location.search === "?selects") {
+  for (let i = 3; i < 14; i++) {
+    hosts.push({ ...hosts[0], id: String(i), name: "Gateway " + i + " " + "west-".repeat(18) });
+  }
+}
 const directory = "/srv/atlas";
 const listing = {
   "/": ["etc", "home", "opt", "srv", "usr", "var"],

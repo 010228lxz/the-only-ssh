@@ -167,7 +167,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
 
         <div className="glass-ui" ref={navigation}>
           <GlassTabs aria-label="Settings sections" className="settings-tabs" size="lg"
-            surface="liquid" highlightClassName="settings-selection"
+            surface="hybrid"
             options={sections} value={page} onValueChange={setPage} />
         </div>
         <PanelScroll className="settings-page" key={page}>
@@ -183,7 +183,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                   {delId === h.id ? (
                     <>
                       <span className="set-del-tip">Delete “{h.name}”? Its saved credentials are removed too</span>
-                      <GlassButton size="sm" className="settings-danger" onClick={() => commitDelete(h)}>Delete</GlassButton>
+                      <GlassButton size="sm" material="tinted" className="danger" onClick={() => commitDelete(h)}>Delete</GlassButton>
                       <GlassButton size="sm" onClick={() => setDelId(null)}>Cancel</GlassButton>
                     </>
                   ) : editId === h.id ? (
@@ -215,7 +215,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                         onClose();
                         useStore.getState().openDialog({ mode: "edit", host: h });
                       }} />
-                      <AppButton quiet className="icon-btn danger" title="Delete connection" onClick={() => setDelId(h.id)}>
+                      <AppButton quiet className="delete-connection" title="Delete connection" onClick={() => setDelId(h.id)}>
                         <Trash2 size={16} />
                       </AppButton>
                     </>

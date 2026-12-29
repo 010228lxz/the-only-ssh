@@ -32,7 +32,7 @@
   .recent-hosts .host-entry .recent-host { gap: 8px; padding-left: 8px; }
 }
 
-.edit-connection, .set-host-row .icon-btn.danger {
+.edit-connection, .delete-connection {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -47,7 +47,7 @@
 }
 .host-entry .edit-connection svg { color: inherit; }
 .edit-connection:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent); }
-.set-host-row .icon-btn.danger:hover { color: var(--red); }
+.delete-connection:is(:hover, :focus-visible) { color: var(--red); }
 
 .settings-modal .set-hosts { gap: 8px; max-height: 280px; }
 .settings-modal .set-host-row {

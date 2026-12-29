@@ -10,6 +10,7 @@ export interface ConflictPrompt {
   names: string[];
   overwriteLabel?: string;
   skipLabel?: string;
+  destructive: boolean;
   allowSkip: boolean;
   resolve: (choice: ConflictChoice) => void;
 }
@@ -65,7 +66,7 @@ export default function ConflictDialog({ prompt }: { prompt: ConflictPrompt }) {
               {prompt.skipLabel ?? "Skip existing"}
             </AppButton>
           )}
-          <AppButton className="btn-primary" onClick={() => prompt.resolve("overwrite")}>
+          <AppButton className={prompt.destructive ? "btn-primary danger" : "btn-primary"} onClick={() => prompt.resolve("overwrite")}>
             {prompt.overwriteLabel ?? "Overwrite"}
           </AppButton>
         </div>

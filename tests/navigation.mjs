@@ -74,7 +74,48 @@ export async function navigation(page, preview) {
   await selected(sidebar, "Hosts");
   assert.deepEqual(await panelLayout(side), sideLayout);
   await page.getByPlaceholder("Filter hosts").fill("web");
+  const host = side.locator(".library-row.host-entry").filter({ hasText: "Web server" });
+  const connect = host.locator(".host-connect");
+  const bounds = () => host.locator("b, small").evaluateAll(labels =>
+    labels.map(el => el.getBoundingClientRect().toJSON()));
+  for (const colorScheme of ["dark", "light"]) {
+    await page.mouse.move(0, 0);
+    await page.getByPlaceholder("Filter hosts").focus();
+    await page.emulateMedia({ colorScheme, contrast: colorScheme === "dark" ? "more" : null });
+    await page.locator(`html[data-theme="${colorScheme}"]`).waitFor();
+    const resting = await bounds();
+    await connect.hover();
+    await host.evaluate(el => Promise.allSettled(el.getAnimations().map(animation => animation.finished)));
+    assert.deepEqual(await bounds(), resting);
+    assert(await host.evaluate(el => {
+      const style = getComputedStyle(el);
+      const button = el.querySelector(".host-connect");
+      return parseFloat(style.borderRadius) > 0 && style.backgroundColor !== "rgba(0, 0, 0, 0)"
+        && !button.title && !el.querySelector("canvas") && getComputedStyle(button).backgroundImage === "none";
+    }), "Hosts should have one rounded highlight across the full row");
+    await connect.focus();
+    await page.mouse.move(0, 0);
+    await connect.press("Tab");
+    assert.deepEqual(await bounds(), resting);
+  }
   const webgl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+  if (webgl) {
+    // The Settings rename button still uses a lens over a tinted row.
+    const checkTone = async button => {
+      for (const colorScheme of ["dark", "light"]) {
+        await page.mouse.move(0, 0);
+        await page.emulateMedia({ colorScheme });
+        await page.locator(`html[data-theme="${colorScheme}"]`).waitFor();
+        await button.hover();
+        await button.and(page.locator("[data-glass-ready]")).waitFor();
+        assert.equal(await button.getAttribute("data-glass-tone"), colorScheme);
+      }
+    };
+    await page.getByTitle("Settings", { exact: true }).click();
+    await item(group("Settings sections"), "Connections").click();
+    await checkTone(page.getByRole("button", { name: "Rename Web server", exact: true }));
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  }
   await page.emulateMedia({ reducedMotion:"no-preference" });
   if (webgl) await page.locator(".sidebar-tabs[data-glass-ready]").waitFor();
   await drag(sidebar, "Hosts", "Snippets");
@@ -120,4 +161,75 @@ export async function navigation(page, preview) {
   await page.getByRole("button", {name:"Cancel", exact:true}).click();
   await page.emulateMedia({ reducedMotion:"reduce" });
   assert.deepEqual(await page.evaluate(() => window.violations), []);
+  await compactSelects(page);
+}
+
+async function compactSelects(page) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 960, height: 620 });
+  await page.goto("http://localhost/?selects");
+  await page.getByRole("button", { name: "Edit connection Web server" }).click();
+  await page.locator(".route-options summary").click();
+  await page.locator(".connection-scroll").evaluate(el => el.scrollTop = el.scrollHeight);
+  const trigger = page.getByRole("combobox", { name: "Add jump host" });
+  const popup = page.locator("[data-glass-select]");
+  await trigger.click();
+  const search = popup.getByRole("combobox", { name: "Search jump hosts" });
+  await search.waitFor();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector("[data-glass-select]");
+    const list = panel?.querySelector("[role=listbox]");
+    if (!list || !list.clientHeight || list.scrollHeight <= list.clientHeight) return false;
+    const box = panel.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight && list.scrollWidth === list.clientWidth;
+  });
+  assert(Math.abs((await popup.boundingBox()).width - (await trigger.boundingBox()).width) < 1);
+  await search.fill("Gateway 13");
+  await popup.getByRole("option", { name: /^Gateway 13/ }).click();
+  await page.locator(".route-chain").getByText(/Gateway 13/).first().waitFor();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // A long session name must truncate inside the trigger without scrolling Monitor horizontally.
+  await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
+  await page.getByTitle("New terminal", { exact: true }).click();
+  await page.locator(".tb-menu").getByText(/^Gateway 4 /).click();
+  await page.getByTitle("Monitor", { exact: true }).click();
+  const controls = page.getByRole("toolbar", { name: "Monitor controls" });
+  await controls.waitFor();
+  const sidebar = page.locator(".sidebar");
+  const initial = await panelLayout(sidebar);
+  const buttons = await controls.getByRole("button").all();
+  assert.equal(buttons.length, 3);
+  for (const button of buttons) {
+    const box = await button.boundingBox();
+    assert(box.width >= 28 && box.height >= 28);
+  }
+  await controls.getByTitle("System Info").click();
+  await page.locator(".sp-sys").waitFor();
+  assert.deepEqual(await panelLayout(sidebar), initial);
+  await controls.getByTitle("Show metrics").click();
+  await controls.getByTitle("Collapse").click();
+  await controls.getByTitle("Expand").click();
+  assert.deepEqual(await panelLayout(sidebar), initial);
+  await controls.getByTitle("Open full monitor view").click();
+  const session = page.getByRole("combobox", { name: "Monitored session" });
+  await session.getByText(/^Gateway 4 /).waitFor();
+  assert(await session.evaluate(el => {
+    const panel = el.closest(".mon-wrap");
+    return panel.scrollWidth === panel.clientWidth && el.getBoundingClientRect().right <= innerWidth;
+  }));
+  await session.click();
+  await popup.getByRole("option", { name: "Web server" }).click();
+  await page.locator(".mon-host").getByText("Web server").waitFor();
+  const processes = page.getByRole("table", { name: "Top processes" });
+  const memory = processes.getByRole("columnheader", { name: "Memory" });
+  await memory.getByRole("button").click();
+  assert.equal(await memory.getAttribute("aria-sort"), "descending");
+  const usage = await processes.locator("tbody td:last-child").evaluateAll(cells =>
+    cells.map(cell => parseFloat(cell.textContent)));
+  assert(usage.length > 1);
+  assert.deepEqual(usage, [...usage].sort((a, b) => b - a));
+  assert.deepEqual(await page.evaluate(() => window.violations), []);
+  await page.setViewportSize(viewport);
+  await page.goto("http://localhost/");
 }

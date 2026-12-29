@@ -8,9 +8,10 @@ import { useShortcutLabel } from "../shortcuts";
 import { EditConnectionButton, Library, SidebarMenu } from "./Library";
 import FileTree from "./FileTree";
 import PanelScroll from "./PanelScroll";
-import { Folder, Star, Info, Activity, Search, Globe, Server, Plus } from "lucide-react";
+import { Folder, Star, Info, Activity, Search, Globe, Server, Plus, ChevronDown, ChevronRight, Maximize2, Minimize2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useFileLibrary } from "../fileTools";
-import { Sparkline } from "./MonitorPanel";
+import { fmtUptime, NetworkChart, rate, Sparkline } from "./MonitorPanel";
+import { GlassButtonGroup, GlassButtonGroupItem } from "./liquid-glass/glass-button-group";
 
 function BarRow({
   label,
@@ -39,18 +40,14 @@ function BarRow({
   );
 }
 
-function fmtUptime(sec: number): string {
-  const d = Math.floor(sec / 86400);
-  const h = Math.floor((sec % 86400) / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m} min`;
-}
-
 function SideMonitorPanel() {
-  const { sessions, activeId, hosts, monitor, monCollapsed, toggleMonCollapsed, setView } = useStore();
-  const [tab, setTab] = useState<"mon" | "sys">("mon");
+  const { sessions, activeId, hosts, monitor, monCollapsed, toggleMonCollapsed, view, setView } = useStore();
+  const full = view === "monitor";
+  const [tab, setTab] = useState<"mon" | "sys">(full ? "sys" : "mon");
+  useEffect(() => setTab(full ? "sys" : "mon"), [full]);
+  const switchTab = tab === "mon" ? "System Info" : "Show metrics";
+  const expand = full ? "Return to terminal" : "Open full monitor view";
+  const fold = monCollapsed ? "Expand" : "Collapse";
   const active = sessions.find((s) => s.id === activeId);
   const host = hosts.find((h) => h.id === active?.hostId);
   const m = active ? monitor[active.hostId] : undefined;
@@ -72,42 +69,32 @@ function SideMonitorPanel() {
           <span className="sp-ip-addr">{host?.host || st?.ip || "—"}</span>
           {host && host.port !== 22 && <span className="sp-ip-port">:{host.port}</span>}
         </div>
-        <AppButton
-          className="icon-btn sp-fold"
-          title={tab === "mon" ? "System Info" : "Monitor"}
-          onClick={() => {
-            setTab(tab === "mon" ? "sys" : "mon");
-            if (monCollapsed) toggleMonCollapsed();
-          }}
-        >
-          {tab === "mon" ? <Info size={15} /> : <Activity size={15} />}
-        </AppButton>
-        <div className="sp-head-icons">
-          <AppButton className="icon-btn sp-fold" title="Open full monitor view" onClick={() => setView("monitor")}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M9.5 2.5h4v4M13 3l-4.5 4.5M6.5 13.5h-4v-4M3 13l4.5-4.5" />
-            </svg>
-          </AppButton>
-          <AppButton
-            className="icon-btn sp-fold"
-            title={monCollapsed ? "Expand" : "Collapse"}
-            onClick={toggleMonCollapsed}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
-              {monCollapsed ? <path d="M3 10l5-5 5 5" /> : <path d="M3 6l5 5 5-5" />}
-            </svg>
-          </AppButton>
+        <div className="glass-ui sp-actions">
+          <GlassButtonGroup size="sm" aria-label="Monitor controls">
+            <GlassButtonGroupItem title={switchTab} aria-label={switchTab} onClick={() => {
+              setTab(tab === "mon" ? "sys" : "mon");
+              if (monCollapsed) toggleMonCollapsed();
+            }}>
+              {tab === "mon" ? <Info /> : <Activity />}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem title={expand} aria-label={expand} onClick={() => setView(full ? "terminal" : "monitor")}>
+              {full ? <Minimize2 /> : <Maximize2 />}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupItem title={fold} aria-label={fold} aria-expanded={!monCollapsed} onClick={toggleMonCollapsed}>
+              {monCollapsed ? <ChevronRight /> : <ChevronDown />}
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
         </div>
       </div>
 
-      <div className="collapsible" aria-hidden={monCollapsed}>
+      <div className="collapsible" aria-hidden={monCollapsed} inert={monCollapsed}>
         <div>
           <div className="side-panel-body">
             {!st && <div className="side-panel-empty">{m?.error ?? "Collecting…"}</div>}
 
             {st && tab === "mon" && (
               <>
-                <AppButton quiet className="sp-cpu-ring" title="Inspect processes" onClick={() => {
+                <button type="button" className="sp-cpu-ring" title="Inspect processes" onClick={() => {
                   setView("monitor");
                   requestAnimationFrame(() => document.querySelector(".proc-table")?.scrollIntoView({block:"nearest"}));
                 }}>
@@ -115,9 +102,9 @@ function SideMonitorPanel() {
                     <span className="sp-label">
                       CPU<span>{st.cpu.toFixed(0)}%</span>
                     </span>
-                    <Sparkline data={m!.cpuHist} max={100} color="var(--green)" id="sp-cpu" />
+                    <Sparkline data={m!.cpuHist} max={100} color="var(--cpu-color)" id="sp-cpu" />
                   </div>
-                </AppButton>
+                </button>
                 <BarRow
                   label="Memory"
                   pct={memPct}
@@ -142,18 +129,15 @@ function SideMonitorPanel() {
                   detail
                 />
                 <div className="sp-net">
+                  <b>Network</b>
                   <div className="sp-net-vals">
-                    <b>Network</b>
-                    <span className="net-tx">↑ {fmtSize(st.tx_rate)}/s</span>
-                    <span className="net-rx">↓ {fmtSize(st.rx_rate)}/s</span>
+                    <span title="Download"><ArrowDownLeft /> {rate(st.rx_rate)}</span>
+                    <span title="Upload"><ArrowUpRight /> {rate(st.tx_rate)}</span>
                   </div>
-                  <div className="spark-stack">
-                    <Sparkline data={m!.txHist} color="#44cc98" id="sp-tx" />
-                    <Sparkline data={m!.rxHist} color="#0a84ff" id="sp-rx" />
-                  </div>
+                  <NetworkChart history={m} compact />
                 </div>
-                <div className="sp-load">
-                  Load {st.load1.toFixed(2)} / {st.load5.toFixed(2)} / {st.load15.toFixed(2)}
+                <div className="sp-load" title="Load averages over 1, 5 and 15 minutes">
+                  <span>Load</span><span>{st.load1.toFixed(2)} / {st.load5.toFixed(2)} / {st.load15.toFixed(2)}</span>
                 </div>
 
                 <div className="sp-procs">
@@ -190,7 +174,7 @@ function SideMonitorPanel() {
                   {st.dirs.map((d) => {
                     const pct = d.total ? (d.used / d.total) * 100 : 0;
                     return (
-                      <AppButton quiet
+                      <button type="button"
                         className="sp-dir-row"
                         onClick={() => {
                           const state = useStore.getState();
@@ -210,7 +194,7 @@ function SideMonitorPanel() {
                         <div className="side-bar">
                           <div className="side-bar-fill dir" style={{ width: `${Math.min(100, pct)}%` }} />
                         </div>
-                      </AppButton>
+                      </button>
                     );
                   })}
                 </div>

@@ -293,7 +293,12 @@ function FindBar({ sid }: { sid: string }) {
 
 type Box = { left: number; top: number; width: number; height: number };
 function styleFor(box: Box) {
-  return { left: box.left + "%", top: box.top + "%", width: box.width + "%", height: box.height + "%" };
+  // Leave half a gutter on each side without changing the split coordinates.
+  return {
+    left: box.left + "%", top: box.top + "%",
+    width: `calc(${box.width}% - var(--pane-gap))`,
+    height: `calc(${box.height}% - var(--pane-gap))`,
+  };
 }
 
 // Compute geometry instead of nesting terminal components. A split, detach or
@@ -332,10 +337,10 @@ function PaneDivider({ branch, box }: { branch: Branch; box: Box }) {
   const style = styleFor(box);
   if (right) {
     style.left = box.left + branch.ratio * box.width + "%";
-    style.width = "6px";
+    style.width = "var(--pane-gap)";
   } else {
     style.top = box.top + branch.ratio * box.height + "%";
-    style.height = "6px";
+    style.height = "var(--pane-gap)";
   }
   return <div className={`pane-divider ${branch.axis}`} style={style}
     role="separator" aria-orientation={right ? "vertical" : "horizontal"}
@@ -368,10 +373,10 @@ function PaneHeader({ session, broadcasting }: { session: SessionInfo; broadcast
     {broadcasting ? <Radio className="pane-broadcast" role="img" aria-label="Receiving live input" />
       : <span className={`dot ${session.connected ? "on" : ""}`} />}
     <span>{sessionTitle(sessions, session)}</span>
-    <AppButton title="Split right" onClick={() => splitPane("right")}><Columns2 /></AppButton>
-    <AppButton title="Split down" onClick={() => splitPane("down")}><Rows2 /></AppButton>
-    <AppButton title="Move pane to new tab" onClick={() => detachPane(session.id)}><UnfoldHorizontal /></AppButton>
-    <AppButton title="Close pane" onClick={() => closeSession(session.id)}><X /></AppButton>
+    <button type="button" title="Split right" onClick={() => splitPane("right")}><Columns2 /></button>
+    <button type="button" title="Split down" onClick={() => splitPane("down")}><Rows2 /></button>
+    <button type="button" title="Move pane to new tab" onClick={() => detachPane(session.id)}><UnfoldHorizontal /></button>
+    <button type="button" title="Close pane" onClick={() => closeSession(session.id)}><X /></button>
   </div>;
 }
 

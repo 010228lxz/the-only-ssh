@@ -31,6 +31,23 @@ export async function paneDrag(page, preview) {
     await page.locator(".pane-drag-hint").waitFor({ state: "detached" });
   };
   const origin = id => pane(id).evaluate(p => [p.style.left, p.style.top]);
+  const checkEdges = async (first, second, axis) => {
+    const start = await pane(first).boundingBox();
+    const end = await pane(second).boundingBox();
+    const divider = await page.locator(".pane-divider." + axis).boundingBox();
+    const horizontal = axis === "right";
+    const pos = horizontal ? "x" : "y";
+    const size = horizontal ? "width" : "height";
+    assert(divider[size] >= 8, "Leave space to grab the divider");
+    assert(Math.abs(start[pos] + start[size] - divider[pos]) < 1);
+    assert(Math.abs(divider[pos] + divider[size] - end[pos]) < 1);
+    const colors = await page.locator(".terminal-pane:visible").evaluateAll(panes =>
+      panes.map(el => {
+        const style = getComputedStyle(el);
+        return parseFloat(style.borderRadius) && parseFloat(style.borderWidth) && style.borderColor;
+      }));
+    assert(colors.every(Boolean) && colors[0] !== colors[1], "Rounded panes need distinct focus borders");
+  };
   await tabs.first().waitFor();
   await open("Build server");
   await tabs.nth(1).waitFor();
@@ -59,6 +76,7 @@ export async function paneDrag(page, preview) {
   assert.equal(await tabs.count(), 1);
   assert.deepEqual(await origin(a), ["50%", "0%"]);
   assert.deepEqual(await origin(b), ["0%", "0%"]);
+  await checkEdges(b, a, "right");
   await pickUp(title(b));
   await drop(pane(a), .5, .94, "bottom");
   assert.deepEqual(await origin(b), ["0%", "50%"]);
@@ -72,6 +90,7 @@ export async function paneDrag(page, preview) {
   assert.notEqual((await origin(a))[1], "50%");
   await divider.dblclick();
   assert.deepEqual(await origin(a), ["0%", "50%"]);
+  await checkEdges(b, a, "down");
   await pickUp(title(b));
   await drop(add, .5, .5, "tab");
   assert.deepEqual(await terminalIds(), [a, b]);

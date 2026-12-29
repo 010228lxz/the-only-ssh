@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkDestructiveButton } from "./appearance.mjs";
 
 export async function customization(page, preview) {
   const button = name => page.getByRole("button", { name, exact: true });
@@ -39,6 +40,35 @@ export async function customization(page, preview) {
   await page.mouse.move(x + width * (80 - 30) / (100 - 30), y + trackHeight / 2, { steps: 5 });
   await page.mouse.up();
   assert.equal(await opacity.inputValue(), "80");
+  // The drag must transfer keyboard focus from Line spacing to Background opacity.
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await opacity.inputValue(), "81");
+  assert.equal(await spacing.inputValue(), "1.6");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal((await saved()).opacity, 80);
+  if (page.context().browser().browserType().name() === "chromium") {
+    await page.emulateMedia({ forcedColors: "active" });
+    try {
+      for (const control of [linked, track]) {
+        await control.locator("[data-glass-track]").waitFor();
+        assert(await control.evaluate(el => {
+          const rail = el.querySelector("[data-glass-track]");
+          const style = getComputedStyle(rail);
+          return getComputedStyle(el.querySelector("canvas")).visibility === "hidden"
+            && style.outlineStyle === "solid" && style.outlineColor !== style.backgroundColor
+            && getComputedStyle(rail.firstElementChild).backgroundColor !== style.backgroundColor
+            && getComputedStyle(el.querySelector("[data-glass-thumb]")).backgroundColor !== style.backgroundColor;
+        }), "Forced colors need a visible track, fill and thumb");
+      }
+      const knob = linked.locator("[data-glass-thumb]");
+      const on = await knob.boundingBox();
+      await linked.press("Space");
+      assert((await knob.boundingBox()).x < on.x);
+      await linked.press("Space");
+    } finally {
+      await page.emulateMedia({ forcedColors: null });
+    }
+  }
   await importScheme("{");
   await page.getByText(/not valid JSON/).waitFor();
   await importScheme('{"foreground":"#abc","background":"url(https://invalid.example)"}');
@@ -104,6 +134,7 @@ export async function customization(page, preview) {
     await family.fill("Menlo");
     await child.waitForFunction(() => getComputedStyle(document.querySelector(".xterm-rows")).fontFamily.startsWith("Menlo"));
     await page.getByTitle("Remove color scheme").click();
+    await checkDestructiveButton(button("Delete scheme"));
     await button("Delete scheme").click();
     await button("Reset terminal options").click();
     await linked.click();

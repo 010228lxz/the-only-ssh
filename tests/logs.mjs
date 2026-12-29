@@ -7,7 +7,7 @@ export async function logs(page, preview) {
   const title = name => page.getByTitle(name, { exact: true });
   const output = page.getByRole("region", { name: "Log output" });
   const search = page.getByLabel("Search logs", { exact: true });
-  const level = page.getByLabel("Filter log level");
+  const level = page.getByRole("combobox", { name: "Filter log level" });
   const atEnd = () => output.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop < 3);
   await page.reload();
   await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
@@ -72,13 +72,17 @@ export async function logs(page, preview) {
   assert.match(await output.locator("mark[aria-current=true]").locator("..").textContent(), /timeout/);
   await button("Matches only").click();
   assert.equal(await output.locator(".log-row").count(), 2);
-  await level.selectOption("Errors");
+  await level.click();
+  await page.getByRole("option", { name: "Errors" }).click();
   assert.equal(await output.locator(".log-row").count(), 1);
   assert.match(await output.textContent(), /timeout/);
   await search.fill("[");
   await output.getByText("No lines match these filters").waitFor();
   await search.press("Escape");
-  await level.selectOption("");
+  await level.click();
+  await page.getByRole("option", { name: "All levels" }).click();
+  assert.equal(await level.innerText(), "All levels");
+  await output.getByText(/connection restored/).waitFor();
   await button("Follow").click();
   assert.ok(await atEnd());
 
