@@ -25,6 +25,7 @@ import Inspector, { type Inspect } from "./Inspector";
 import { terminals } from "../util";
 import { actionFor, useShortcutLabel } from "../shortcuts";
 import {
+  Search,
   ArchiveRestore,
   ArrowUp,
   ClipboardPaste,
@@ -36,6 +37,7 @@ import {
   FileArchive,
   FileDown,
   FilePenLine,
+  FileText,
   Folder,
   FolderOpen,
   FolderSync,
@@ -140,6 +142,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const [contextMenu] = useState(() => createMenuController());
   const [selected, setSelected] = useState<string[]>([]);
   const [inspector, setInspector] = useState<Inspect | null>(null);
+  const [resumeTail] = useState(() => active.tailFiles);
   const [expanded, setExpanded] = useState(false);
   const crumbsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -245,6 +248,11 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     setSelected([]);
     if (!useStore.getState().sessions.find((s) => s.id === sid)?.editing) setInspector(null);
   }, [fs?.path]);
+  useEffect(() => {
+    if (resumeTail?.length) {
+      setInspector({file:resumeTail[0], files:resumeTail, mode:"tail"});
+    }
+  }, [resumeTail]);
   useEffect(() => {
     setMenu(null);
     setConfirmDel(null);
@@ -411,7 +419,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     if (useStore.getState().sessions.find(s => s.id === sid)?.editing)
       return showToast("Save or close the open editor first");
     if (file.is_dir || file.is_symlink) mode = "info";
-    setInspector({ file, mode });
+    setInspector({ file, mode, files: mode === "info" && chosen.includes(file) ? chosen : [file] });
     setDiff(null);
   }
   function step(delta: number) {
@@ -560,7 +568,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     else if (action === "copyFiles") copy();
     else if (action === "pasteFiles" && clipboard) stage("copy", sid, clipboard);
     else if (action === "duplicate" && chosen.length) stage("duplicate");
-    else if (action === "info" && one) inspect(one, "info");
+    else if (action === "info" && chosen.length) inspect(chosen[0], "info");
     else if (action === "rename" && one && !active.editing) setRename(one);
     else if (action === "preview" && one && !active.editing) inspector ? setInspector(null) : inspect(one);
     else if (key === "contextmenu" || (key === "f10" && e.shiftKey)) {
@@ -586,6 +594,12 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const targets = sessions.filter(s => s.connected && !s.local && s.id !== sid);
   const fileActions = (
     <>
+      {chosen.length > 1 && <GlassMenuItem onSelect={() => inspect(chosen[0],"info")}><Info /> Get Info</GlassMenuItem>}
+      {chosen.length > 0 && chosen.length <= 4 && chosen.every(f => !f.is_dir && !f.is_symlink) &&
+        <GlassMenuItem disabled={active.editing} onSelect={() => {
+          setDiff(null);
+          setInspector({ file:chosen[0], files:chosen, mode:"tail" });
+        }}><FileText /> Live Tail</GlassMenuItem>}
       {one && (
         <>
           <GlassMenuItem onSelect={() => inspect(one)}>
@@ -763,6 +777,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             <Link2 size={16} />
             <span>Follow Shell</span>
           </AppButton>
+          <AppButton className="icon-btn optional" title="Search remote files" disabled={!active.connected}
+            onClick={() => useStore.getState().openTool({ kind:"remoteSearch", sid })}><Search size={16}/></AppButton>
           <AppButton className="icon-btn optional" title="Refresh" onClick={() => refresh()}>
             <RefreshCw size={15} />
           </AppButton>
@@ -1026,7 +1042,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
         </MenuContextTrigger>
         {inspector && (
           <Inspector
-            key={JSON.stringify([inspector.file.path, inspector.mode, inspector.recovery?.id])}
+            key={JSON.stringify([inspector.file.path, inspector.mode, inspector.recovery?.id, inspector.files?.map(f=>f.path)])}
             scope={scope}
             item={inspector}
             sid={sid}

@@ -31,7 +31,9 @@ pub enum FileAction {
         path: String,
         to: String,
     },
+    Accounts,
     Attributes {
+        expected: [u32; 3],
         path: String,
         mode: u32,
         uid: Option<u32>,
@@ -199,9 +201,42 @@ fn save(sftp: &Sftp, path: &Path, expected: &str, content: String) -> AppResult<
     result
 }
 
+// Send only names and numeric IDs to the picker.
+fn accounts(sftp: &Sftp, name: &str) -> AppResult<Vec<(String, u32)>> {
+    let path = Path::new(name);
+    if !stat(sftp, path)?.is_file() {
+        return Err("Invalid account database".into());
+    }
+    let mut text = String::new();
+    sftp.open(path)
+        .map_err(|e| sftp_error("Cannot read account names", &e))?
+        .take(TEXT_LIMIT + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > TEXT_LIMIT {
+        return Err("Account list too large".into());
+    }
+    Ok(text
+        .lines()
+        .filter_map(|row| {
+            let mut fields = row.split(':');
+            let name = fields.next()?;
+            let id = fields.nth(1)?.parse().ok()?;
+            (!name.is_empty() && !name.starts_with('#') && name.len() <= 128)
+                .then(|| (name.to_owned(), id))
+        })
+        .take(4096)
+        .collect())
+}
+
 impl FileAction {
     pub(super) fn run(self, sftp: &Sftp) -> AppResult<Value> {
         let name = match &self {
+            Self::Accounts => {
+                return Ok(
+                    json!({"users":accounts(sftp,"/etc/passwd").unwrap_or_default(),
+                "groups":accounts(sftp,"/etc/group").unwrap_or_default()}),
+                )
+            }
             Self::Read { path, .. }
             | Self::Save { path, .. }
             | Self::Move { path, .. }
@@ -222,13 +257,40 @@ impl FileAction {
                 check_remote_path(&to)?;
                 move_exclusive(sftp, path, Path::new(&to))?;
             }
-            Self::Attributes { mode, uid, gid, .. } => {
+            Self::Accounts => unreachable!(),
+            Self::Attributes {
+                mode,
+                uid,
+                gid,
+                expected,
+                ..
+            } => {
                 if mode > 0o7777 || uid.is_some() != gid.is_some() {
                     return Err("Invalid permissions or owner".into());
                 }
-                stat(sftp, path)?;
+                let st = stat(sftp, path)?;
+                if (st.perm, st.uid, st.gid)
+                    != (Some(expected[0]), Some(expected[1]), Some(expected[2]))
+                    || sftp
+                        .realpath(path)
+                        .map_err(|e| sftp_error("Cannot resolve path", &e))?
+                        != path
+                {
+                    return Err(
+                        "Path, permissions or ownership changed. Refresh and review again.".into(),
+                    );
+                }
                 sftp.setstat(path, attrs(mode, uid, gid))
                     .map_err(|e| sftp_error("Cannot update permissions or owner", &e))?;
+                let actual = stat(sftp, path)?;
+                if actual.perm.map(|m| m & 0o7777) != Some(mode)
+                    || (actual.uid, actual.gid) != (uid.or(st.uid), gid.or(st.gid))
+                {
+                    return Err(
+                        "The server did not apply all requested attributes. Refresh to verify."
+                            .into(),
+                    );
+                }
             }
         }
         Ok(Value::Null)

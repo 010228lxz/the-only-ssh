@@ -25,6 +25,7 @@ export interface SessionInfo {
   fileSplit?: number;
   follow?: boolean;
   showHidden?: boolean;
+  tailFiles?: FileEntry[];
   editing?: boolean;
   id: string;
   hostId: string;

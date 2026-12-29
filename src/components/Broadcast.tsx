@@ -1,6 +1,9 @@
 import { AppButton } from "./AppButton";
 import { useRef, useState } from "react";
-import { Check, Radio, X } from "lucide-react";
+import { Check, Radio, Square, SquareTerminal, Terminal, X } from "lucide-react";
+import { actionFor, useShortcutLabel } from "../shortcuts";
+import { startBroadcast, stopBroadcast, useBroadcast } from "../broadcast";
+import { useDetached } from "../floating";
 import { termWrite } from "../api";
 import { leaves } from "../layout";
 import { useStore } from "../store";
@@ -36,22 +39,34 @@ function matches(target: Target, available: Target[]) {
   return available.some(t => t.id === target.id && t.address === target.address && t.title === target.title);
 }
 
-export default function Broadcast() {
+export default function Broadcast({ initialLive = false }: { initialLive?: boolean }) {
+  const group = useBroadcast();
+  const [live, setLive] = useState(initialLive || group.live);
+  const shortcut = useShortcutLabel("broadcast");
+  const active = useStore(s => s.activeId);
+  const detached = useDetached();
   const sessions = useStore(s => s.sessions);
   const hosts = useStore(s => s.hosts);
   const tabs = useStore(s => s.tabs);
   const close = () => useStore.getState().openTool(null);
   const [command, setCommand] = useState("");
-  const [selection, setSelection] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[]>(live && active ? [active] : []);
   const [review, setReview] = useState<Review>();
   const [results, setResults] = useState<Map<string, boolean>>();
   const [sending, setSending] = useState(false);
   const sent = useRef(false);
-  const available = destinations({ sessions, hosts, tabs });
+  const available = destinations({ sessions, hosts, tabs }).filter(t => !live || !detached[t.id]);
   const selected = available.filter(t => selection.includes(t.id));
   const changed = review?.targets.some(t => !matches(t, available));
   const invalid = unsafe.test(command);
-  const targets = review?.targets ?? available;
+  const picking = !review && !group.live;
+  const targets = group.live ? available.filter(t => group.ids.includes(t.id)) : review?.targets ?? available;
+
+  const enable = () => {
+    if (!active || !selected.some(t => t.id === active) || selected.length < 2) return;
+    useStore.getState().setActive(active);
+    startBroadcast(selected.map(t => t.id));
+  };
 
   async function confirm() {
     if (!review || sent.current) return;
@@ -71,45 +86,74 @@ export default function Broadcast() {
     }
   }
 
-  return <section className="modal broadcast" role="dialog" aria-label="Broadcast command">
+  return <section className="modal broadcast" role="dialog" aria-label="Broadcast command"
+    onKeyDown={e => {
+      if (live && !group.live && actionFor(e.nativeEvent, "app") === "broadcast") {
+        e.preventDefault();
+        if (!e.repeat) enable();
+      }
+    }}>
     <header>
-      <Radio size={21} />
-      <h2>{results ? "Broadcast results" : review ? "Review broadcast" : "Broadcast command"}</h2>
+      <span className="broadcast-symbol"><Radio size={22} /></span>
+      <h2>{group.live ? "Broadcasting live" : results ? "Broadcast results" : review ? "Review broadcast" : "Broadcast"}</h2>
       <AppButton className="icon-btn" title="Close broadcast" onClick={close}><X size={18} /></AppButton>
     </header>
-    {review ? <pre dir="ltr">{review.text}</pre> : <label>Command
+    {picking && <div className="broadcast-modes" role="group" aria-label="Broadcast mode">
+      <button aria-pressed={!live} onClick={() => setLive(false)}><Terminal size={16} /> One command</button>
+      <button aria-pressed={live} onClick={() => {
+        setLive(true);
+        if (active && !selection.includes(active)) setSelection([...selection, active]);
+      }}><Radio size={16} /> Live input {shortcut && <kbd>{shortcut}</kbd>}</button>
+    </div>}
+    {live ? <p className="broadcast-notice">
+      <Radio size={17} />
+      <span>{group.live ? "These terminals receive" : "Selected terminals will receive"} every keystroke and single-line paste, <strong>including passwords.</strong> {group.live ? "Stop broadcasting to change the selection." : "Check each prompt before starting."}</span>
+    </p> : review ? <pre dir="ltr">{review.text}</pre> : <label className="broadcast-command">Command
       <textarea aria-label="Command" autoFocus spellCheck={false} placeholder="uptime"
         autoCapitalize="off" autoCorrect="off" value={command} onChange={e => setCommand(e.target.value)} />
     </label>}
-    {invalid && <p role="alert">Use one line without control characters or invisible formatting.</p>}
+    {!live && invalid && <p role="alert">Use one line without control characters or invisible formatting.</p>}
     <div className="broadcast-heading">
       <b>SSH terminals</b>
-      {!review && available.length > 1 && <AppButton className="btn-ghost" onClick={() =>
-        setSelection(selected.length === available.length ? [] : available.map(t => t.id))}>
+      <span>{picking ? selected.length + " of " + targets.length + " selected" : targets.length}</span>
+      {picking && available.length > 1 && <button type="button" onClick={() =>
+        setSelection(selected.length === available.length ? (live && active ? [active] : []) : available.map(t => t.id))}>
         {selected.length === available.length ? "Clear selection" : "Select all"}
-      </AppButton>}
+      </button>}
     </div>
     <div className="broadcast-targets">
       {targets.map(t => <label key={t.id}>
-        {!review && <input type="checkbox" aria-label={t.title + " · " + t.location}
-          checked={selection.includes(t.id)} onChange={e => setSelection(e.target.checked ?
-            [...selection, t.id] : selection.filter(id => id !== t.id))} />}
-        <span><strong>{t.title}</strong><small>{t.address}</small></span>
+        {picking ? <input type="checkbox" aria-label={t.title + " · " + t.location}
+          disabled={live && active === t.id} checked={selection.includes(t.id)} onChange={e => setSelection(e.target.checked ?
+            [...selection, t.id] : selection.filter(id => id !== t.id))} /> : <SquareTerminal size={18} />}
+        <span className="broadcast-identity"><strong>{t.title}</strong><small>{t.address}</small></span>
+        {live && active === t.id && <span className="broadcast-current">Focused</span>}
         <small>{t.location}</small>
         {results ? results.get(t.id) ? <span className="sent"><Check size={16} /> Queued</span> :
           <strong className="failed">Failed</strong> :
           review && !matches(t, available) && <strong className="failed">Changed</strong>}
       </label>)}
     </div>
-    {results ? <p role="status">Queued input can still be interrupted. Check each terminal for output and exit status.</p> :
+    {group.live ? <p>Disconnecting a target stops broadcast.</p> :
+      live ? <p>{!selected.some(t => t.id === active) ? "Focus an SSH terminal in this window first." :
+      "The focused terminal is included. Disconnecting a target stops broadcast."}</p> : results ? <p role="status">Queued input can still be interrupted. Check each terminal for output and exit status.</p> :
       changed ? <p role="alert">A terminal changed or disconnected. Go back and review your selection again.</p> :
       <p>{review ? "This sends the command and presses Enter in each listed terminal. Check that every shell is at an empty prompt."
         : "Choose at least two connected SSH terminals. You’ll review the command before sending."}</p>}
     <footer>
-      {results ? <AppButton className="btn-primary" onClick={close}>Done</AppButton> :
+      {group.live ? <>
+        <AppButton autoFocus className="btn-ghost" onClick={close}>Back to terminal</AppButton>
+        <button className="broadcast-stop" onClick={() => { stopBroadcast(true); close(); }}>
+          <Square size={11} fill="currentColor" /> Stop live broadcast
+        </button>
+      </> : live ? <>
+        <AppButton className="btn-ghost" onClick={close}>Cancel</AppButton>
+        <AppButton className="btn-primary" autoFocus disabled={selected.length < 2 || !selected.some(t => t.id === active)}
+          onClick={enable}>Enable for {selected.length} terminals</AppButton>
+      </> : results ? <AppButton className="btn-primary" onClick={close}>Done</AppButton> :
         review ? <>
           <AppButton className="btn-ghost" autoFocus disabled={sending} onClick={() => setReview(undefined)}>Back</AppButton>
-          <AppButton className="btn-primary" disabled={sending || changed} onClick={e => {
+          <AppButton className="btn-primary" disabled={sending || changed || group.live} onClick={e => {
             if (e.detail <= 1) void confirm();
           }}>{sending ? "Sending…" : "Send to " + targets.length + " terminals"}</AppButton>
         </> : <>

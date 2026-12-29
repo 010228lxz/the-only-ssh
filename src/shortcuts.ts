@@ -13,6 +13,7 @@ function binding(scope: Scope, name: string, key: string, aliases: string[] = []
 }
 export const shortcuts = {
   palette: binding("app", "Command palette", app + "K"),
+  broadcast: binding("app", "Toggle live broadcast", mac ? "Meta+Shift+B" : "Ctrl+Shift+B"),
   find: binding("app", "Find in terminal", app + "F"),
   toggleSftp: binding("app", "Toggle SFTP dock", app + "J"),
   sftpTab: binding("app", "Open SFTP tab", mac ? "Meta+Shift+J" : "Ctrl+Alt+Shift+J"),

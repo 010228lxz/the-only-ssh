@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, CodeXml, File, FolderOpen, Maximize2, Minimi
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { fileAction, localFiles, type ReadResult, type Stage } from "../fileTools";
-import { fmtPerm, fmtSize, fmtTime } from "../util";
+import { fmtSize } from "../util";
 import { actionFor } from "../shortcuts";
 import type { FileEntry } from "../types";
 import type { Ask } from "./ConflictDialog";
@@ -12,11 +12,13 @@ import {
   GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator,
   GlassDropdownMenuTrigger,
 } from "./liquid-glass/glass-dropdown-menu";
+import Permissions from "./Permissions";
+import LiveTail from "./LiveTail";
 import SourceView from "./SourceView";
 import DraftComparison from "./DraftComparison";
 import { useDraftRecovery, type LocalDraft } from "../drafts";
 
-export type Inspect = { file: FileEntry; mode: "preview" | "edit" | "info" | "tail"; recovery?: LocalDraft };
+export type Inspect = { file: FileEntry; files?: FileEntry[]; mode: "preview" | "edit" | "info" | "tail"; recovery?: LocalDraft };
 type Props = {
   sid: string;
   scope: string;
@@ -38,6 +40,12 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
   const [compareBase, setCompareBase] = useState<string>();
   const [edit, setEdit] = useState(mode === "edit");
   const [tail, setTail] = useState(mode === "tail");
+  const [polling, setPolling] = useState(false);
+  useEffect(() => {
+    if (!tail) return;
+    useStore.getState().patchSession(sid, { tailFiles: item.files ?? [f] });
+    return () => useStore.getState().patchSession(sid, { tailFiles: undefined });
+  }, [sid, tail, item]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -64,7 +72,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
     return () => useStore.getState().patchSession(sid, { editing: false });
   }, [locked, sid]);
   useEffect(() => {
-    if (mode === "info" || (tail && !visible)) return;
+    if (mode === "info" || (tail && (!visible || !polling))) return;
     let cancelled = false, retryMs = 2000, timer: number;
     const load = async () => {
       try {
@@ -97,7 +105,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [sid, f.path, mode, tail, tail && visible, reload, recovery]);
+  }, [sid, f.path, mode, tail, polling, tail && visible, reload, recovery]);
 
   async function save(text = draft) {
     if (!data?.revision || saving || compareBase) return;
@@ -241,9 +249,6 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", end);
   }
-  const [perm, setPerm] = useState((f.perm & 0o7777).toString(8).padStart(3, "0"));
-  const [uid, setUid] = useState(String(f.uid)),
-    [gid, setGid] = useState(String(f.gid));
   const editable = !!data?.revision && !tail;
   const comparing = !!compareBase && !external;
   useEffect(() => {
@@ -269,7 +274,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
         <File size={15} />
         <strong title={f.path}>
           {dirty ? "● " : ""}
-          {f.name}
+          {item.files && item.files.length > 1 && (tail || mode === "info") ? item.files.length + " items" : f.name}
         </strong>
         {editable && !external && !comparing && (
           <>
@@ -338,48 +343,12 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
           )}
         </div>
       )}
-      {mode === "info" ? (
-        <form
-          className="file-info"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setSaving(true);
-            try {
-              const owner = +uid !== f.uid || +gid !== f.gid ? { uid: +uid, gid: +gid } : {};
-              await fileAction(sid, { kind: "attributes", path: f.path, mode: parseInt(perm, 8), ...owner });
-              refresh();
-              close();
-            } catch (e) {
-              setError(errorMessage(e));
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          <span>
-            {fmtSize(f.size)} · {fmtTime(f.mtime)} · {fmtPerm(f.perm, f.is_dir, f.is_symlink)}
-          </span>
-          <span>{f.path}</span>
-          {!f.is_symlink && (
-            <div>
-              <label>
-                Mode
-                <input value={perm} pattern="[0-7]{3,4}" required onChange={(e) => setPerm(e.target.value)} />
-              </label>
-              <label>
-                UID
-                <input value={uid} pattern="[0-9]+" required onChange={(e) => setUid(e.target.value)} />
-              </label>
-              <label>
-                GID
-                <input value={gid} pattern="[0-9]+" required onChange={(e) => setGid(e.target.value)} />
-              </label>
-              <AppButton className="btn-mini" disabled={saving}>
-                Apply
-              </AppButton>
-            </div>
-          )}
-        </form>
+      {tail && !polling ? (
+        <LiveTail sid={sid} files={item.files ?? [f]} shown={visible} stop={()=>setTail(false)}
+          fallback={()=>setPolling(true)} />
+      ) : mode === "info" ? (
+        <Permissions files={item.files ?? [f]} sid={sid} ask={ask} close={close}
+          refresh={refresh} saving={saving} setSaving={setSaving} />
       ) : (
         <>
           {data?.image && <img src={data.image} alt={f.name} />}
@@ -429,6 +398,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
                   setEdit(false);
                   setData(undefined);
                   setError("");
+                  setPolling(false);
                   setTail(!tail);
                 }}
               >

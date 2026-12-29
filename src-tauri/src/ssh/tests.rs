@@ -1967,7 +1967,16 @@ fn inspector_and_resume_roundtrip() {
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
         0o640
     );
+    let attr = c
+        .list(&root)
+        .unwrap()
+        .entries
+        .into_iter()
+        .find(|f| f.path == path)
+        .unwrap();
+    let expected = [attr.perm, attr.uid, attr.gid];
     run(FileAction::Attributes {
+        expected,
         path: path.clone(),
         mode: 0o600,
         uid: None,
@@ -1978,6 +1987,14 @@ fn inspector_and_resume_roundtrip() {
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
         0o600
     );
+    assert!(run(FileAction::Attributes {
+        expected,
+        path: path.clone(),
+        mode: 0o777,
+        uid: None,
+        gid: None
+    })
+    .is_err());
     let link = root.join("link.txt");
     std::os::unix::fs::symlink(&file, &link).unwrap();
     assert!(run(FileAction::Read {
@@ -2177,4 +2194,89 @@ fn loopback_tmux_and_admin_commands_use_separate_channels() {
         "restarted\n"
     );
     client.close_and_wait();
+}
+
+#[test]
+fn streams_follow_while_interactive_search_and_cancel_without_touching_the_shell() {
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let (_wd, root) = work_dir();
+    let log = root.join("app's : log.txt");
+    fs::write(&log, "INFO first\n").unwrap();
+    let start = |id: &str, action| {
+        c.ask(|reply| Cmd::Stream {
+            id: id.into(),
+            action,
+            reply,
+        })
+    };
+    let tail = || StreamAction::Tail {
+        path: log.to_str().unwrap().into(),
+        sudo: false,
+    };
+    let search = |content, regex, query: &str| StreamAction::Search {
+        path: root.to_str().unwrap().into(),
+        content,
+        regex,
+        sensitive: false,
+        query: query.into(),
+        include: "*.txt".into(),
+        exclude: String::new(),
+    };
+    let seen = |id: &str, value: &str| {
+        let ok = c.events.wait_until(Duration::from_secs(8), |events| {
+            events.iter().any(|(name, p)| {
+                name == "exec:stream" && p["id"] == id && p.to_string().contains(value)
+            })
+        });
+        assert!(
+            ok,
+            "missing {id} {value}: {:?}",
+            c.events
+                .log
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(n, _)| n == "exec:stream")
+                .collect::<Vec<_>>()
+        );
+    };
+    start("tail", tail()).unwrap();
+    seen("tail", "INFO first");
+    c.input("echo healthy\r");
+    assert!(c.terminal_contains("healthy", Duration::from_secs(3)));
+    start("glob", search(false, false, "APP*.txt")).unwrap();
+    seen("glob", "app's : log.txt");
+    start("regex", search(false, true, "app.*txt")).unwrap();
+    seen("regex", "app's : log.txt");
+    start("content", search(true, true, "info (first|other)")).unwrap();
+    seen("content", "INFO first");
+    seen("content", "\"done\":true");
+    fs::write(root.join("many.txt"), "matches\n".repeat(1200)).unwrap();
+    start("capped", search(true, false, "matches")).unwrap();
+    seen("capped", "\"limited\":true");
+    let hits: usize = c
+        .events
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(n, p)| n == "exec:stream" && p["id"] == "capped")
+        .filter_map(|(_, p)| p["rows"].as_array().map(Vec::len))
+        .sum();
+    assert_eq!(hits, 1000);
+    let rotated = root.join("old");
+    fs::rename(&log, rotated).unwrap();
+    fs::write(&log, "WARN rotated\n").unwrap();
+    seen("tail", "WARN rotated");
+    for id in ["b", "c", "d"] {
+        start(id, tail()).unwrap();
+    }
+    assert!(start("full", tail()).is_err());
+    c.tx().send(Cmd::StopStream { id: "tail".into() }).unwrap();
+    seen("tail", "\"done\":true");
+    start("again", tail()).unwrap();
+    assert!(c.list(&root).is_ok());
+    c.close_and_wait();
 }

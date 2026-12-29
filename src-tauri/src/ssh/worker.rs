@@ -43,6 +43,7 @@ pub(super) struct Worker {
     pending_resize: Option<(u32, u32)>,
     tunnels: super::tunnels::Tunnels,
     admin: Option<super::admin::Job>,
+    streams: super::streams::Streams,
     mon: Option<Channel>,
     mon_state: MonState,
     pub(super) cancelled: HashSet<String>,
@@ -79,6 +80,7 @@ impl Worker {
             pending_resize: None,
             tunnels: Default::default(),
             admin: None,
+            streams: Default::default(),
             mon: None,
             mon_state: MonState::default(),
             cancelled: HashSet::new(),
@@ -134,6 +136,7 @@ impl Worker {
         );
         self.tunnels = Default::default();
         self.admin = None;
+        self.streams.stop(&self.events, &self.sid, None);
         // Anything still waiting gets an answer instead of hanging.
         while let Ok(cmd) = self.rx.try_recv() {
             self.queue.push_back(cmd);
@@ -171,7 +174,10 @@ impl Worker {
             Cmd::Stat { reply, .. } => {
                 let _ = reply.send(Err(AppError::session_closed()));
             }
-            Cmd::Input { reply, .. } | Cmd::Mkdir { reply, .. } | Cmd::Remove { reply, .. } => {
+            Cmd::Stream { reply, .. }
+            | Cmd::Input { reply, .. }
+            | Cmd::Mkdir { reply, .. }
+            | Cmd::Remove { reply, .. } => {
                 let _ = reply.send(Err(AppError::session_closed()));
             }
             Cmd::Download {
@@ -201,6 +207,7 @@ impl Worker {
         self.keepalive();
         self.busy |= self.tunnels.pump(&self.session);
         super::admin::Job::pump(&mut self.admin);
+        self.streams.pump(&self.events, &self.sid);
         loop {
             match self.rx.try_recv() {
                 Ok(cmd) => self.handle(cmd),
@@ -223,6 +230,16 @@ impl Worker {
                     let _ = reply.send(self.queue_input(&data));
                 }
             }
+            Cmd::Stream { id, action, reply } => {
+                if reply.is_closed() {
+                    return;
+                }
+                let result = self.blocking(|w| w.streams.start(&w.session, id.clone(), action));
+                if reply.send(result).is_err() {
+                    self.streams.stop(&self.events, &self.sid, Some(&id));
+                }
+            }
+            Cmd::StopStream { id } => self.streams.stop(&self.events, &self.sid, Some(&id)),
             Cmd::Resize(cols, rows) => self.pending_resize = Some((cols, rows)),
             Cmd::MonitorStart => self.start_monitor(),
             Cmd::MonitorStop => self.stop_monitor(),

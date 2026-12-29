@@ -81,8 +81,20 @@ mockIPC((cmd, args) => {
       return result;
     }
     case "plugin:dialog|save": return "/local/app.py";
+    case "exec_stream": {
+      const {sessionId,id,action} = args;
+      if (action.kind === "tail") {
+        if (!window.streamLogs) throw new Error("No exec channel");
+        window.emit("exec:stream", {sessionId,id,rows:[{text:"INFO started"},{text:"ERROR stopped"}]});
+      } else if (action.query !== "pending") {
+        window.emit("exec:stream", {sessionId,id,rows:[{path:"/srv/atlas/app.py",line:3,text:"app = Flask(__name__)"}]});
+        window.emit("exec:stream", {sessionId,id,done:true});
+      }
+      return null;
+    }
     case "file_action": {
       const a=args.action;
+      if(a.kind==="accounts") return {users:[["alex",1000]],groups:[["staff",1000]]};
       if(a.kind==="read") return {content:window.draft ?? 'from flask import Flask\n\napp = Flask(__name__)\n\n@app.get("/health")\ndef health():\n    return {"status": "ok"}\n',revision:"1"};
       if(a.kind==="save") {
         if(window.conflict)throw {kind:"other",message:"The remote file changed."};

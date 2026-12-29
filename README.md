@@ -117,6 +117,7 @@ The font controls apply immediately to all terminals. Choose 9–40 px, or reset
 | Increase Font Size | ⌘+ or ⌘= | Ctrl++ or Ctrl+= |
 | Decrease Font Size | ⌘− | Ctrl+- |
 | Restore Default Font Size | ⌘0 | Ctrl+0 |
+| Toggle Live Broadcast | ⇧⌘B | Ctrl+Shift+B |
 
 In [**Settings → Shortcuts**](docs/assets/keybindings.png), search by action or key combination. Select a binding and press the new keys, Backspace to clear it, or Escape to cancel. If another action uses those keys in the same context, the warning identifies it. Use the reset arrow beside one action or **Reset all** for every shortcut.
 
@@ -135,6 +136,12 @@ Drag the dividers to resize the sidebar, file tree, and terminal. **Settings** l
 With at least two connected SSH terminals, choose **Broadcast** in the sidebar or **Broadcast Command** in the command palette. Select the target panes and enter a single line. **Review command** shows the exact text, accounts, addresses, tabs and panes. Local shells are excluded.
 
 Check that every target is at an empty shell prompt before sending. The final button writes the command and presses Enter in each selected terminal. A reconnected pane requires a fresh review. **Queued** means the SSH worker accepted the input. The remote shell may still be waiting to receive or execute it. Check each shell for its output and exit status before retrying a partial failure.
+
+### Broadcast live input
+
+Press **⇧⌘B** on macOS or **Ctrl+Shift+B** on Windows from an SSH terminal. Select the other shells to include and choose **Enable**. An amber broadcast icon marks each participating split pane. Click the terminal count below the panes to see all recipients, including those in other tabs. You can type from any selected pane. Each key goes to all selected shells, including Enter and any passwords you type. Verify every prompt first. Multi-line clipboard pastes are blocked while live.
+
+Press the shortcut again or click **Stop** to switch off immediately. The shortcut can re-enable the same group while the selected sessions remain connected. Switching to an unrelated terminal, detaching a target or losing a connection clears the group. Local shells and floating windows are excluded from live input. To change the binding, open **Settings → Shortcuts** and search for **Toggle live broadcast**.
 
 ## Server tools
 
@@ -188,12 +195,20 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 ### Quick Look and editing
 
 - **Space** previews UTF-8 source and text including Markdown, JSON, YAML and configuration files. It also displays PNG, JPEG, GIF and WebP images up to 4 MiB. Download other binary documents to view them locally. Drag the preview’s left edge to resize it or use the expand button to fill the file area.
-- **Live Tail** displays the last 64 KiB of a log and refreshes every two seconds while visible. Failed reads retry automatically with a delay of up to 30 seconds. Large text files have a read-only preview. Editing is limited to complete UTF-8 files up to 1 MiB.
+- **Live Tail** follows the last 200 lines and new output with `tail -F`. Select up to four files in the same directory and choose **Live Tail** to see them together. Pause to read while the buffer continues collecting lines. Use the include and exclude regex filters, or click a line for formatted JSON and local time when available. The buffer holds up to 50,000 lines or about four million characters. **sudo** uses non-interactive elevation and cannot prompt for a password.
+- Hiding the pane stops the stream. Reopening or reconnecting reads a fresh tail, so busy logs can have gaps. If a single stream cannot start, the viewer falls back to an SFTP snapshot of the last 64 KiB every two seconds with backoff on errors. The footer identifies that mode. Large text files have a read-only preview. Editing is limited to complete UTF-8 files up to 1 MiB.
 - **Edit** opens the built-in editor. A dot marks unsaved changes. The Only SSH checks the remote revision and preserves the owner, group and permission bits when replacing a file. Replacement uses a temporary sibling and a backup rename, so the directory must be writable. A lost connection during replacement can leave a `.the-only-ssh-*.bak` file.
 - **Keep local draft** → **Enable recovery** saves that editor’s changes in plain text on this device. Avoid enabling this for secrets. Choose **Keep & Close** to resume later from **SFTP → Local drafts** on the same connection. You can read, copy or delete saved drafts offline in **Settings → Connections**, even after removing the host. Folder sync excludes drafts.
 - If the remote file changed, compare **Server now** with **Your draft** side by side. Select an arrow to copy a server change into the draft. Large differences may appear as a single block. **Reset merge** undoes the choices in this comparison. Choose **Edit merged draft**, review the result, then **Save** to check the revision again and upload.
 - The external editor button opens a temporary copy in **VS Code**, **Cursor** or a selected editor. Confirm **Open and Sync** to upload saved changes automatically. Wait for the save confirmation before stopping sync. Stopping removes the temporary copy. Only open files from trusted sources in an external editor.
-- **Get Info** shows the file’s attributes. To change permissions, enter an octal mode such as `640`. Owner and group use numeric IDs. The server enforces access rights.
+- **Get Info** synchronizes an octal mode with read, write, execute, setuid, setgid and sticky checkboxes. Pick an owner and group from the server’s account lists when available or enter numeric IDs. With several items selected, a mixed checkbox means permissions differ. Checkbox changes leave untouched bits alone. Entering an octal mode replaces all bits.
+- For folders, choose files, folders or both under **Apply to**. Review the counts and sample paths before confirming. Recursive previews stop at 10,000 entries and skip symbolic links. Stopping a running change leaves completed updates in place. The server enforces permissions and the editor reports partial failures.
+
+### Remote search
+
+Click the magnifying glass in SFTP or type **/** at the start of the command palette. Choose the current folder or a bookmark, then search by name or content. Use a filename fragment, glob or regular expression, with optional include and exclude globs and case matching. Select a result to reveal the item in SFTP. Content results include a line number and preview.
+
+Search runs at reduced priority using `find` for names and `rg` or `grep` for content. It skips `.git`, stops at 1,000 results or 30 seconds, and can be stopped early. These features need remote shell access and compatible Unix tools. Search and Live Tail share a limit of four simultaneous channels per SSH session.
 
 ### Folder navigation and transfers
 

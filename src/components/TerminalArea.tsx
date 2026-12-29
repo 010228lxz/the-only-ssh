@@ -2,7 +2,7 @@ import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { SearchAddon } from "@xterm/addon-search";
-import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch, Radio, Square } from "lucide-react";
 import { directoryFromOSC, leaves, type Pane, type Branch } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { away, dockTab, focusWindow, initialScreen, isDetached, toMain, useDetached } from "../floating";
@@ -10,7 +10,8 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { useStore } from "../store";
 import { attachTerminal, detachTerminal, terminals, sessionTitle } from "../util";
-import { actionFor, keyCombination } from "../shortcuts";
+import { pasteInput, stopBroadcast, useBroadcast, writeInput } from "../broadcast";
+import { actionFor, keyCombination, useShortcutLabel } from "../shortcuts";
 import * as api from "../api";
 import type { SessionInfo } from "../types";
 
@@ -42,6 +43,7 @@ function copySelection(term: Terminal) {
 }
 
 function pasteClipboard(term: Terminal, sid: string) {
+  const group = useBroadcast.getState();
   const focused = () => {
     const state = useStore.getState();
     return document.activeElement === term.textarea && state.activeId === sid &&
@@ -51,9 +53,9 @@ function pasteClipboard(term: Terminal, sid: string) {
     if (!focused()) return;
     const text = await invoke<string>("plugin:clipboard-manager|read_text");
     // The user may have changed tabs or closed the pane during the read.
-    if (!text || !focused()) return;
+    if (!text || !focused() || group !== useBroadcast.getState()) return;
     term.clearSelection();
-    term.paste(text);
+    pasteInput(sid, text);
   }, "Could not paste text from the clipboard.");
 }
 
@@ -127,16 +129,28 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       term.focus();
       pasteClipboard(term, session.id);
     };
+    const nativePaste = (e: ClipboardEvent) => {
+      if (!useBroadcast.getState().live) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const text = e.clipboardData?.getData("text/plain");
+      if (text) pasteInput(session.id, text);
+    };
+    el.addEventListener("paste", nativePaste, true);
     el.addEventListener("mousedown", startSelection, true);
     el.addEventListener("contextmenu", rightClick, true);
     window.addEventListener("blur", cancelSelection);
 
+    // xterm also sends device reports, focus changes and mouse coordinates.
+    // Only keys from the user can be mirrored to other SSH sessions.
+    let key: string | undefined;
+    term.onKey(e => { key = e.key; });
     term.onData((d) => {
+      const typed = key === d;
+      key = undefined;
       if (initializing || away(session.id)) return;
       if (isDetached) toMain({type:"input", id: session.id, data:d});
-      else api.termWrite(session.id, d).catch(() => {
-        useStore.getState().showToast("Terminal input could not be queued. Check the connection and input buffer.");
-      });
+      else writeInput(session.id, d, typed);
     });
 
     // Read the current bindings here so remapping never remounts a terminal.
@@ -184,6 +198,7 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       unsubscribe();
       cancelSelection();
       window.removeEventListener("blur", cancelSelection);
+      el.removeEventListener("paste", nativePaste, true);
       el.removeEventListener("mousedown", startSelection, true);
       el.removeEventListener("contextmenu", rightClick, true);
       ro.disconnect();
@@ -343,19 +358,46 @@ function PaneDivider({ branch, box }: { branch: Branch; box: Box }) {
   />;
 }
 
-function PaneHeader({ session }: { session: SessionInfo }) {
+function PaneHeader({ session, broadcasting }: { session: SessionInfo; broadcasting: boolean }) {
   const { sessions, closeSession, detachPane, splitPane } = useStore();
   if (isDetached) return <div className="pane-title">
     <span className="dot on" /><span>{sessionTitle(sessions, session)}</span>
   </div>;
   return <div className="pane-title" onPointerDown={e => startPaneDrag(e, session.id, false)}
     title="Drag to an edge to split, the center to swap, or the tab bar to detach">
-    <span className={`dot ${session.connected ? "on" : ""}`} />
+    {broadcasting ? <Radio className="pane-broadcast" role="img" aria-label="Receiving live input" />
+      : <span className={`dot ${session.connected ? "on" : ""}`} />}
     <span>{sessionTitle(sessions, session)}</span>
     <AppButton title="Split right" onClick={() => splitPane("right")}><Columns2 /></AppButton>
     <AppButton title="Split down" onClick={() => splitPane("down")}><Rows2 /></AppButton>
     <AppButton title="Move pane to new tab" onClick={() => detachPane(session.id)}><UnfoldHorizontal /></AppButton>
     <AppButton title="Close pane" onClick={() => closeSession(session.id)}><X /></AppButton>
+  </div>;
+}
+
+function LiveBroadcastBar({ ids }: { ids: string[] }) {
+  const shortcut = useShortcutLabel("broadcast");
+  const sessions = useStore(s => s.sessions);
+  const names = sessions.filter(s => ids.includes(s.id)).map(s => sessionTitle(sessions, s)).join(" · ");
+  return <div className="live-broadcast">
+    <div className="broadcast-strip">
+      <div role="status" className="broadcast-status">
+        <Radio size={19} /> Broadcasting
+      </div>
+      <button type="button" className="broadcast-recipients" aria-haspopup="dialog"
+        title={names} aria-label={`View ${ids.length} broadcast terminals`}
+        onClick={() => useStore.getState().openTool({ kind: "broadcast", live: true })}>
+        {ids.length} terminals <ChevronUp size={14} />
+      </button>
+      <span className="broadcast-names" title={names}>{names}</span>
+      <button type="button" className="broadcast-stop" aria-label="Stop live broadcast" onClick={() => {
+        stopBroadcast();
+        const id = useStore.getState().activeId;
+        if (id) terminals.get(id)?.term.focus();
+      }}>
+        <Square size={11} fill="currentColor" /> Stop {shortcut && <kbd>{shortcut}</kbd>}
+      </button>
+    </div>
   </div>;
 }
 
@@ -378,13 +420,14 @@ function RestoreDirectory({ session }: { session: SessionInfo }) {
 export default function TerminalArea() {
   const { tabs, sessions, activeId, setActive, closeSession, reconnect, connecting, finding, view } = useStore();
   const tab = tabs.find(t => activeId && leaves(t).includes(activeId));
+  const group = useBroadcast();
   const detached = useDetached(state => activeId ? state[activeId] : undefined);
   // A growing pane clamps its scrollbar before ResizeObserver runs. Fit
   // synchronously so xterm doesn't interpret that clamp as scrolling up.
   useLayoutEffect(() => {
     if (!tab || view !== "terminal" || detached) return;
     for (const sid of leaves(tab)) terminals.get(sid)?.fit.fit();
-  }, [tab, view, detached]);
+  }, [tab, view, detached, group.live]);
   if (!tab) return null;
   const { boxes, dividers, minWidth, minHeight } = positions(tab);
   return <div className="terminal-card">
@@ -392,13 +435,14 @@ export default function TerminalArea() {
       {sessions.map(s => {
         const box = boxes.get(s.id);
         const active = s.id === activeId;
+        const broadcasting = group.live && group.ids.includes(s.id);
         const reconnecting = connecting?.replaceId === s.id;
         return <section key={s.id} className={`terminal-pane ${active ? "focused" : ""} ${dividers.length ? "split" : ""}`}
-          data-pane-id={s.id}
+          data-broadcast={broadcasting || undefined} data-pane-id={s.id}
           style={box ? styleFor(box) : { display: "none" }}
           onMouseDownCapture={() => { if (!active) setActive(s.id); }}
           onFocusCapture={() => { if (!active) setActive(s.id); }}>
-          {box && dividers.length > 0 && <PaneHeader session={s} />}
+          {box && dividers.length > 0 && <PaneHeader session={s} broadcasting={broadcasting} />}
           {!s.connected ? <div className="term-banner">
             <span title={s.closedMessage ?? undefined}>{s.closedReason === "remote_closed" ? "Session ended" :
               s.closedReason === "internal_error" ? "Connection failed unexpectedly" : "Connection lost"}</span>
@@ -414,6 +458,7 @@ export default function TerminalArea() {
       })}
       {dividers.map(({branch, box}, i) => <PaneDivider key={i} branch={branch} box={box} />)}
     </div></div>
+    {group.live && <LiveBroadcastBar ids={group.ids} />}
     {detached && activeId && <div className="window-placeholder">
       <strong>Terminal in another window</strong>
       <AppButton onClick={() => focusWindow(activeId)}>Show window</AppButton>

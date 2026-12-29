@@ -5,11 +5,11 @@ import { joinRemote } from "./util";
 import * as api from "./api";
 import type { FileEntry } from "./types";
 
-type Remote = { path: string } & (
+type Remote = {kind:"accounts"} | { path: string } & (
   | { kind: "read"; tail?: boolean }
   | { kind: "save"; revision: string; content: string }
   | { kind: "move"; to: string }
-  | { kind: "attributes"; mode: number; uid?: number; gid?: number }
+  | { kind: "attributes"; mode: number; uid?: number; gid?: number; expected:[number,number,number] }
 );
 export type Stage = { id: string; paths: string[] };
 export type ReadResult = { content?: string; image?: string; revision?: string; truncated?: boolean };

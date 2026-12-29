@@ -1,3 +1,4 @@
+import { versionSix } from "./version-six.mjs";
 import { navigation } from "./navigation.mjs";
 import { home } from "./home.mjs";
 import { liquid } from "./liquid.mjs";
@@ -201,6 +202,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await paneDrag(page, preview);
     await sessionSafety(page);
     await terminalClipboard(page);
+    await versionSix(page, preview);
     await recoveryWindows(page, preview);
     await fileRecovery(page, preview);
     await broadcastNotifications(page, preview);

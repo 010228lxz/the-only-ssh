@@ -1,0 +1,50 @@
+.modal.remote-search { overflow-x:hidden; display:flex; flex-direction:column; gap:14px; width:min(710px,94vw); max-height:85vh; font-size:14px }
+.remote-search header,.remote-query,.remote-query label,.tail-tools,.tail-status { display:flex; align-items:center; gap:10px }
+.remote-search h2 { flex:1; font-size:19px; font-weight:600; margin:0 }
+.remote-search header span,.remote-search small,.remote-hits code { color:var(--text-2) }
+.remote-search form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
+.remote-query :is(input:not([type=checkbox]),select),.tail-tools input:not([type=checkbox]),.file-info select {
+  background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; min-width:0;
+}
+.remote-query :is(input:not([type=checkbox])), label.remote-query select { flex:1 }
+.remote-query select { height:34px; font:inherit }
+.remote-query button { display:flex; gap:6px; align-items:center }
+.remote-query.filters { font-size:13px; flex-wrap:wrap }
+.remote-query.filters input:not([type=checkbox]) { min-width:110px }
+.remote-query label { gap:5px; white-space:nowrap }
+.remote-search [role=alert],.file-info [role=alert],.tail-status [role=alert] { color:var(--red); overflow-wrap:anywhere }
+.remote-hits { overflow:auto; min-height:70px; background:var(--list); border-radius:12px }
+.remote-hits button { display:flex; align-items:center; gap:10px; padding:11px 14px; text-align:left; border:0; background:none; color:var(--text); width:100% }
+.remote-hits button:hover,.remote-hits button:focus-visible { background:var(--row) }
+.remote-hits button+button { border-top:1px solid var(--line) }
+.remote-hits span { min-width:0; overflow-wrap:anywhere }
+.remote-hits code { display:block; white-space:pre-wrap; margin-top:5px; font-size:12px }
+.tail-tools { gap:6px; padding:6px 9px; flex-wrap:wrap }
+.tail-tools input:not([type=checkbox]) { padding:5px 8px; flex:1 1 92px; font-size:12px }
+.tail-tools .btn-mini { display:flex; align-items:center; gap:3px }
+.tail-tools button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft) }
+.tail-tools label { display:flex; align-items:center; gap:4px }
+.tail-output,.tail-detail { overflow:auto; user-select:text; font:12px/22px Menlo,Consolas,monospace; background:var(--list); padding:0 10px }
+.tail-output { flex:1; min-height:0; overflow-anchor:none }
+.tail-line { height:22px; white-space:pre; cursor:text }
+.tail-line:hover { background:var(--row) }
+.tail-line[data-level=error] { color:var(--red) }
+.tail-line[data-level=warn] { color:light-dark(#a75700,#ffc359) }
+.tail-line[data-level=info] { color:var(--accent) }
+.tail-line b { color:var(--text-3) }
+.tail-detail { max-height:40%; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; border-top:1px solid var(--line) }
+.file-info.permissions { overflow-x:hidden; gap:8px; padding:12px 16px; color:var(--text) }
+.permissions fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:12px }
+.permissions table { width:100%; font-size:12px; text-align:center; background:var(--list); border-radius:10px; padding:6px }
+.permissions th { font-weight:550; color:var(--text-2); padding:4px 2px }
+.permissions th:first-child { text-align:left }
+.permissions input[type=checkbox] { margin:0; width:15px; height:15px; accent-color:var(--accent) }
+.permissions .perm-special label { flex-direction:row; align-items:center; gap:4px; font-size:12px }
+.perm-id,.perm-special,.perm-mode { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.perm-id label:first-child,.perm-mode label { width:78px }
+.perm-id label:nth-child(2) { flex:1 }
+.permissions .perm-mode code { margin-top:20px; font-size:14px; color:var(--accent) }
+.permissions small { color:var(--text-2); line-height:1.45 }
+.permissions select { width:100%; font:inherit }
+.permissions [role=alert] { white-space:pre-wrap }
+.permissions .btn-mini { min-height:30px; display:flex; justify-content:center; align-items:center }

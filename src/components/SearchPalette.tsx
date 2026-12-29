@@ -18,6 +18,7 @@ export type SearchItem = {
 interface Props {
   items: SearchItem[];
   initial?: string;
+  remote?: (query:string) => void;
   dismiss: () => void;
 }
 
@@ -52,7 +53,7 @@ function prefill(input: HTMLInputElement, text: string, select = false) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export default function SearchPalette({ items, initial = "", dismiss }: Props) {
+export default function SearchPalette({ items, initial = "", dismiss, remote }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const [origin] = useState(getSearchOrigin);
   const [query, setQuery] = useState(initial);
@@ -129,7 +130,10 @@ export default function SearchPalette({ items, initial = "", dismiss }: Props) {
       limit={100}
       empty={"No matching " + (layer?.toLowerCase() ?? "results")}
       onLayerChange={setLayer}
-      onQueryChange={setQuery}
+      onQueryChange={value => {
+        if (remote && value.startsWith("/")) remote(value.slice(1));
+        else setQuery(value);
+      }}
       onAction={item => {
         const action = items[Number(item.value)];
         if (!action) return;

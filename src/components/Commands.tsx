@@ -1,5 +1,7 @@
 import { revealConnection } from "./connectionSweep";
 import Operations from "./Operations";
+import { stopBroadcast, toggleBroadcast, useBroadcast } from "../broadcast";
+import RemoteSearch from "./RemoteSearch";
 import Broadcast from "./Broadcast";
 import { away, dockTab, floatTab, findInWindow } from "../floating";
 import FolderSync from "./FolderSync";
@@ -50,6 +52,12 @@ export function useShortcuts() {
       if (event.defaultPrevented || event.isComposing) return;
       const inFiles = event.target instanceof Element && event.target.closest(".files-card");
       const action = actionFor(event, "app") ?? (!inFiles && actionFor(event, "terminal"));
+      if (action === "broadcast" && useBroadcast.getState().live) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) stopBroadcast();
+        return;
+      }
       // The terminal handles clipboard commands itself, only while focused.
       if (!action || action === "copy" || action === "paste" || document.querySelector(".modal-mask")) return;
       const state = useStore.getState();
@@ -60,6 +68,7 @@ export function useShortcuts() {
       if (action === "fontDecrease") return adjustFontSize(-1);
       if (action === "fontReset") return adjustFontSize(0);
       if (event.repeat) return;
+      if (action === "broadcast") return toggleBroadcast();
       if (action === "toggleSftp") {
         const current = state.sessions.find(s => s.id === state.activeId);
         state.setFilesMode(state.view === "sftp" || (current?.fileMode ?? "dock") === "dock" ? "hidden" : "dock");
@@ -88,6 +97,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   if (activeId && active) {
     add("Find in Terminal", shortcutLabel(bindings.find), Search, findTerminal);
     if (sessions.some(s => s.connected && !s.local)) {
+      add("Toggle Live Broadcast", shortcutLabel(bindings.broadcast), Radio, toggleBroadcast);
       add("Broadcast Command", "Multiple SSH terminals", Radio, () => openTool({ kind: "broadcast" }));
     }
     if (away(activeId)) add("Return Tab to Main Window", active.title, SquareTerminal, () => dockTab(activeId));
@@ -105,6 +115,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     add("Split Right · Local Terminal", "This computer", Columns2, () => splitPane("right","@local"));
     if (!active.local) {
     if (active.connected) {
+      add("Search Remote Files", "/ · Name or content", Search, () => openTool({ kind: "remoteSearch", sid: activeId }));
       for (const page of ["Tunnels","Docker","Services","Alerts"] as const) {
         add(page, "Server Tools · " + ({ Tunnels:"Port forwarding SOCKS5", Docker:"Containers", Services:"systemd", Alerts:"Resource thresholds" })[page],
           Server, () => openTool({kind:"operations",sid:activeId,page}));
@@ -160,7 +171,8 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
       }, "Files");
     }
   }
-  return <SearchPalette items={items} initial={initial} dismiss={() => openTool(null)} />;
+  return <SearchPalette remote={active?.connected && !active.local ? query =>
+    openTool({ kind:"remoteSearch", sid:active.id, query }) : undefined} items={items} initial={initial} dismiss={() => openTool(null)} />;
 }
 
 export function Commands(props: Actions) {
@@ -180,7 +192,8 @@ export function Commands(props: Actions) {
   if (!tool) return null;
   return <div className={`modal-mask tools ${tool.kind === "palette" ? "search-mask" : ""}`} onMouseDown={e => { if (e.target === e.currentTarget) openTool(null); }}>
     {tool.kind === "operations" && <Operations {...tool} />}
-    {tool.kind === "broadcast" && <Broadcast />}
+    {tool.kind === "remoteSearch" && <RemoteSearch {...tool} />}
+    {tool.kind === "broadcast" && <Broadcast initialLive={tool.live} />}
     {tool.kind === "sync" && <FolderSync />}
     {tool.kind === "palette" && <Palette {...props} initial={tool.query} />}
     {tool.kind === "snippet" && <SnippetForm edit={tool.edit} />}

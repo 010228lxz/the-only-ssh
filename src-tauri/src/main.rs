@@ -37,7 +37,11 @@ use tokio::sync::oneshot;
 impl events::EventSink for AppHandle {
     fn emit_json(&self, event: &str, payload: Value) {
         use tauri::Emitter;
-        let _ = self.emit(event, payload);
+        if event == "exec:stream" {
+            let _ = self.emit_to("main", event, payload);
+        } else {
+            let _ = self.emit(event, payload);
+        }
     }
 }
 
@@ -332,6 +336,26 @@ async fn tunnel(
 }
 
 #[tauri::command]
+async fn exec_stream(
+    state: State<'_, AppState>,
+    session_id: String,
+    id: String,
+    action: ssh::StreamAction,
+) -> AppResult<()> {
+    request(&state, &session_id, SFTP_REPLY_LIMIT, |reply| Cmd::Stream {
+        id,
+        action,
+        reply,
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stop_stream(state: State<'_, AppState>, session_id: String, id: String) -> AppResult<()> {
+    send(&state, &session_id, Cmd::StopStream { id })
+}
+
+#[tauri::command]
 async fn admin(
     state: State<'_, AppState>,
     session_id: String,
@@ -573,6 +597,8 @@ fn main() {
             disconnect,
             tunnel,
             admin,
+            exec_stream,
+            stop_stream,
             file_action,
             staging::local_files,
             sftp_list,

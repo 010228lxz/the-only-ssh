@@ -20,7 +20,8 @@ import { addPane, leaves, movePane, readSnippets, readWorkspaces, updateTabs, ty
   type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
 
 export type Tool =
-  | { kind: "broadcast" }
+  | { kind: "broadcast"; live?: boolean }
+  | { kind: "remoteSearch"; sid: string; query?: string }
   | { kind: "operations"; sid: string; page?: "Tunnels" | "Docker" | "Services" | "Alerts" }
   | { kind: "sync" }
   | { kind: "palette"; query?: string }
@@ -140,7 +141,7 @@ interface Store {
   monCollapsed: boolean;
   view: "terminal" | "monitor" | "sftp";
   setFilesMode(mode: import("./types").FileMode, sid?: string): void;
-  patchSession(sid: string, patch: Partial<Pick<SessionInfo,"fileSplit"|"follow"|"editing"|"showHidden"|"retry"|"closedMessage">>): void;
+  patchSession(sid: string, patch: Partial<Pick<SessionInfo,"fileSplit"|"follow"|"editing"|"tailFiles"|"showHidden"|"retry"|"closedMessage">>): void;
   // Monitor data is keyed by hostId: tabs of the same host share it and switching tabs does not reset it
   monitor: Record<string, MonitorState>;
 
@@ -461,6 +462,7 @@ export const useStore = create<Store>((set, get) => ({
           connected: true,
           restoreCwd: opts.cwd,
           fileMode: local ? "hidden" : previous?.fileMode ?? (docked ? "dock" : "hidden"),
+          tailFiles: previous?.tailFiles,
           showHidden: previous?.showHidden, fileSplit: previous?.fileSplit, follow: previous?.follow,
         };
         set((s) => {

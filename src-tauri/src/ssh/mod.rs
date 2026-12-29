@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 mod admin;
+mod streams;
+pub use streams::StreamAction;
 mod connect;
 mod tunnels;
 pub use admin::AdminAction;
@@ -257,6 +259,14 @@ pub enum ConflictPolicy {
 }
 
 pub enum Cmd {
+    Stream {
+        id: String,
+        action: StreamAction,
+        reply: oneshot::Sender<AppResult<()>>,
+    },
+    StopStream {
+        id: String,
+    },
     Tunnel {
         action: TunnelAction,
         reply: oneshot::Sender<AppResult<serde_json::Value>>,

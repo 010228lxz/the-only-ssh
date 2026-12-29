@@ -36,6 +36,23 @@ export async function broadcastNotifications(page, preview) {
   await radio("Broadcast").click();
   assert.equal(await checks.count(), 3);
   assert.equal(await checks.first().isChecked(), false);
+  // Include an off-tab recipient while leaving a visible split pane out.
+  await dialog.getByRole("button", { name: /Live input/ }).click();
+  const source = await page.locator(".terminal-pane.focused").getAttribute("data-pane-id");
+  await dialog.getByRole("checkbox", { name: /Analytics/ }).check();
+  await button("Enable for 2 terminals").click();
+  await page.locator(".live-broadcast").waitFor();
+  const receivers = page.locator(".terminal-pane[data-broadcast]:visible");
+  assert.equal(await receivers.count(), 1);
+  assert.equal(await receivers.getAttribute("data-pane-id"), source);
+  await button("View 2 broadcast terminals").click();
+  await dialog.getByText("Analytics", { exact: true }).waitFor();
+  assert.equal(await dialog.locator(".broadcast-identity").count(), 2);
+  await dialog.getByRole("button", { name: "Stop live broadcast" }).click();
+  await page.locator(".live-broadcast").waitFor({ state: "hidden" });
+  assert.deepEqual(await calls("term_write"), []);
+
+  await radio("Broadcast").click();
   await button("Select all").click();
   await checks.last().uncheck();
   for (const text of ["echo a\necho b", "echo a\u202eb"]) {

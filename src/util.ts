@@ -110,11 +110,14 @@ export function parentDir(p: string): string {
 }
 
 export function fmtPerm(perm: number, isDir: boolean, isLink = false): string {
-  if (!perm) return "—";
+  if (perm == null) return "—";
   const bits = "rwxrwxrwx";
   let s = isLink ? "l" : isDir ? "d" : "-";
   for (let i = 0; i < 9; i++) {
-    s += perm & (1 << (8 - i)) ? bits[i] : "-";
+    const enabled = !!(perm & (1 << (8-i)));
+    const special = i === 2 ? perm & 0o4000 : i === 5 ? perm & 0o2000 : i === 8 ? perm & 0o1000 : 0;
+    const letter = i === 8 ? "t" : "s";
+    s += special ? enabled ? letter : letter.toUpperCase() : enabled ? bits[i] : "-";
   }
   return s;
 }
