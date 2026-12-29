@@ -125,18 +125,6 @@ impl Host {
             },
         }
     }
-
-    /// The parts a stored secret is only valid for: if one changes, the secret must not be
-    /// sent to the new target.
-    fn secret_target(&self) -> (String, u16, String, bool, &[String]) {
-        (
-            self.host.trim().to_ascii_lowercase(),
-            self.port,
-            self.username.trim().to_string(),
-            self.uses_key(),
-            &self.jump_ids,
-        )
-    }
 }
 
 pub fn normalize_group(group: &str) -> String {
@@ -161,7 +149,7 @@ pub fn config_dir() -> PathBuf {
 pub trait SecretStore: Send + Sync {
     fn get(&self, host_id: &str) -> Option<String>;
     fn set(&self, host_id: &str, secret: &str) -> AppResult<()>;
-    fn delete(&self, host_id: &str);
+    fn delete(&self, host_id: &str) -> AppResult<()>;
 }
 
 /// Windows Credential Manager / macOS Keychain (service name `LinuxSSH`, account = host id).
@@ -187,9 +175,10 @@ impl SecretStore for OsKeychain {
             })
     }
 
-    fn delete(&self, host_id: &str) {
-        if let Ok(entry) = keyring::Entry::new(SERVICE, host_id) {
-            let _ = entry.delete_credential();
+    fn delete(&self, host_id: &str) -> AppResult<()> {
+        match keyring::Entry::new(SERVICE, host_id).and_then(|entry| entry.delete_credential()) {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err("Could not remove the saved credential. Check system credential store access and try again. The profile was left unchanged.".into()),
         }
     }
 }
@@ -207,7 +196,9 @@ impl SecretStore for OsKeychain {
         ))
     }
 
-    fn delete(&self, _host_id: &str) {}
+    fn delete(&self, _host_id: &str) -> AppResult<()> {
+        Ok(())
+    }
 }
 
 // ---- Host list ----
@@ -364,10 +355,13 @@ impl HostStore {
                     host.name = old.name.clone();
                 }
                 host.id = old.id.clone();
-                drop_old_secret = old.secret_target() != host.secret_target();
+                drop_old_secret =
+                    old.identity() != host.identity() || old.save_password != host.save_password;
             }
             None if host.id.is_empty() => host.id = uuid::Uuid::new_v4().to_string(),
-            None => {}
+            // A restored profile ID might still have a credential from a
+            // deleted or damaged profile. Its original target is unknown.
+            None => drop_old_secret = true,
         }
         host.validate_route()?;
         if host.name.trim().is_empty() {
@@ -377,15 +371,14 @@ impl HostStore {
             Some(i) => all[i] = host.clone(),
             None => all.push(host.clone()),
         }
-        self.write_locked(&all)?;
-
+        // Revoke before publishing the new target. If the profile write fails
+        // afterwards, prompting again is safer than reusing a stale secret.
         if drop_old_secret {
-            self.secrets.delete(&host.id);
+            self.secrets.delete(&host.id)?;
         }
-        match password.filter(|p| !p.is_empty()) {
-            Some(p) if host.save_password => self.secrets.set(&host.id, &p)?,
-            _ if !host.save_password => self.secrets.delete(&host.id),
-            _ => {}
+        self.write_locked(&all)?;
+        if let Some(p) = password.filter(|p| host.save_password && !p.is_empty()) {
+            self.secrets.set(&host.id, &p)?;
         }
         Ok(host)
     }
@@ -396,18 +389,41 @@ impl HostStore {
         let before = all.len();
         all.retain(|h| h.id != id);
         if all.len() != before {
+            self.secrets.delete(id)?;
             self.write_locked(&all)?;
         }
-        self.secrets.delete(id);
         Ok(())
     }
 
-    pub fn secret(&self, host_id: &str) -> Option<String> {
-        self.secrets.get(host_id)
+    // Authentication can finish after a profile edit. Check the same identity
+    // and Remember setting under the lock used by save and delete.
+    fn check_credential_target(&self, host: &Host) -> AppResult<()> {
+        if host.save_password
+            && self.read_locked()?.iter().any(|current| {
+                current.id == host.id
+                    && current.save_password
+                    && current.identity() == host.identity()
+            })
+        {
+            Ok(())
+        } else {
+            Err("The connection profile changed. Check its credentials before reconnecting.".into())
+        }
     }
 
-    pub fn remember_secret(&self, host_id: &str, secret: &str) -> AppResult<()> {
-        self.secrets.set(host_id, secret)
+    pub fn secret(&self, host: &Host) -> AppResult<Option<String>> {
+        if !host.save_password {
+            return Ok(None);
+        }
+        let _guard = self.guard();
+        self.check_credential_target(host)?;
+        Ok(self.secrets.get(&host.id))
+    }
+
+    pub fn remember_secret(&self, host: &Host, secret: &str) -> AppResult<()> {
+        let _guard = self.guard();
+        self.check_credential_target(host)?;
+        self.secrets.set(&host.id, secret)
     }
 }
 
@@ -417,7 +433,10 @@ mod tests {
     use std::collections::HashMap;
 
     #[derive(Default)]
-    struct MemSecrets(Mutex<HashMap<String, String>>);
+    struct MemSecrets(
+        Mutex<HashMap<String, String>>,
+        std::sync::atomic::AtomicBool,
+    );
 
     impl SecretStore for MemSecrets {
         fn get(&self, id: &str) -> Option<String> {
@@ -427,8 +446,12 @@ mod tests {
             self.0.lock().unwrap().insert(id.into(), secret.into());
             Ok(())
         }
-        fn delete(&self, id: &str) {
+        fn delete(&self, id: &str) -> AppResult<()> {
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err("Keychain unavailable".into());
+            }
             self.0.lock().unwrap().remove(id);
+            Ok(())
         }
     }
 
@@ -725,6 +748,67 @@ mod tests {
         s.delete(&saved.id).unwrap();
         assert_eq!(secrets.get(&saved.id), None);
         assert!(s.load().unwrap().is_empty());
+    }
+
+    #[test]
+    fn failed_revocation_keeps_the_original_profile_and_blocks_stale_secrets() {
+        let (_d, s, secrets) = store();
+        let old = s
+            .save(key_host("old", "alex", "/key-a"), Some("first".into()))
+            .unwrap();
+        let mut changed = old.clone();
+        changed.key_path = Some("/key-b".into());
+        secrets.1.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(s.save(changed.clone(), None).is_err());
+        assert!(s
+            .save(
+                Host {
+                    host: "other".into(),
+                    ..old.clone()
+                },
+                None
+            )
+            .is_err());
+        assert!(s
+            .save(
+                Host {
+                    save_password: false,
+                    ..old.clone()
+                },
+                None
+            )
+            .is_err());
+        assert!(s.delete(&old.id).is_err());
+        assert_eq!(s.get(&old.id).unwrap().as_ref(), Some(&old));
+        assert!(s.secret(&changed).is_err());
+        secrets.1.store(false, std::sync::atomic::Ordering::Relaxed);
+        let current = s.save(changed, None).unwrap();
+        assert!(s.remember_secret(&old, "late").is_err());
+        assert_eq!(s.secret(&current).unwrap(), None);
+        let disabled = s
+            .save(
+                Host {
+                    save_password: false,
+                    ..current.clone()
+                },
+                None,
+            )
+            .unwrap();
+        secrets.set(&disabled.id, "stale").unwrap();
+        assert_eq!(s.secret(&disabled).unwrap(), None);
+        assert!(s.remember_secret(&current, "late").is_err());
+        s.save(current.clone(), None).unwrap();
+        assert_eq!(s.secret(&current).unwrap(), None);
+    }
+
+    #[test]
+    fn a_restored_id_cannot_inherit_an_orphaned_credential() {
+        let (_d, s, secrets) = store();
+        let mut restored = host("restored", "alex");
+        restored.id = "old-id".into();
+        secrets.set(&restored.id, "orphaned").unwrap();
+        let saved = s.save(restored, None).unwrap();
+        assert_eq!(s.secret(&saved).unwrap(), None);
     }
 
     #[test]

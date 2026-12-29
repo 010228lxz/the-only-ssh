@@ -19,7 +19,54 @@ use tempfile::TempDir;
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 #[derive(Default)]
-pub struct Scratch(Mutex<HashMap<String, Arc<TempDir>>>);
+pub struct Scratch(Mutex<HashMap<String, Arc<Stage>>>);
+
+/// Keep server modes separate from the private scratch files. This works on
+/// Windows too and lets us read a staged file even if its owner bit is off.
+pub struct Stage {
+    dir: TempDir,
+    modes: Mutex<HashMap<std::path::PathBuf, u32>>,
+}
+
+impl Stage {
+    pub fn new(dir: TempDir) -> Self {
+        Self {
+            dir,
+            modes: Mutex::default(),
+        }
+    }
+
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    pub fn record_mode(&self, local: &Path, perm: Option<u32>, fallback: u32) {
+        // Never transfer setuid, setgid or sticky privileges to a new owner.
+        let mode = perm.unwrap_or(fallback) & 0o777;
+        self.modes.lock().unwrap().insert(local.to_owned(), mode);
+    }
+
+    pub fn mode(&self, local: &Path) -> AppResult<u32> {
+        self.modes
+            .lock()
+            .unwrap()
+            .get(local)
+            .copied()
+            .ok_or_else(|| "Staged item has no source permissions".into())
+    }
+}
+
+impl Scratch {
+    // Only original inputs are copied as-is. ZIP results have no source mode.
+    pub fn input_stage(&self, local: &str) -> Option<Arc<Stage>> {
+        self.0
+            .lock()
+            .unwrap()
+            .values()
+            .find(|stage| Path::new(local).starts_with(stage.path().join("input")))
+            .cloned()
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -233,7 +280,11 @@ pub async fn local_files(
                 check_local_component(&name)?;
                 paths.push(input.join(name));
             }
-            state.0.lock().unwrap().insert(id.clone(), Arc::new(dir));
+            state
+                .0
+                .lock()
+                .unwrap()
+                .insert(id.clone(), Arc::new(Stage::new(dir)));
             Ok(json!({"id":id,"paths":paths}))
         }
         Operation::Release { id } => {
@@ -312,6 +363,30 @@ pub async fn local_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_staged_inputs_use_source_modes_and_live_until_the_last_transfer() {
+        let scratch = Scratch::default();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_owned();
+        let input = root.join("input/script");
+        let result = root.join("result");
+        scratch
+            .0
+            .lock()
+            .unwrap()
+            .insert("job".into(), Arc::new(Stage::new(dir)));
+        assert!(scratch.input_stage(result.to_str().unwrap()).is_none());
+        let job = scratch.input_stage(input.to_str().unwrap()).unwrap();
+        assert!(job.mode(&input).is_err());
+        job.record_mode(&input, Some(0o107751), 0o600);
+        scratch.0.lock().unwrap().remove("job");
+        assert!(scratch.input_stage(input.to_str().unwrap()).is_none());
+        assert_eq!(job.mode(&input).unwrap(), 0o751);
+        assert!(root.exists());
+        drop(job);
+        assert!(!root.exists());
+    }
+
     #[test]
     fn zip_roundtrip_and_traversal() {
         let d = tempfile::tempdir().unwrap();

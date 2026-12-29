@@ -180,6 +180,7 @@ struct Task<'a> {
     id: &'a str,
     name: &'a str,
     kind: &'static str,
+    stage: Option<Arc<crate::staging::Stage>>,
 }
 
 struct Entry {
@@ -202,6 +203,7 @@ impl Worker {
                 local,
                 task_id,
                 policy,
+                stage,
             } => {
                 let name = file_name(&remote);
                 self.run_task(
@@ -209,6 +211,7 @@ impl Worker {
                     &name,
                     "download",
                     (&remote, &local, policy),
+                    stage,
                     |w, t| w.download(t, &remote, &local, policy),
                 );
             }
@@ -217,6 +220,7 @@ impl Worker {
                 remote,
                 task_id,
                 policy,
+                stage,
             } => {
                 let name = file_name(&local);
                 self.run_task(
@@ -224,6 +228,7 @@ impl Worker {
                     &name,
                     "upload",
                     (&remote, &local, policy),
+                    stage,
                     |w, t| w.upload(t, &local, &remote, policy),
                 );
             }
@@ -237,6 +242,7 @@ impl Worker {
         name: &str,
         kind: &'static str,
         (remote, local, policy): (&str, &str, ConflictPolicy),
+        stage: Option<Arc<crate::staging::Stage>>,
         body: impl FnOnce(&mut Worker, &Task) -> AppResult<Outcome>,
     ) {
         if self.cancelled.remove(task_id) {
@@ -248,6 +254,7 @@ impl Worker {
             id: task_id,
             name,
             kind,
+            stage,
         };
         self.current_task = Some(task_id.to_string());
         self.session.set_blocking(true);
@@ -384,11 +391,17 @@ impl Worker {
         src: &mut R,
         dst: &mut W,
         labels: (&str, &str),
-        total: u64,
+        expected: Option<u64>,
         base: u64,
         grand: u64,
     ) -> AppResult<u64> {
-        let shown_total = if grand > 0 { grand } else { total };
+        let shown_total = if grand > 0 {
+            grand
+        } else {
+            expected.unwrap_or(0)
+        };
+        // Stop promptly if a regular file grows continuously during the copy.
+        let mut src = src.take(expected.unwrap_or(u64::MAX).saturating_add(1));
         let mut chunk = vec![0u8; CHUNK];
         let mut transferred = 0u64;
         let mut last_emit = Instant::now();
@@ -400,6 +413,9 @@ impl Worker {
             if n == 0 {
                 break;
             }
+            if expected.is_some_and(|size| transferred + n as u64 > size) {
+                return Err(source_changed());
+            }
             dst.write_all(&chunk[..n])
                 .map_err(|e| io_error(&format!("Could not write the {}", labels.1), &e))?;
             transferred += n as u64;
@@ -408,6 +424,9 @@ impl Worker {
                 last_emit = Instant::now();
             }
             self.gap(t.id)?;
+        }
+        if expected.is_some_and(|size| transferred != size) {
+            return Err(source_changed());
         }
         self.progress(t, base + transferred, shown_total);
         Ok(transferred)
@@ -432,7 +451,12 @@ impl Worker {
             NodeKind::Dir if policy == ConflictPolicy::Resume => {
                 Err("Only single files can be resumed".into())
             }
-            NodeKind::Dir => self.download_dir(t, &sftp, remote, local, policy),
+            NodeKind::Dir => {
+                if let Some(stage) = &t.stage {
+                    stage.record_mode(Path::new(local), st.perm, 0o700);
+                }
+                self.download_dir(t, &sftp, remote, local, policy)
+            }
             NodeKind::File => {
                 let mut skips = Skips::default();
                 match self.download_file(t, remote, local, policy, 0, 0)? {
@@ -506,15 +530,18 @@ impl Worker {
         let bytes = offset
             + self.copy_loop(
                 t,
-                &mut rf.take(total - offset),
+                &mut rf,
                 &mut lf,
                 ("remote file", "local file"),
-                total,
+                Some(total - offset),
                 offset,
                 total,
             )?;
-        if bytes != total {
-            return Err("Remote file ended early".into());
+        if rf.stat().ok().and_then(|s| s.size) != Some(total) {
+            return Err(source_changed());
+        }
+        if lf.metadata()?.len() != bytes {
+            return Err("Partial file changed".into());
         }
         Ok(FileResult::Done { bytes, total })
     }
@@ -550,24 +577,48 @@ impl Worker {
         let mut rf = sftp
             .open_mode(Path::new(remote), OpenFlags::READ, 0, OpenType::File)
             .map_err(|e| sftp_error("Could not open the remote file", &e))?;
-        let total = rf.stat().ok().and_then(|s| s.size).unwrap_or(0);
+        let attrs = rf
+            .stat()
+            .or_else(|_| sftp.stat(Path::new(remote)))
+            .map_err(|e| sftp_error("Cannot inspect download source", &e))?;
+        if let Some(stage) = &t.stage {
+            stage.record_mode(dst, attrs.perm, 0o600);
+        }
         let part = local_part_path(dst, t.id);
-        let mut lf = std::fs::File::create_new(&part)
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut lf = options
+            .open(&part)
             .map_err(|e| io_error("Could not create the local file", &e))?;
+        let part = tempfile::TempPath::try_from_path(part)
+            .map_err(|e| io_error("Could not resolve the temporary path", &e))?;
         let copied = self.copy_loop(
             t,
             &mut rf,
             &mut lf,
             ("remote file", "local file"),
-            total,
+            attrs.size,
             base,
             grand,
         );
-        drop(rf);
         drop(lf);
-        let part = tempfile::TempPath::try_from_path(part)
-            .map_err(|e| io_error("Could not resolve the temporary path", &e))?;
         let bytes = copied?;
+        let total = attrs.size.unwrap_or(bytes);
+        if attrs.size.is_some() {
+            let current = rf
+                .stat()
+                .or_else(|_| sftp.stat(Path::new(remote)))
+                .map_err(|e| sftp_error("Cannot recheck download source", &e))?;
+            if current.size != attrs.size {
+                return Err(source_changed());
+            }
+        }
+        drop(rf);
         // Claim the name atomically. An existence check followed by rename can
         // still overwrite a file that appeared between those operations.
         let result = if policy == ConflictPolicy::Overwrite {
@@ -593,6 +644,7 @@ impl Worker {
         t: &Task,
         sftp: &Arc<Sftp>,
         root: &str,
+        local_root: &Path,
         skips: &mut Skips,
     ) -> AppResult<Scan> {
         let mut scan = Scan {
@@ -628,6 +680,9 @@ impl Worker {
                 let rpath = join_remote(&base, &name);
                 match node_kind(st.perm) {
                     NodeKind::Dir => {
+                        if let Some(stage) = &t.stage {
+                            stage.record_mode(&join_local(local_root, &rrel), st.perm, 0o700);
+                        }
                         scan.dirs.push(rrel.clone());
                         stack.push((rpath, rrel, depth + 1));
                     }
@@ -669,7 +724,7 @@ impl Worker {
             }
         }
         let mut skips = Skips::default();
-        let scan = self.scan_remote(t, sftp, remote_root, &mut skips)?;
+        let scan = self.scan_remote(t, sftp, remote_root, lroot, &mut skips)?;
         for d in &scan.dirs {
             let p = join_local(lroot, d);
             std::fs::create_dir_all(&p).map_err(|e| {
@@ -771,9 +826,7 @@ impl Worker {
                         )))
                     }
                     Ok(target) => {
-                        if let Ok(real) = realpath_of(&sftp, remote, "Could not resolve the link") {
-                            final_path = real;
-                        }
+                        final_path = realpath_of(&sftp, remote, "Could not resolve the link")?;
                         replaced = Some(target);
                     }
                     Err(_) => {}
@@ -790,20 +843,22 @@ impl Worker {
 
         let mut lf = std::fs::File::open(local)
             .map_err(|e| io_error("Could not read the local file", &e))?;
-        let total = lf.metadata().map(|m| m.len()).unwrap_or(0);
+        let total = lf.metadata()?.len();
         let part = remote_part_path(&final_path, t.id);
         let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUSIVE;
-        let mut rf = match sftp.open_mode(Path::new(&part), flags, 0o644, OpenType::File) {
-            Ok(f) => f,
-            // The directory is not writable but the existing file is: write it in place.
-            Err(e)
-                if replaced.is_some()
-                    && e.code() == ErrorCode::SFTP(code::FX_PERMISSION_DENIED) =>
-            {
-                return self.upload_in_place(t, &sftp, &mut lf, &final_path, total, base, grand);
-            }
-            Err(e) => return Err(sftp_error("Could not create the remote file", &e)),
+        let staged_mode = t
+            .stage
+            .as_ref()
+            .map(|stage| stage.mode(Path::new(local)))
+            .transpose()?;
+        let mode = match &replaced {
+            Some(old) => Some(old.perm.ok_or("Cannot verify original file permissions")? & 0o7777),
+            None => staged_mode,
         };
+        // Never truncate the original when a sibling cannot be created.
+        let mut rf = sftp
+            .open_mode(Path::new(&part), flags, 0o600, OpenType::File)
+            .map_err(|e| sftp_error("Cannot create a temporary file beside the destination", &e))?;
         let patience = Duration::from_millis(u64::from(self.timeouts.operation_ms));
         let copied = {
             let mut writer = SftpWriter {
@@ -815,7 +870,7 @@ impl Worker {
                 &mut lf,
                 &mut writer,
                 ("local file", "remote file"),
-                total,
+                Some(total),
                 base,
                 grand,
             )
@@ -835,48 +890,34 @@ impl Worker {
                 return Err(e);
             }
         };
-        if let Err(e) = install_remote(&sftp, &part, &final_path, replaced.as_ref()) {
+        let verify = || -> AppResult<()> {
+            if lf.metadata()?.len() != total {
+                return Err(source_changed());
+            }
+            let attrs = sftp
+                .lstat(Path::new(&part))
+                .map_err(|e| sftp_error("Cannot verify upload", &e))?;
+            if attrs.size.is_some_and(|size| size != bytes) {
+                return Err(AppError::new(
+                    ErrorKind::Integrity,
+                    "The uploaded file has the wrong size",
+                ));
+            }
+            if let Some(mode) = mode {
+                set_verified_mode(&sftp, Path::new(&part), mode)?;
+            }
+            Ok(())
+        };
+        if let Err(e) = verify() {
+            let _ = sftp.unlink(Path::new(&part));
+            return Err(e);
+        }
+        if let Err(e) = install_remote(&sftp, &part, &final_path, replaced.is_some()) {
             if e.kind == ErrorKind::AlreadyExists && policy == ConflictPolicy::Skip {
                 return Ok(FileResult::Skipped);
             }
             return Err(e);
         }
-        Ok(FileResult::Done { bytes, total })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn upload_in_place(
-        &mut self,
-        t: &Task,
-        sftp: &Sftp,
-        lf: &mut std::fs::File,
-        dst: &str,
-        total: u64,
-        base: u64,
-        grand: u64,
-    ) -> AppResult<FileResult> {
-        let flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE;
-        let mut rf = sftp
-            .open_mode(Path::new(dst), flags, 0o644, OpenType::File)
-            .map_err(|e| sftp_error("Could not open the remote file for writing", &e))?;
-        let patience = Duration::from_millis(u64::from(self.timeouts.operation_ms));
-        let bytes = {
-            let mut writer = SftpWriter {
-                inner: &mut rf,
-                patience,
-            };
-            self.copy_loop(
-                t,
-                lf,
-                &mut writer,
-                ("local file", "remote file"),
-                total,
-                base,
-                grand,
-            )?
-        };
-        rf.close()
-            .map_err(|e| sftp_error("Could not finish writing the remote file", &e))?;
         Ok(FileResult::Done { bytes, total })
     }
 
@@ -970,7 +1011,13 @@ impl Worker {
             } else {
                 join_remote(remote_root, d)
             };
-            ensure_remote_dir(&sftp, &rpath)?;
+            if policy == ConflictPolicy::Strict {
+                // A staged tree must not merge into a concurrently created directory.
+                sftp.mkdir(Path::new(&rpath), 0o700)
+                    .map_err(|e| sftp_error("Cannot create private folder", &e))?;
+            } else {
+                ensure_remote_dir(&sftp, &rpath)?;
+            }
         }
         let mut grand = scan.total;
         self.progress(t, 0, grand);
@@ -984,6 +1031,19 @@ impl Worker {
                     grand = grand.saturating_sub(f.size);
                     skips.add(format!("{}: already exists", f.rel));
                 }
+            }
+        }
+        // Finish children first so a read-only parent cannot block the copy.
+        if let Some(stage) = &t.stage {
+            for d in scan.dirs.iter().rev() {
+                self.gap(t.id)?;
+                let mode = stage.mode(&join_local(Path::new(local_root), d))?;
+                let path = if d.is_empty() {
+                    remote_root.to_string()
+                } else {
+                    join_remote(remote_root, d)
+                };
+                set_verified_mode(&sftp, Path::new(&path), mode)?;
             }
         }
         Ok(Outcome {
@@ -1006,19 +1066,41 @@ fn ensure_remote_dir(sftp: &Sftp, path: &str) -> AppResult<()> {
     }
 }
 
+fn source_changed() -> AppError {
+    AppError::new(
+        ErrorKind::Integrity,
+        "The source file changed size during transfer. Retry with a stable file.",
+    )
+}
+
+fn set_verified_mode(sftp: &Sftp, path: &Path, mode: u32) -> AppResult<()> {
+    let attrs = FileStat {
+        size: None,
+        uid: None,
+        gid: None,
+        perm: Some(mode),
+        atime: None,
+        mtime: None,
+    };
+    sftp.setstat(path, attrs)
+        .map_err(|e| sftp_error("Cannot preserve permissions", &e))?;
+    let actual = sftp
+        .lstat(path)
+        .map_err(|e| sftp_error("Cannot verify permissions", &e))?;
+    if actual.perm.map(|p| p & 0o7777) != Some(mode) {
+        return Err("The destination did not preserve permissions".into());
+    }
+    Ok(())
+}
+
 /// Moves the completed temporary file onto `dst`. An existing destination is first moved aside
 /// and only deleted once the new file is in place, so it is never lost; its permissions carry over.
-fn install_remote(
-    sftp: &Sftp,
-    part: &str,
-    dst: &str,
-    replaced: Option<&FileStat>,
-) -> AppResult<()> {
+fn install_remote(sftp: &Sftp, part: &str, dst: &str, replaced: bool) -> AppResult<()> {
     let (part_p, dst_p) = (Path::new(part), Path::new(dst));
     let cleanup = || {
         let _ = sftp.unlink(part_p);
     };
-    let Some(old) = replaced else {
+    if !replaced {
         // ssh2 defaults to OVERWRITE. Ask for a no-replace rename and account
         // for SFTP v3 servers that report a generic failure on collision.
         return sftp
@@ -1034,17 +1116,6 @@ fn install_remote(
                 }
             });
     };
-    if let Some(perm) = old.perm {
-        let keep = FileStat {
-            size: None,
-            uid: None,
-            gid: None,
-            perm: Some(perm & 0o7777),
-            atime: None,
-            mtime: None,
-        };
-        let _ = sftp.setstat(part_p, keep);
-    }
     let backup = format!("{part}.old");
     let backup_p = Path::new(&backup);
     sftp.rename(dst_p, backup_p, None).map_err(|e| {

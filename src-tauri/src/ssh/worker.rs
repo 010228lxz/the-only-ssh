@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 const IDLE_SLEEP: Duration = Duration::from_millis(5);
-/// Input buffered for a stalled channel; more than this is dropped instead of growing forever.
+/// Input buffered for a stalled channel; reject larger pending writes instead of growing forever.
 const MAX_PENDING_INPUT: usize = 8 * 1024 * 1024;
 /// Channel reads per service pass, so a flood of output cannot starve input and commands.
 const MAX_READS_PER_TICK: usize = 8;
@@ -171,7 +171,7 @@ impl Worker {
             Cmd::Stat { reply, .. } => {
                 let _ = reply.send(Err(AppError::session_closed()));
             }
-            Cmd::Mkdir { reply, .. } | Cmd::Remove { reply, .. } => {
+            Cmd::Input { reply, .. } | Cmd::Mkdir { reply, .. } | Cmd::Remove { reply, .. } => {
                 let _ = reply.send(Err(AppError::session_closed()));
             }
             Cmd::Download {
@@ -218,7 +218,11 @@ impl Worker {
 
     fn handle(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::Input(data) => self.queue_input(&data),
+            Cmd::Input { data, reply } => {
+                if !reply.is_closed() {
+                    let _ = reply.send(self.queue_input(&data));
+                }
+            }
             Cmd::Resize(cols, rows) => self.pending_resize = Some((cols, rows)),
             Cmd::MonitorStart => self.start_monitor(),
             Cmd::MonitorStop => self.stop_monitor(),
@@ -366,15 +370,19 @@ impl Worker {
         }
     }
 
-    fn queue_input(&mut self, data: &[u8]) {
-        if self.pending_pos > 0 && self.pending_pos == self.pending_input.len() {
-            self.pending_input.clear();
+    fn queue_input(&mut self, data: &[u8]) -> AppResult<()> {
+        let pending = self.pending_input.len() - self.pending_pos;
+        if data.len() > MAX_PENDING_INPUT - pending {
+            return Err("Terminal input buffer full. Input was not queued.".into());
+        }
+        if self.pending_pos > 0
+            && (pending == 0 || self.pending_input.len() + data.len() > MAX_PENDING_INPUT)
+        {
+            self.pending_input.drain(..self.pending_pos);
             self.pending_pos = 0;
         }
-        if self.pending_input.len() - self.pending_pos + data.len() > MAX_PENDING_INPUT {
-            return;
-        }
         self.pending_input.extend_from_slice(data);
+        Ok(())
     }
 
     /// Writes as much buffered input as the channel accepts; the rest waits for the next pass

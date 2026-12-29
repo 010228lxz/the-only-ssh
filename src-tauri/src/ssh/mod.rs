@@ -270,7 +270,10 @@ pub enum Cmd {
         action: FileAction,
         reply: oneshot::Sender<AppResult<serde_json::Value>>,
     },
-    Input(Vec<u8>),
+    Input {
+        data: Vec<u8>,
+        reply: oneshot::Sender<AppResult<()>>,
+    },
     Resize(u32, u32),
     List {
         path: String,
@@ -294,12 +297,14 @@ pub enum Cmd {
         local: String,
         task_id: String,
         policy: ConflictPolicy,
+        stage: Option<Arc<crate::staging::Stage>>,
     },
     Upload {
         local: String,
         remote: String,
         task_id: String,
         policy: ConflictPolicy,
+        stage: Option<Arc<crate::staging::Stage>>,
     },
     Cancel {
         task_id: String,

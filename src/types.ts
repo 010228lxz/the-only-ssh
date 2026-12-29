@@ -116,6 +116,7 @@ export interface ProgressPayload {
 }
 
 export interface ConnectResult {
+  warning?: string | null;
   session_id: string;
   title: string;
   host_id: string;

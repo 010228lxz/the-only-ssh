@@ -193,12 +193,24 @@ async fn connect_host(
             .filter(|s| !s.is_empty())
             .cloned();
         if let Some(secret) = supplied.as_ref().filter(|_| hop.save_password) {
-            remember.push((id.clone(), secret.clone()))
+            remember.push((hop.clone(), secret.clone()))
         }
-        hops.push((hop, supplied.or_else(|| state.hosts.secret(id))));
+        let secret = match supplied {
+            Some(value) => Some(value),
+            None => state.hosts.secret(&hop)?,
+        };
+        hops.push((hop, secret));
     }
     let provided = password.filter(|p| !p.is_empty());
-    let secret = provided.clone().or_else(|| state.hosts.secret(&host.id));
+    let secret = match provided {
+        Some(value) => {
+            if host.save_password {
+                remember.push((host.clone(), value.clone()));
+            }
+            Some(value)
+        }
+        None => state.hosts.secret(&host)?,
+    };
     let events: Events = Arc::new(app);
     let known = state.known.clone();
     let params = ConnectParams {
@@ -219,13 +231,11 @@ async fn connect_host(
     .await
     .map_err(|e| AppError::other(e.to_string()))??;
     // A password is only remembered once it has been accepted by the server.
-    if let Some(p) = &provided {
-        if host.save_password {
-            let _ = state.hosts.remember_secret(&host.id, p);
+    let mut warning = None;
+    for (profile, secret) in remember {
+        if state.hosts.remember_secret(&profile, &secret).is_err() {
+            warning = Some("Connected, but some credentials could not be saved. Check the profile and system credential store.");
         }
-    }
-    for (id, secret) in remember {
-        let _ = state.hosts.remember_secret(&id, &secret);
     }
     state.sessions().insert(
         outcome.session_id.clone(),
@@ -236,6 +246,7 @@ async fn connect_host(
         "title": host.name,
         "host_id": host.id,
         "latency_ms": outcome.latency_ms,
+        "warning": warning,
     }))
 }
 
@@ -249,7 +260,18 @@ async fn term_write(
     if local::owns(&session_id) {
         return local.write(&session_id, &data);
     }
-    send(&state, &session_id, Cmd::Input(data.into_bytes()))
+    // Wait for actual queue admission. A timeout here could cause the caller to
+    // retry a command that is still waiting to be picked up by the worker.
+    let (reply, result) = oneshot::channel();
+    send(
+        &state,
+        &session_id,
+        Cmd::Input {
+            data: data.into_bytes(),
+            reply,
+        },
+    )?;
+    result.await.map_err(|_| AppError::session_closed())?
 }
 
 #[tauri::command]
@@ -392,12 +414,14 @@ async fn sftp_download(
     remote: String,
     local: String,
     policy: Option<ConflictPolicy>,
+    scratch: State<'_, staging::Scratch>,
 ) -> AppResult<String> {
     let task_id = uuid::Uuid::new_v4().to_string();
     send(
         &state,
         &session_id,
         Cmd::Download {
+            stage: scratch.input_stage(&local),
             remote,
             local,
             task_id: task_id.clone(),
@@ -414,6 +438,7 @@ async fn sftp_upload(
     local: String,
     remote: String,
     policy: Option<ConflictPolicy>,
+    scratch: State<'_, staging::Scratch>,
 ) -> AppResult<String> {
     if policy == Some(ConflictPolicy::Resume) {
         return Err("Only downloads can be resumed".into());
@@ -423,6 +448,7 @@ async fn sftp_upload(
         &state,
         &session_id,
         Cmd::Upload {
+            stage: scratch.input_stage(&local),
             local,
             remote,
             task_id: task_id.clone(),

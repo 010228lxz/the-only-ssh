@@ -65,8 +65,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
   }, [locked, sid]);
   useEffect(() => {
     if (mode === "info" || (tail && !visible)) return;
-    let cancelled = false,
-      timer: number;
+    let cancelled = false, retryMs = 2000, timer: number;
     const load = async () => {
       try {
         const value = await fileAction<ReadResult>(sid, { kind: "read", path: f.path, tail });
@@ -82,9 +81,15 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
         } else setDraft(value.content ?? "");
         setData(value);
         setError("");
-        if (tail) timer = window.setTimeout(load, 2000);
+        retryMs = 2000;
+        if (tail) timer = window.setTimeout(load, retryMs);
       } catch (e) {
-        if (!cancelled) setError(errorMessage(e));
+        if (cancelled) return;
+        setError(errorMessage(e));
+        if (tail) {
+          timer = window.setTimeout(load, retryMs);
+          retryMs = Math.min(30000, retryMs * 2);
+        }
       }
     };
     void load();
@@ -408,7 +413,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
                 : external
                 ? "External editor"
                 : tail
-                  ? "Live · last 64 KiB"
+                  ? error ? "Retrying…" : data ? "Live · last 64 KiB" : "Connecting…"
                   : data?.truncated
                     ? "Partial preview · read only"
                     : fmtSize(f.size)}
@@ -417,12 +422,13 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
               <AppButton className="btn-mini" disabled={saving} onClick={enableRecovery}>Keep local draft</AppButton>}
             {local.enabled && !local.failure &&
               <AppButton className="btn-mini" disabled={saving} onClick={close}>Keep &amp; Close</AppButton>}
-            {data?.content !== undefined && !locked && (
+            {(tail || data?.content !== undefined) && !locked && (
               <AppButton
                 className="btn-mini"
                 onClick={() => {
                   setEdit(false);
                   setData(undefined);
+                  setError("");
                   setTail(!tail);
                 }}
               >

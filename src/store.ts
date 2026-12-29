@@ -482,6 +482,7 @@ export const useStore = create<Store>((set, get) => ({
       if (reveal) await reveal(publish, opts.origin);
       else publish();
       if (!connectedId) return false;
+      if (r.warning) get().showToast(r.warning);
       if (replaceId) {
         discardPending(replaceId);
         api.disconnect(replaceId).catch(() => {});

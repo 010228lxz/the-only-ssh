@@ -124,8 +124,8 @@ In [**Settings → Shortcuts**](docs/assets/keybindings.png), search by action o
 
 - **Terminal** — Use ⌘C and ⌘V on macOS or Ctrl+Shift+C and Ctrl+Shift+V on Windows. Ctrl+C copies selected text. With no selection it sends an interrupt to the remote process.
 - **Files** — Navigate with the tree, breadcrumbs or Back and Forward buttons. Double-click a file to download it. Use **Upload**, **Upload → Upload Folder**, or drop files onto the file panel. The destination is the folder shown in the breadcrumb bar. When an upload finishes, the destination refreshes if you're still viewing it.
-- **Conflicts** — Choose whether to overwrite or skip matching files. If another process creates a destination during a transfer, The Only SSH asks before retrying. A folder retry starts the whole transfer again. **Keep existing** preserves files already copied.
-- **Transfers** — Open **Transfers** to check progress, cancel a task, or clear completed entries. Recursive transfers skip symbolic links within the tree. Downloads also skip special files such as pipes and device nodes.
+- **Conflicts** — Choose whether to overwrite or skip matching files. If another process creates a destination during a transfer, The Only SSH asks before retrying. A folder retry starts the whole transfer again. **Keep existing** preserves files already copied. Overwriting a remote file requires permission to create a temporary file in the same folder and preserve the destination’s permissions. If either step fails, the original stays in place.
+- **Transfers** — Open **Transfers** to check progress, cancel a task, or clear completed entries. Recursive transfers skip symbolic links within the tree. Downloads also skip special files such as pipes and device nodes. If a file’s reported size changes during a transfer, retry once the file is stable. Size checks cannot detect edits that leave the size unchanged. New uploads and ZIP results request owner-only file access (`0600`), as do downloads on macOS.
 - **Monitor** — The Only SSH samples Linux metrics about every two seconds. If monitoring fails or goes silent for 15 seconds, the app clears stale readings and retries with increasing delays of up to one minute. A background scan measures top-level directories roughly every 30 seconds and sorts them by size. **Used** is the directory’s size on its filesystem. **Free** is space available on that filesystem, so several directories may show the same free space.
 
 Drag the dividers to resize the sidebar, file tree, and terminal. **Settings** lets you switch themes, rename connections, remove saved hosts, and check for releases.
@@ -134,7 +134,7 @@ Drag the dividers to resize the sidebar, file tree, and terminal. **Settings** l
 
 With at least two connected SSH terminals, choose **Broadcast** in the sidebar or **Broadcast Command** in the command palette. Select the target panes and enter a single line. **Review command** shows the exact text, accounts, addresses, tabs and panes. Local shells are excluded.
 
-Check that every target is at an empty shell prompt before sending. The final button writes the command and presses Enter in each selected terminal. A reconnected pane requires a fresh review. **Sent** means the terminal accepted the input. Check each shell for its output and exit status before retrying a partial failure.
+Check that every target is at an empty shell prompt before sending. The final button writes the command and presses Enter in each selected terminal. A reconnected pane requires a fresh review. **Queued** means the SSH worker accepted the input. The remote shell may still be waiting to receive or execute it. Check each shell for its output and exit status before retrying a partial failure.
 
 ## Server tools
 
@@ -188,7 +188,7 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 ### Quick Look and editing
 
 - **Space** previews UTF-8 source and text including Markdown, JSON, YAML and configuration files. It also displays PNG, JPEG, GIF and WebP images up to 4 MiB. Download other binary documents to view them locally. Drag the preview’s left edge to resize it or use the expand button to fill the file area.
-- **Live Tail** displays the last 64 KiB of a log and refreshes every two seconds while visible. Large text files have a read-only preview. Editing is limited to complete UTF-8 files up to 1 MiB.
+- **Live Tail** displays the last 64 KiB of a log and refreshes every two seconds while visible. Failed reads retry automatically with a delay of up to 30 seconds. Large text files have a read-only preview. Editing is limited to complete UTF-8 files up to 1 MiB.
 - **Edit** opens the built-in editor. A dot marks unsaved changes. The Only SSH checks the remote revision and preserves the owner, group and permission bits when replacing a file. Replacement uses a temporary sibling and a backup rename, so the directory must be writable. A lost connection during replacement can leave a `.the-only-ssh-*.bak` file.
 - **Keep local draft** → **Enable recovery** saves that editor’s changes in plain text on this device. Avoid enabling this for secrets. Choose **Keep & Close** to resume later from **SFTP → Local drafts** on the same connection. You can read, copy or delete saved drafts offline in **Settings → Connections**, even after removing the host. Folder sync excludes drafts.
 - If the remote file changed, compare **Server now** with **Your draft** side by side. Select an arrow to copy a server change into the draft. Large differences may appear as a single block. **Reset merge** undoes the choices in this comparison. Choose **Edit merged draft**, review the result, then **Save** to check the revision again and upload.
@@ -198,7 +198,7 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 ### Folder navigation and transfers
 
 - Enable **Follow Shell** to follow directory changes reported by the focused shell through OSC 7. For other shells, use the breadcrumb menu’s **Go to Folder**. **Insert cd in Terminal** pastes a quoted command for review. Press Enter to run it. Use the same menu to bookmark a directory for this host.
-- **Copy to Server** copies to the displayed folder of another connected session through a temporary local directory. Make sure there is enough free disk space. Copies and ZIP operations stop on existing destinations. Multi-item operations can leave already completed items in place.
+- **Copy to Server** copies to the displayed folder of another connected session through a temporary local directory. Make sure there is enough free disk space. Copies and duplicates preserve ordinary read, write and execute permissions for files and folders when reported by the source. They omit setuid, setgid and sticky bits. Copies and ZIP operations stop on existing destinations. Multi-item operations can leave already completed items in place.
 - **Compress to ZIP** and **Extract ZIP** use local staging and upload the result. Extraction rejects symlinks and unsafe names and allows up to 10,000 entries and 512 MiB of expanded data.
 - **Resume Download** appends to an existing partial local file that you select. The Only SSH compares the first and last 64 KiB of the partial file with the corresponding remote bytes. Only resume a trusted partial copy. The middle of the existing data is unchecked. Standard cancelled downloads remove their temporary files.
 - **Compare Local Folder** lists differences in names, types, sizes and modification times at the top level. It does not compare file contents or change either folder.
@@ -217,7 +217,7 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 
 For compatibility, The Only SSH uses the original LinuxSSH connection files and credential service. Both apps can change the same saved connections. The new bundle identifier gives the app its own identity, so WebView preferences may start fresh.
 
-The Only SSH saves a remembered password or key passphrase after successful authentication. Removing a saved connection also removes its stored credential and closes its sessions. If the connection list cannot be parsed, the app reports the error and backs up the damaged file before a later save.
+The Only SSH saves a remembered password or key passphrase after successful authentication. If saving the credential fails, the connection stays open and you’ll see a warning. If an old credential cannot be removed, the app reports the error and leaves the saved profile unchanged. Removing a saved connection also removes its stored credential and closes its sessions. If the connection list cannot be parsed, the app reports the error and backs up the damaged file before a later save.
 
 ## Build from source
 

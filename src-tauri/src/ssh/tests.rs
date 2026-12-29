@@ -91,6 +91,7 @@ impl Collector {
 // ---- A throw-away sshd ----
 
 struct ServerOptions {
+    deny_setstat: bool,
     fixture: bool,
     host_keys: Vec<&'static str>,
     listen: &'static str,
@@ -99,6 +100,7 @@ struct ServerOptions {
 impl Default for ServerOptions {
     fn default() -> Self {
         Self {
+            deny_setstat: false,
             fixture: false,
             host_keys: vec!["ed25519"],
             listen: "127.0.0.1",
@@ -187,8 +189,9 @@ impl TestSshd {
         let config = format!(
             "Port {port}\nListenAddress {}\n{host_keys}PidFile {pid}\nAuthorizedKeysFile {auth}\n\
              PasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\n\
-             UsePAM no\nStrictModes no\nPrintMotd no\nSubsystem sftp internal-sftp\nLogLevel ERROR\n",
+             UsePAM no\nStrictModes no\nPrintMotd no\nSubsystem sftp internal-sftp{restrictions}\nLogLevel ERROR\n",
             opts.listen,
+            restrictions = if opts.deny_setstat { " -P setstat" } else { "" },
             pid = d.join("sshd.pid").display(),
             auth = d.join("authorized_keys").display(),
         );
@@ -430,9 +433,11 @@ impl Client {
     }
 
     fn input(&self, text: &str) {
-        self.tx()
-            .send(Cmd::Input(text.as_bytes().to_vec()))
-            .unwrap();
+        self.ask(|reply| Cmd::Input {
+            data: text.as_bytes().to_vec(),
+            reply,
+        })
+        .unwrap();
     }
 
     fn terminal_contains(&self, needle: &str, limit: Duration) -> bool {
@@ -469,6 +474,7 @@ impl Client {
                 local: local.to_string_lossy().to_string(),
                 remote: remote.to_string_lossy().to_string(),
                 task_id: task_id.clone(),
+                stage: None,
                 policy,
             })
             .unwrap();
@@ -482,6 +488,7 @@ impl Client {
                 remote: remote.to_string_lossy().to_string(),
                 local: local.to_string_lossy().to_string(),
                 task_id: task_id.clone(),
+                stage: None,
                 policy,
             })
             .unwrap();
@@ -1063,7 +1070,11 @@ fn terminal_input_is_buffered_while_the_server_is_not_reading() {
     let line = format!("{}\n", "a".repeat(120));
     let big: Vec<u8> = line.as_bytes().repeat(32 * 1024); // about 4 MB
     for chunk in big.chunks(64 * 1024) {
-        c.tx().send(Cmd::Input(chunk.to_vec())).unwrap();
+        c.ask(|reply| Cmd::Input {
+            data: chunk.to_vec(),
+            reply,
+        })
+        .unwrap();
     }
     // While the input is stuck, the worker must stay responsive.
     let (_wd, root) = work_dir();
@@ -1079,6 +1090,23 @@ fn terminal_input_is_buffered_while_the_server_is_not_reading() {
         c.terminal_contains("END-42", Duration::from_secs(60)),
         "the input after the stall never arrived"
     );
+    c.close_and_wait();
+}
+
+#[test]
+fn oversized_input_is_rejected_before_acknowledgement() {
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let err = c
+        .ask(|reply| Cmd::Input {
+            data: vec![b'x'; 8 * 1024 * 1024 + 1],
+            reply,
+        })
+        .unwrap_err();
+    assert!(err.message.contains("not queued"));
+    c.input("echo INPUT-$((1+2))\n");
+    assert!(c.terminal_contains("INPUT-3", Duration::from_secs(5)));
     c.close_and_wait();
 }
 
@@ -1303,6 +1331,163 @@ fn upload_replaces_files_atomically_and_honours_the_conflict_policy() {
         .is_symlink());
     assert_eq!(fs::read(&target).unwrap(), b"new content");
     c.close_and_wait();
+}
+
+#[test]
+fn overwrite_refuses_to_truncate_when_sibling_creation_is_denied() {
+    use std::os::unix::fs::PermissionsExt;
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let (_wd, root) = work_dir();
+    let local = root.join("source");
+    fs::write(&local, b"replacement").unwrap();
+    let dir = root.join("restricted");
+    fs::create_dir(&dir).unwrap();
+    let remote = dir.join("writable");
+    fs::write(&remote, b"original").unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+    // A privileged test runner may bypass directory permissions.
+    let restricted = fs::File::create_new(dir.join("probe")).is_err();
+    let done = restricted.then(|| c.finish(&c.upload(&local, &remote, ConflictPolicy::Overwrite)));
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    if let Some(done) = done {
+        assert!(
+            done["error"].as_str().unwrap().contains("temporary file"),
+            "{done}"
+        );
+        assert_eq!(fs::read(&remote).unwrap(), b"original");
+        assert!(leftovers(&dir).is_empty());
+    }
+    c.close_and_wait();
+}
+
+#[test]
+fn denied_permission_update_keeps_the_original_destination() {
+    let sshd = sshd_or_skip!(ServerOptions {
+        deny_setstat: true,
+        ..ServerOptions::default()
+    });
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let (_wd, root) = work_dir();
+    let local = root.join("source");
+    let remote = root.join("destination");
+    fs::write(&local, b"replacement").unwrap();
+    fs::write(&remote, b"original").unwrap();
+    let done = c.finish(&c.upload(&local, &remote, ConflictPolicy::Overwrite));
+    assert!(
+        done["error"]
+            .as_str()
+            .unwrap()
+            .contains("preserve permissions"),
+        "{done}"
+    );
+    assert_eq!(fs::read(&remote).unwrap(), b"original");
+    assert!(leftovers(&root).is_empty());
+    c.close_and_wait();
+}
+
+#[test]
+fn changed_size_never_publishes_an_incomplete_upload_or_download() {
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd
+        .connect(&known, &sshd.host(), None, None, slow(8))
+        .unwrap();
+    let (_wd, root) = work_dir();
+    let src = root.join("changing");
+    let dst = root.join("destination");
+    fs::write(&dst, b"keep").unwrap();
+    for (upload, size) in [(true, 0), (false, 0), (true, 9 * 1024 * 1024)] {
+        sparse_file(&src, 8 * 1024 * 1024);
+        let task = if upload {
+            c.upload(&src, &dst, ConflictPolicy::Overwrite)
+        } else {
+            c.download(&src, &dst, ConflictPolicy::Overwrite)
+        };
+        assert!(c.started(&task));
+        fs::File::options()
+            .write(true)
+            .open(&src)
+            .unwrap()
+            .set_len(size)
+            .unwrap();
+        let done = c.finish(&task);
+        assert_eq!(done["error_kind"], "integrity", "{done}");
+        assert_eq!(fs::read(&dst).unwrap(), b"keep");
+        assert!(leftovers(&root).is_empty());
+    }
+    c.close_and_wait();
+}
+
+#[test]
+fn staged_server_copy_preserves_private_and_executable_modes() {
+    use std::os::unix::fs::PermissionsExt;
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let source = sshd.quick(&known);
+    let destination = sshd.quick(&known);
+    let (_wd, root) = work_dir();
+    let src = root.join("source");
+    let dst = root.join("dest");
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("input");
+    fs::create_dir(&input).unwrap();
+    let stage = Arc::new(crate::staging::Stage::new(scratch));
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+    fs::create_dir_all(src.join("bin")).unwrap();
+    fs::write(src.join("private"), b"sample").unwrap();
+    fs::write(src.join("bin/script"), b"script").unwrap();
+    for (path, bits) in [
+        ("", 0o700),
+        ("bin", 0o750),
+        ("bin/script", 0o751),
+        ("private", 0o600),
+    ] {
+        fs::set_permissions(src.join(path), fs::Permissions::from_mode(bits)).unwrap();
+    }
+    for name in ["private", "tree"] {
+        let (from, to) = if name == "tree" {
+            (src.clone(), dst.clone())
+        } else {
+            (src.join(name), root.join("single"))
+        };
+        let local = input.join(name);
+        let task = uuid::Uuid::new_v4().to_string();
+        source
+            .tx()
+            .send(Cmd::Download {
+                remote: from.to_str().unwrap().into(),
+                local: local.to_str().unwrap().into(),
+                task_id: task.clone(),
+                policy: ConflictPolicy::Strict,
+                stage: Some(stage.clone()),
+            })
+            .unwrap();
+        let downloaded = source.finish(&task);
+        assert_eq!(downloaded["error"], Value::Null, "{downloaded}");
+        let task = uuid::Uuid::new_v4().to_string();
+        destination
+            .tx()
+            .send(Cmd::Upload {
+                local: local.to_str().unwrap().into(),
+                remote: to.to_str().unwrap().into(),
+                task_id: task.clone(),
+                policy: ConflictPolicy::Strict,
+                stage: Some(stage.clone()),
+            })
+            .unwrap();
+        let uploaded = destination.finish(&task);
+        assert_eq!(uploaded["error"], Value::Null, "{uploaded}");
+        assert_eq!(mode(&from), mode(&to));
+    }
+    for path in ["bin", "bin/script", "private"] {
+        assert_eq!(mode(&src.join(path)), mode(&dst.join(path)));
+    }
+    assert_eq!(fs::read(dst.join("private")).unwrap(), b"sample");
+    source.close_and_wait();
+    destination.close_and_wait();
 }
 
 #[test]

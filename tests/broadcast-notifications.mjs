@@ -57,6 +57,7 @@ export async function broadcastNotifications(page, preview) {
   assert.deepEqual(await calls("term_write"), []);
   await send.click();
   await button("Done").waitFor();
+  assert.equal(await dialog.getByText("Queued", {exact:true}).count(), 2);
   assert.deepEqual(await calls("term_write"), ["demo", "demo2"].map(sessionId =>
     ({ cmd:"term_write", sessionId, data:"uptime\r" })));
   await button("Done").click();
@@ -73,7 +74,7 @@ export async function broadcastNotifications(page, preview) {
   await review.click();
   await send.click();
   await dialog.getByText("Failed", {exact:true}).waitFor();
-  await dialog.getByText("Sent", {exact:true}).waitFor();
+  await dialog.getByText("Queued", {exact:true}).waitFor();
   await button("Done").click();
   await radio("Broadcast").click();
   await command.fill("whoami");

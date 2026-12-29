@@ -19,6 +19,26 @@ export async function files(page) {
   await app.click();
   await press("Space");
   await page.locator(".hljs-keyword").first().waitFor();
+  // A rotation can briefly leave the path missing. Keep the last good text
+  // visible, label it stale and resume without a manual reload.
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    let reads = 0;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args, options) => {
+      if (cmd !== "file_action" || !args.action.tail) return invoke(cmd, args, options);
+      reads++;
+      if (reads === 2) throw new Error("Log rotated");
+      if (reads === 3) window.__TAURI_INTERNALS__.invoke = invoke;
+      return { content: reads === 1 ? "before" : "after" };
+    };
+  });
+  await button("Live Tail").click();
+  const inspector = page.locator(".inspector:visible");
+  await inspector.getByText("Retrying…").waitFor();
+  assert.equal((await inspector.locator(".source-code").innerText()).trim(), "before");
+  await inspector.getByText("Live · last 64 KiB").waitFor();
+  assert.equal((await inspector.locator(".source-code").innerText()).trim(), "after");
+  await button("Stop Tail").click();
   await button("Edit").click();
   const editor = page.getByLabel("Edit remote file");
   await editor.fill("print('draft')");

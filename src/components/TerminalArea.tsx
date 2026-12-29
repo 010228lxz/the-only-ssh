@@ -83,7 +83,9 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
     term.onData((d) => {
       if (initializing || away(session.id)) return;
       if (isDetached) toMain({type:"input", id: session.id, data:d});
-      else api.termWrite(session.id, d).catch(() => {});
+      else api.termWrite(session.id, d).catch(() => {
+        useStore.getState().showToast("Terminal input could not be queued. Check the connection and input buffer.");
+      });
     });
 
     // Read the current bindings here so remapping never remounts a terminal.

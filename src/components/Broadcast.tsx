@@ -67,7 +67,7 @@ export default function Broadcast() {
     setSending(false);
     const count = responses.filter(r => r.status === "fulfilled").length;
     if (useStore.getState().tool?.kind !== "broadcast") {
-      useStore.getState().showToast("Command sent to " + count + " of " + responses.length + " terminals.");
+      useStore.getState().showToast("Command queued for " + count + " of " + responses.length + " terminals.");
     }
   }
 
@@ -96,12 +96,12 @@ export default function Broadcast() {
             [...selection, t.id] : selection.filter(id => id !== t.id))} />}
         <span><strong>{t.title}</strong><small>{t.address}</small></span>
         <small>{t.location}</small>
-        {results ? results.get(t.id) ? <span className="sent"><Check size={16} /> Sent</span> :
+        {results ? results.get(t.id) ? <span className="sent"><Check size={16} /> Queued</span> :
           <strong className="failed">Failed</strong> :
           review && !matches(t, available) && <strong className="failed">Changed</strong>}
       </label>)}
     </div>
-    {results ? <p role="status">Check each terminal for the command’s output and exit status.</p> :
+    {results ? <p role="status">Queued input can still be interrupted. Check each terminal for output and exit status.</p> :
       changed ? <p role="alert">A terminal changed or disconnected. Go back and review your selection again.</p> :
       <p>{review ? "This sends the command and presses Enter in each listed terminal. Check that every shell is at an empty prompt."
         : "Choose at least two connected SSH terminals. You’ll review the command before sending."}</p>}
