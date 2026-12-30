@@ -14,6 +14,7 @@ import TitleBar from "./components/TitleBar";
 import { SessionRecovery } from "./components/Recovery";
 import { watchSession } from "./recovery";
 import { watchDetached, receiveOutput } from "./floating";
+import LibraryView from "./components/LibraryView";
 import Sidebar from "./components/Sidebar";
 import { EditConnectionButton } from "./components/Library";
 import TerminalArea from "./components/TerminalArea";
@@ -218,8 +219,21 @@ export default function App() {
     window.addEventListener("mouseup", up);
   };
 
+  const library = view === "library";
+  const hasDrawer = sessions.length > 0 || library;
   const blocked = !!(tool || connecting || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
   const desktop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!library || blocked) return;
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
+          document.querySelector('[aria-expanded="true"][role="combobox"], .tx-menu, [role="menu"]')) return;
+      if (event.target instanceof HTMLInputElement && event.target.type === "search" && event.target.value) return;
+      useStore.getState().setView("terminal");
+    };
+    window.addEventListener("keydown", back);
+    return () => window.removeEventListener("keydown", back);
+  }, [library, blocked]);
   const formOpen = setOpen || !!dialog;
   const formWasOpen = useRef(false);
   useEffect(() => {
@@ -233,11 +247,11 @@ export default function App() {
   }, [blocked, formOpen, activeId, view]);
 
   return (
-    <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && sessions.length ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
+    <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && hasDrawer ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
       <div ref={desktop} className="window-content">
       <TitleBar footer={sidebar ? footer : null} onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />
       <div className="body">
-        {sessions.length > 0 && (
+        {hasDrawer && (
           <>
             <div className="side-drawer" inert={!sidebar}>
               <Sidebar />
@@ -252,10 +266,11 @@ export default function App() {
           </>
         )}
         <div className="main" ref={mainRef}>
+          {library && <LibraryView />}
           {sessions.length > 0 ? (
             <>
               <div className={`split-view ${view === "sftp" ? "full-files" : filesVisible ? "docked" : "shell-only"}`}
-                style={{ display: view === "monitor" ? "none" : "flex" }}>
+                style={{ display: library || view === "monitor" ? "none" : "flex" }}>
                 <div className="term-region" inert={view !== "terminal"}
                   style={{ height: view === "sftp" ? 0 : filesVisible ? `${active?.fileSplit ?? split}%` : "100%" }}>
                   <TerminalArea />
@@ -269,7 +284,7 @@ export default function App() {
               </div>
               {view === "monitor" && <MonitorPanel />}
             </>
-          ) : (
+          ) : !library && (
             <div className="welcome">
               <header className="welcome-brand">
                 <img className="welcome-logo-img" src={logo} alt="" />
@@ -315,7 +330,7 @@ export default function App() {
               </AppButton>
             </div>
           )}
-          <StatusBar />
+          {!library && <StatusBar />}
         </div>
       </div>
       </div>

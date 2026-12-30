@@ -6,7 +6,7 @@ export async function panelLayout(panel) {
   const result = await panel.evaluate(async root => {
     await document.fonts.ready;
     await Promise.allSettled(root.getAnimations().map(a => a.finished));
-    const body = root.querySelector(".panel-scroll");
+    const body = root.querySelector(".panel-scroll") ?? root.querySelector(".library-nav");
     const overflow = [];
     for (const node of [root, body, ...body.querySelectorAll(".op-list, .op-log")]) {
       node.scrollLeft = 100;
@@ -31,7 +31,7 @@ export async function panelLayout(panel) {
 export async function navigation(page, preview) {
   const group = name => page.getByRole("radiogroup", { name, exact: true });
   const item = (tabs, name) => tabs.getByRole("radio", { name, exact: true });
-  const sidebar = group("Sidebar sections");
+  const sidebar = group("Library");
   const tools = group("Server tools sections");
   const auth = group("Authentication method");
   const selected = async (tabs, name) => {
@@ -63,24 +63,27 @@ export async function navigation(page, preview) {
 
   await page.reload();
   await page.locator(".welcome-host").filter({hasText:"Web server"}).click();
-  await selected(sidebar, "Recent");
+  await item(sidebar, "Hosts").click();
+  await selected(sidebar, "Hosts");
   const side = page.locator(".sidebar");
   const sideLayout = await panelLayout(side);
-  const first = item(sidebar,"Recent");
-  const second = item(sidebar,"Hosts");
+  const first = item(sidebar,"Hosts");
+  const second = item(sidebar,"Workspaces");
   const a = await first.boundingBox(), b = await second.boundingBox();
   assert(a.x === b.x && a.width === b.width && a.y + a.height <= b.y);
   await first.press("ArrowDown");
+  await selected(sidebar, "Workspaces");
+  await second.press("ArrowUp");
   await selected(sidebar, "Hosts");
   assert.deepEqual(await panelLayout(side), sideLayout);
-  await page.getByPlaceholder("Filter hosts").fill("web");
-  const host = side.locator(".library-row.host-entry").filter({ hasText: "Web server" });
+  await page.getByRole("searchbox", { name: "Search hosts" }).fill("web");
+  const host = page.locator(".host-tile").filter({ hasText: "Web server" });
   const connect = host.locator(".host-connect");
   const bounds = () => host.locator("b, small").evaluateAll(labels =>
     labels.map(el => el.getBoundingClientRect().toJSON()));
   for (const colorScheme of ["dark", "light"]) {
     await page.mouse.move(0, 0);
-    await page.getByPlaceholder("Filter hosts").focus();
+    await page.getByRole("searchbox", { name: "Search hosts" }).focus();
     await page.emulateMedia({ colorScheme, contrast: colorScheme === "dark" ? "more" : null });
     await page.locator(`html[data-theme="${colorScheme}"]`).waitFor();
     const resting = await bounds();
@@ -117,11 +120,11 @@ export async function navigation(page, preview) {
     await page.getByRole("button", { name: "Done", exact: true }).click();
   }
   await page.emulateMedia({ reducedMotion:"no-preference" });
-  if (webgl) await page.locator(".sidebar-tabs[data-glass-ready]").waitFor();
+  if (webgl) await sidebar.and(page.locator("[data-glass-ready]")).waitFor();
   await drag(sidebar, "Hosts", "Snippets");
   await page.getByPlaceholder("Filter snippets").waitFor();
   assert.deepEqual(await panelLayout(side), sideLayout);
-  await item(sidebar,"Server Tools").click();
+  await item(group("Manage"),"Server Tools").click();
   await selected(tools,"Tunnels");
   await page.emulateMedia({ reducedMotion:"reduce" });
   await item(tools,"Tunnels").press("ArrowRight");
@@ -141,8 +144,7 @@ export async function navigation(page, preview) {
   assert.deepEqual(await panelLayout(ops), toolsLayout);
   await page.keyboard.press("Escape");
   await tools.waitFor({state:"detached"});
-  await selected(sidebar,"Snippets");
-  await item(sidebar,"Recent").click();
+  await page.locator(".recent-hosts").waitFor();
   await page.getByTitle("Add host", {exact:true}).click();
   await selected(auth,"Password");
   await page.getByPlaceholder("Enter password").fill("test-only");

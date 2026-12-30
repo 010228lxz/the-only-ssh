@@ -20,11 +20,17 @@ import type {
 import { addPane, leaves, movePane, readSnippets, readWorkspaces, updateTabs, type PaneDrop,
   type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
 
+export const libraryLabels = {
+  hosts: "Hosts", workspaces: "Workspaces", snippets: "Snippets", keys: "SSH Keys",
+  dashboard: "Dashboard", operations: "Server Tools",
+} as const;
+export type LibraryPage = keyof typeof libraryLabels;
 export type Tool =
   | { kind: "run"; group?: string; selected?: string[] }
+  | { kind: "group" }
   | { kind: "broadcast"; live?: boolean }
   | { kind: "remoteSearch"; sid: string; query?: string }
-  | { kind: "operations"; sid: string; page?: "Tunnels" | "Docker" | "Services" | "Alerts" }
+  | { kind: "operations"; sid: string; page?: "Git" | "History" | "Tunnels" | "Docker" | "Services" | "Alerts" }
   | { kind: "sync" }
   | { kind: "palette"; query?: string }
   | { kind: "snippet"; edit?: Snippet }
@@ -110,7 +116,9 @@ interface Store {
   tabs: Pane[];
   tool: Tool | null;
   sidebar: boolean;
-  sideMode: "recent" | "monitor" | "hosts" | "snippets" | "workspaces";
+  sideMode: "recent" | "monitor";
+  libraryPage: LibraryPage;
+  showLibrary(page: LibraryPage): void;
   finding: boolean;
   reveal: string | null;
   connectionError: { hostId: string; error: AppError; options: ConnectOptions } | null;
@@ -141,7 +149,7 @@ interface Store {
   split: number;
   sidebarWidth: number;
   monCollapsed: boolean;
-  view: "terminal" | "monitor" | "sftp";
+  view: "terminal" | "monitor" | "sftp" | "library";
   setFilesMode(mode: import("./types").FileMode, sid?: string): void;
   patchSession(sid: string, patch: Partial<Pick<SessionInfo,"fileSplit"|"follow"|"editing"|"tailFiles"|"showHidden"|"retry"|"closedMessage">>): void;
   // Monitor data is keyed by hostId: tabs of the same host share it and switching tabs does not reset it
@@ -216,6 +224,10 @@ export const useStore = create<Store>((set, get) => ({
   tool: null,
   sidebar: localStorage.getItem("linuxssh.sidebar") !== "0",
   sideMode: "recent",
+  libraryPage: "hosts",
+  showLibrary(libraryPage) {
+    set({ view: "library", libraryPage, sidebar: true, finding: false, tool: null });
+  },
   finding: false,
   reveal: null,
   connectionError: null,
@@ -371,7 +383,7 @@ export const useStore = create<Store>((set, get) => ({
       const monitor = { ...s.monitor };
       delete monitor[id];
       return {
-        view: sess.some(x => x.id === s.activeId) ? "terminal" : s.view,
+        view: s.view !== "library" && sess.some(x => x.id === s.activeId) ? "terminal" : s.view,
         tabs: sess.reduce((tabs, item) => updateTabs(tabs, item.id, null), s.tabs),
         hosts: s.hosts.filter((h) => h.id !== id),
         sessions,
@@ -636,7 +648,7 @@ export const useStore = create<Store>((set, get) => ({
         tabs: updateTabs(s.tabs, sid, null),
         activeId: s.activeId === sid ? (sibling ?? sessions[sessions.length - 1]?.id ?? null) : s.activeId,
         finding: s.finding && s.activeId !== sid,
-        view: s.activeId === sid ? "terminal" : s.view,
+        view: s.view !== "library" && s.activeId === sid ? "terminal" : s.view,
       };
     });
   },

@@ -1,7 +1,10 @@
 import { AppButton } from "./AppButton";
+import CommandHistory from "./CommandHistory";
+import GitInspector from "./GitInspector";
+import { GlassSelect } from "./liquid-glass/glass-select";
 import { GlassTabs } from "./liquid-glass/glass-tabs";
 import { useEffect, useState, useRef } from "react";
-import { Bell, Box, Cable, FileText, RefreshCw, Settings2, X } from "lucide-react";
+import { Bell, GitBranch, History, Box, Cable, FileText, RefreshCw, Settings2, X } from "lucide-react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { useAlerts, metrics, readings, type Metric } from "../alerts";
@@ -13,54 +16,66 @@ import LogViewer from "./LogViewer";
 import PanelScroll from "./PanelScroll";
 import Tunnels from "./Tunnels";
 
-const pages = { Tunnels: Cable, Docker: Box, Services: Settings2, Alerts: Bell };
+const pages = { Git: GitBranch, History, Tunnels: Cable, Docker: Box, Services: Settings2, Alerts: Bell };
 type Page = keyof typeof pages;
 const sections = (Object.keys(pages) as Page[]).map(value => {
   const Icon = pages[value];
-  return { value, label: value, icon: <Icon /> };
+  return { value, label: value, icon: <Icon />, "aria-label": value };
 });
 
-export default function Operations({ sid, page = "Tunnels" }: { sid: string; page?: Page }) {
+export default function Operations({ sid, page = "Tunnels", embedded = false }: {
+  sid: string; page?: Page; embedded?: boolean;
+}) {
   const [tab, setTab] = useState(page);
+  const [target, setTarget] = useState(sid);
   const navigation = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    navigation.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
-  }, []);
+    if (!embedded) navigation.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
+  }, [embedded]);
   const { sessions, openTool, hosts } = useStore();
-  const item = sessions.find((s) => s.id === sid);
-  const host = hosts.find((h) => h.id === item?.hostId);
+  const item = sessions.find(s => s.id === target);
+  const host = hosts.find(h => h.id === item?.hostId);
+  const available = sessions.filter(s => s.connected && (!s.local || tab === "History"));
   return (
-    <section className="modal ops" role="dialog" aria-label="Server Tools" aria-modal="true">
-      <header className="op-line">
+    <section className={embedded ? "library-tools ops" : "modal ops"} role={embedded ? "region" : "dialog"}
+      aria-label="Server Tools" aria-modal={embedded ? undefined : true}>
+      {embedded ? <header className="library-heading glass-ui">
+        <h1>Server Tools</h1>
+        {!!available.length && <GlassSelect label="Session" hideLabel className="library-select" placeholder="Choose session"
+          value={available.some(s => s.id === target) ? target : null}
+          options={available.map(s => ({ value: s.id, label: sessionTitle(sessions, s) }))}
+          onValueChange={id => { if (id) setTarget(id); }} />}
+        <AppButton className="icon-btn" title="Close server tools" onClick={() => useStore.getState().setView("terminal")}>
+          <X size={18} />
+        </AppButton>
+      </header> : <header className="op-line">
         <div>
           <h2>Server Tools</h2>
-          <small>
-            {item && sessionTitle(sessions, item)} {host && ` · ${host.username}@${host.host}:${host.port}`}
-          </small>
+          <small>{item && sessionTitle(sessions, item)} {host && ` · ${host.username}@${host.host}:${host.port}`}</small>
         </div>
         <AppButton className="icon-btn" title="Close server tools" onClick={() => openTool(null)}>
           <X size={18} />
         </AppButton>
-      </header>
-      {item?.connected && !item.local ? (
-        <>
-          <div className="glass-ui" ref={navigation}>
-            <GlassTabs aria-label="Server tools sections" size="lg" surface="hybrid" className="op-tabs"
-              options={sections} value={tab} onValueChange={setTab} />
-          </div>
-          <PanelScroll className="op-content" key={tab}>
-            {tab === "Alerts" ? (
-              <Alerts session={item} />
-            ) : tab === "Tunnels" ? (
-              <Tunnels key={sid} sid={sid} />
-            ) : (
-              <Manager key={sid} sid={sid} tab={tab} />
-            )}
-          </PanelScroll>
-        </>
-      ) : (
-        <p>This session has ended. Reopen Server Tools from a connected terminal.</p>
-      )}
+      </header>}
+      <div className="glass-ui" ref={navigation}>
+        <GlassTabs aria-label="Server tools sections" size="lg" surface="hybrid" className="op-tabs"
+          options={sections} value={tab} onValueChange={setTab} />
+      </div>
+      <PanelScroll className="op-content" key={tab + ":" + target}>
+        {tab === "History" ? (
+          <div className="productivity"><CommandHistory key={item?.connected ? target : ""} session={item?.connected ? item : undefined} /></div>
+        ) : !item?.connected || item.local ? (
+          <p>{embedded && available.length ? "Choose a connected SSH session" : "Open an SSH terminal"} to use {tab}.</p>
+        ) : tab === "Git" ? (
+          <div className="productivity"><GitInspector session={item} /></div>
+        ) : tab === "Alerts" ? (
+          <Alerts session={item} />
+        ) : tab === "Tunnels" ? (
+          <Tunnels sid={target} />
+        ) : (
+          <Manager sid={target} tab={tab} />
+        )}
+      </PanelScroll>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { fmtSize, fmtSizeShort } from "../util";
 import { useShortcutLabel } from "../shortcuts";
-import { EditConnectionButton, Library, SidebarMenu } from "./Library";
+import { EditConnectionButton, SidebarMenu } from "./Library";
 import FileTree from "./FileTree";
 import PanelScroll from "./PanelScroll";
 import { Folder, Star, Info, Activity, Search, Globe, Server, Plus, ChevronDown, ChevronRight, Maximize2, Minimize2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
@@ -255,7 +255,7 @@ function SideMonitorPanel() {
 }
 
 const recentKey = "linuxssh.recentHosts";
-function readRecent(): string[] {
+export function readRecent(): string[] {
   try {
     const saved = JSON.parse(localStorage.getItem(recentKey) || "[]");
     return Array.isArray(saved) ? saved.filter(id => typeof id === "string").slice(0, 6) : [];
@@ -322,34 +322,36 @@ export default function Sidebar() {
   }
   return (
     <aside className="sidebar">
-      <SidebarSearch />
-      <SidebarMenu />
-      <PanelScroll className="side-content" key={sideMode}>
-        {sideMode === "monitor" ? <SideMonitorPanel /> : sideMode === "recent" ? (
-          <section className="recent-hosts">
-            <div className="side-heading">{recentHosts.length ? "Recent hosts" : "Saved hosts"}
-              <button type="button" className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
-            </div>
-            {(recentHosts.length ? recentHosts : hosts).map(h => (
-              <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
-                <button type="button" className="recent-host" aria-current={active?.hostId === h.id}
-                  title={h.username + "@" + h.host + ":" + h.port} onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
-                  {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
-                  <span>{h.name}<small>{h.username}@{h.host}</small></span>
-                </button>
-                <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+      <div className="sidebar-stack">
+        <SidebarSearch />
+        <SidebarMenu />
+        {view !== "library" && <PanelScroll className="side-content" key={sideMode}>
+          {sideMode === "monitor" ? <SideMonitorPanel /> : (
+            <section className="recent-hosts">
+              <div className="side-heading">{recentHosts.length ? "Recent hosts" : "Saved hosts"}
+                <button type="button" className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
               </div>
-            ))}
-          </section>
-        ) : <Library />}
-        {sideMode === "monitor" && active && !active.connected && (
-          <div className="side-disconnected">
-            Disconnected
-            <br />
-            Reconnect to resume monitoring
-          </div>
-        )}
-      </PanelScroll>
+              {(recentHosts.length ? recentHosts : hosts).map(h => (
+                <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
+                  <button type="button" className="recent-host" aria-current={active?.hostId === h.id}
+                    title={h.username + "@" + h.host + ":" + h.port} onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
+                    {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
+                    <span>{h.name}<small>{h.username}@{h.host}</small></span>
+                  </button>
+                  <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
+                </div>
+              ))}
+            </section>
+          )}
+          {sideMode === "monitor" && active && !active.connected && (
+            <div className="side-disconnected">
+              Disconnected
+              <br />
+              Reconnect to resume monitoring
+            </div>
+          )}
+        </PanelScroll>}
+      </div>
     </aside>
   );
 }

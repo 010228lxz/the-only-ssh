@@ -86,10 +86,14 @@ To rearrange running sessions without losing scrollback, drag a terminal tab or 
 - Drag a tab or pane header outside the window or onto **Move tab to new window**. Clicking that button moves the entire tab, including its splits. The shell and scrollback stay live. SFTP stays in the main window. Close the floating window or select **Return to main window** to bring it back.
 - Press Escape to cancel a drag. Drag a divider to resize the panes, or double-click it to center the divider.
 
-Select **Hosts**, **Snippets** or **Workspaces** in the sidebar. Use **+ → Edit SSH Config** to open your local SSH configuration.
+Select **Hosts** on the top bar to browse your library before connecting. With a session open, use the sidebar to switch between **Hosts**, **Workspaces**, **Snippets** and **SSH Keys**. Select a terminal tab to return to your shell. The library tab remembers the last page you visited.
+
+Use **Hosts** to search names, groups and addresses, switch between cards and a list, or filter by **Recent** or **Connected**. Click a host to connect or its pencil to edit. **New group** moves the first host into a new group. To add more, edit each host’s **Group** field. A group disappears when its last host moves out.
+
+Use **+ → Edit SSH Config** to open your local SSH configuration.
 
 - Choose **New Snippet** to save a single-line command such as `journalctl -u {{service}} -n {{lines}}`. You can group commands into folders. Values are substituted literally, so check quoting in the preview. **Insert into Terminal** pastes the command without sending Enter. Keep secrets out of snippets.
-- Choose **Save Workspace** to capture the current tabs, pane arrangement, focused terminal, SFTP folders, view modes, split heights and Follow Shell settings. Reopen the layout from the welcome screen, sidebar or command palette. Existing sessions stay open. Each saved pane connects afresh and may prompt for authentication or host verification. Running processes and terminal history are outside the saved layout.
+- Choose **Workspaces → New workspace** to capture the current tabs, pane arrangement, focused terminal, SFTP folders, view modes, split heights and Follow Shell settings. Reopen the layout from the welcome screen, sidebar or command palette. Existing sessions stay open. Each saved pane connects afresh and may prompt for authentication or host verification. Running processes and terminal history are outside the saved layout.
 - If a shell reports its working directory via OSC 7, the workspace remembers that path separately. **Insert cd** pastes a quoted command for review. Press Enter to change into that folder.
 
 ### Restore the previous session
@@ -118,6 +122,7 @@ The font controls apply immediately to all terminals. Choose 9–40 px, or reset
 | Decrease Font Size | ⌘− | Ctrl+- |
 | Restore Default Font Size | ⌘0 | Ctrl+0 |
 | Toggle Live Broadcast | ⇧⌘B | Ctrl+Shift+B |
+| Search command history | ⇧⌘R | Ctrl+Shift+R |
 
 In [**Settings → Shortcuts**](docs/assets/keybindings.png), search by action or key combination. Select a binding and press the new keys, Backspace to clear it, or Escape to cancel. If another action uses those keys in the same context, the warning identifies it. Use the reset arrow beside one action or **Reset all** for every shortcut.
 
@@ -143,9 +148,39 @@ Press **⇧⌘B** on macOS or **Ctrl+Shift+B** on Windows from an SSH terminal. 
 
 Press the shortcut again or click **Stop** to switch off immediately. The shortcut can re-enable the same group while the selected sessions remain connected. Switching to an unrelated terminal, detaching a target or losing a connection clears the group. Local shells and floating windows are excluded from live input. To change the binding, open **Settings → Shortcuts** and search for **Toggle live broadcast**.
 
+## Multi-server workspace
+
+Under **Manage**, choose **Dashboard** for an overview or **Server Tools** to work with a session. You can also open individual tools from the command palette.
+
+### Host groups and collected results
+
+Filter **Dashboard** by group to see connection state, CPU, memory, disk and one-minute load. The table reuses Monitor readings and alert thresholds. Opening the dashboard makes no new connections. Click the arrow in a row to connect or return to the open terminal.
+
+Choose **Run command** to select one session per connected host in the group. Adjust the selection, enter a single command and review the exact command and accounts. Commands that match common destructive patterns need an extra acknowledgement. Always check the command yourself.
+
+Each command runs in a separate non-interactive shell in the account's login directory. Up to four hosts run concurrently. Results show stdout, stderr and exit code for each host. Each job stops collecting after 30 seconds, 512 KiB of stdout or 64 KiB of stderr. Closing the command dialog or cancelling jobs closes their SSH channels. A process may continue running on the server.
+
+### Read-only Git inspector
+
+On a connected server, choose **Server Tools → Git**. Start with the shell directory reported by OSC 7, choose the SFTP folder or a bookmark, or enter an absolute path. **Inspect** reads the branch, ahead/behind counts, working tree status, recent commits, stashes and remote names. Select a staged or working tree change or a commit to see its patch. The inspector uses the server's Git installation and skips submodules.
+
+### Command history
+
+Choose **Server Tools → History** or press **⇧⌘R** on macOS or **Ctrl+Shift+R** on Windows. Turn on saving individually for each host. History is off by default and stays on this device in plain text, with a combined limit of 1,000 entries. Changing a saved host's address, username, port or jump route clears its history and turns saving off. Deleting a profile clears its history too.
+
+History reads the visible command when you press Enter in the main window. It uses OSC 133 shell markers when available and otherwise recognizes simple prompts. Wrapped commands, leading spaces and common secret patterns are skipped. Capture may miss commands or include sensitive text. Add phrases to ignore or leave saving off for sensitive sessions.
+
+Search this host, the current folder when known, or all hosts. Results show usage count, time and exit status when available. **Insert** puts a command in the active terminal without submitting it. Turn off live broadcast first. Clear history for the selected scope from the same view.
+
+### SSH key manager
+
+Open **Library → SSH Keys** to generate an Ed25519 or RSA key or import an OpenSSH private key in either format. Supply the existing passphrase for an encrypted import or choose a new passphrase for an unencrypted key. The app saves an encrypted copy in its local keys directory and leaves the original alone. Select a managed key under **Private Key** when editing a connection.
+
+Check the fingerprint and copy the public key, or choose a connected account and review **Install on server**. Confirming grants access to the holder of the private key. Installation appends the public key to `~/.ssh/authorized_keys` if absent and sets permissions to `700` on the folder and `600` on the file.
+
 ## Server tools
 
-On a connected remote terminal, open **Server Tools** from the sidebar. The header identifies the session that will receive each action. Click or drag the selection between tabs, or use the arrow keys when the controls have focus. The sidebar uses Up and Down. Server Tools and the authentication choices use Left and Right. **Recent** returns to your recent hosts. The command palette also opens each tool directly.
+On a connected remote terminal, open **Server Tools** from the sidebar. The header identifies the session that will receive each action. Click or drag the selection between tabs, or use the arrow keys when the controls have focus. The sidebar uses Up and Down. Server Tools and the authentication choices use Left and Right. Press Escape to return to the terminal. The command palette also opens each tool directly.
 
 | Tool | How it works |
 | --- | --- |

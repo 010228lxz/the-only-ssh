@@ -11,6 +11,7 @@ import "./desktop.css";
 import "./appearance.css";
 import "./liquid.css";
 import "./components/monitor.css";
+import "./components/library.css";
 
 initTheme();
 

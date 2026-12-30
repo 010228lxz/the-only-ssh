@@ -205,7 +205,7 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .cfg-head .btn-mini { background: transparent; color: var(--accent); font-size: 13px; }
 .cfg-toggle { font-size: 13px; font-weight: 500; color: var(--text); gap: 9px; }
 .cfg-list { margin-top: 6px; padding: 3px; background: var(--glass); border-radius: 10px; }
-.editor input:not([type=checkbox]), .editor textarea, .library-filter {
+.editor input:not([type=checkbox]), .editor textarea {
   min-width: 0; width: 100%; padding: 6px 10px; background: var(--field); font: 13.5px var(--font);
   border: 1px solid var(--line); border-radius: 9px; color: inherit;
 }
@@ -218,7 +218,7 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .editor .field > span { font-size: 12px; }
 /* Paint the translucent row tint as an image so the glass reads the
    underlying sidebar or sheet color when choosing its light or dark tone. */
-.library-row:not(.host-entry):hover, .set-host-row { background: linear-gradient(var(--glass), var(--glass)); }
+.library-row:hover, .set-host-row { background: linear-gradient(var(--glass), var(--glass)); }
 .library-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; }
 .library h4 { font-size: 12px; font-weight: 500; color: var(--text-3); margin: 15px 6px 6px; overflow-wrap: anywhere; }
 .library-row { gap: 2px; border-radius: 9px; font-size: 15px; min-height: 54px; }
@@ -226,12 +226,6 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .library-row b, .library-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-row small { margin-top: 3px; font-size: 13px; color: var(--text-3); }
 .library-row .icon-btn { flex: none; }
-.library-row.host-entry { padding: 0 5px 0 0; border-radius: 13px; margin-block: 3px; }
-.library-row.host-entry:is(:hover, :focus-within) { background: color-mix(in srgb, var(--text) 7%, transparent); }
-.library-row .host-connect:first-child { padding: 10px 4px 10px 12px; border-radius: inherit; }
-.library-row .host-connect b { font-weight: 550; }
-.library-row .host-connect small { margin-top: 4px; }
-.app .library-row .host-connect:active { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
@@ -294,7 +288,7 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .recent-hosts svg { color: var(--text-3); }
 .sidebar-search:hover { background: var(--raised); }
 .recent-hosts .recent-host[aria-current=true] svg { color: var(--accent); }
-.recent-hosts .side-heading, .library > div:first-child {
+.recent-hosts .side-heading {
   display: flex; align-items: center; justify-content: space-between; padding: 0 6px; height: 40px;
 }
 .side-nav { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; padding-bottom: 18px; }
@@ -349,7 +343,7 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .side-nav > button[aria-pressed=true], .monitor-switch[aria-pressed=true], .term-find button[aria-pressed=true] { color: var(--accent); }
 .side-nav > button:not(:hover,:focus-visible,[aria-pressed=true]) > canvas { opacity: .4; }
 .side-nav > button > canvas { transition: opacity 150ms; }
-.recent-hosts .side-heading .icon-btn, .library > div:first-child .icon-btn { width: 28px; height: 28px; border-radius: 50%; }
+.recent-hosts .side-heading .icon-btn { width: 28px; height: 28px; border-radius: 50%; }
 .side-nav > button span { text-overflow: ellipsis; overflow: hidden; }
 .side-nav > button[aria-pressed=true], .side-nav > button[aria-pressed=true]:hover { background: var(--raised); box-shadow: var(--shine); }
 .side-heading { padding: 16px 12px 8px; color: var(--text-3); font-weight: 500; font-size: 14px; }

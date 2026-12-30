@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import logo from "../assets/logo.png";
 import { useShortcutLabel } from "../shortcuts";
-import { useStore } from "../store";
+import { libraryLabels, useStore } from "../store";
 import * as api from "../api";
 import { fmtSize, sessionTitle } from "../util";
 import { leaves } from "../layout";
@@ -22,6 +22,7 @@ import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuSeparator, GlassMe
 import "./topbarGlass.css";
 import {
   Activity,
+  Layers,
   AppWindow,
   PanelsTopLeft,
   Folder,
@@ -55,9 +56,10 @@ export default function TitleBar({
 }) {
   const { sessions, activeId, setActive, closeSession, openDialog, hosts, connect, transfers, clearTransfers } =
     useStore();
-  const { tabs, toggleSidebar, openTool, setFilesMode, view, sideMode, sidebar } = useStore();
+  const { libraryPage, showLibrary, tabs, toggleSidebar, openTool, setFilesMode, view, sideMode, sidebar } = useStore();
   const palette = useShortcutLabel("palette");
   const detached = useDetached();
+  const library = view === "library";
   const monitoring = sidebar && sideMode === "monitor";
   const docked = activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
   const lastFocused = useRef<string[]>([]);
@@ -136,7 +138,7 @@ export default function TitleBar({
   return (
     <div className="titlebar" data-tauri-drag-region>
       <div className="tb-brand" data-tauri-drag-region>
-        {active && (
+        {(active || library) && (
           <AppButton className="tb-switch-btn" title="Toggle sidebar" onClick={toggleSidebar}>
             <PanelLeft size={21} />
           </AppButton>
@@ -144,10 +146,14 @@ export default function TitleBar({
 
       </div>
 
+      <AppButton className="library-tab" aria-pressed={library} title={library && !active ? "Back to welcome" : "Browse library"}
+        onClick={() => library && !active ? useStore.getState().setView("terminal") : showLibrary(libraryPage)}>
+        <Layers size={16} /><span>{library && !active ? "Back to welcome" : libraryLabels[libraryPage]}</span>
+      </AppButton>
       <div className="tb-tabs" ref={tabRef}>
         {tabs.map((t) => {
           const ids = leaves(t);
-          const selected = view !== "sftp" && !!activeId && ids.includes(activeId);
+          const selected = !library && view !== "sftp" && !!activeId && ids.includes(activeId);
           const focused = selected ? activeId : (lastFocused.current.find((id) => ids.includes(id)) ?? ids[0]);
           const s = sessions.find((x) => x.id === focused)!;
           return (
@@ -245,7 +251,7 @@ export default function TitleBar({
 
       <div className="tb-fill" data-tauri-drag-region />
 
-      {active && !active.local && (
+      {!library && active && !active.local && (
         <>
           <div className="tb-files-tools glass-ui">
             <GlassDropdownMenu {...menuProps("sftp")}>
@@ -285,7 +291,7 @@ export default function TitleBar({
         onClick={() => detached[active.id] ? dockTab(active.id) : void floatTab(active.id)}>
         {detached[active.id] ? <PanelsTopLeft size={19} /> : <AppWindow size={19} />}
       </AppButton>}
-      {active && !detached[active.id] && (
+      {!library && active && !detached[active.id] && (
         <AppButton
           className="tb-switch-btn"
           title="Split terminal"

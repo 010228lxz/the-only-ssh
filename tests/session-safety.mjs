@@ -27,11 +27,13 @@ export async function sessionSafety(page) {
   await button("Cancel").click();
   assert.equal((await calls("save_host")).length, 1);
   assert.equal((await calls("connect_host")).length, 1);
+  await page.locator(".tb-tab").first().click();
   assert.equal(await page.locator(".status-address").textContent(), "alex@192.0.2.24");
 
+  await radio("Hosts").click();
   // Stop Waiting dismisses the sheet before the connection actually returns.
   await page.evaluate(() => { window.delayConnection = true; });
-  await page.locator(".library-row").filter({ hasText: "Build server" }).locator("button").first().click();
+  await page.locator(".host-tile").filter({ hasText: "Build server" }).locator("button").first().click();
   await page.waitForFunction(() => !!window.resumeConnection);
   await button("Stop Waiting").click();
   await title("Edit Build server").click();
@@ -61,7 +63,7 @@ export async function sessionSafety(page) {
   assert.equal(await save.getAttribute("data-state"), "idle");
   assert.equal(await button("Saved").count(), 0);
   assert.equal((await calls("connect_host")).length, 2);
-  assert.equal(await page.locator(".library-row").filter({ hasText: "Build server" }).getByText("alex@192.0.2.36").count(), 1);
+  assert.equal(await page.locator(".host-tile").filter({ hasText: "Build server" }).getByText("alex@192.0.2.36").count(), 1);
   await page.evaluate(() => { window.delayConnection = true; window.resumeConnection = undefined; });
   await save.click();
   await page.waitForFunction(() => !!window.resumeConnection);
@@ -72,6 +74,7 @@ export async function sessionSafety(page) {
   assert.equal((await calls("save_host")).at(-1).host.host, "192.0.2.91");
 
   // A gateway in use is protected even without its own terminal tab.
+  await radio("Hosts").click();
   await title("Edit Analytics").click();
   await page.getByLabel("Username", { exact: true }).fill("other");
   await save.click();
@@ -81,6 +84,7 @@ export async function sessionSafety(page) {
 
   // Start an edit while a background reconnect is pending. The new transport
   // must be discarded and retry should resume only once the editor unlocks.
+  await page.locator(".tb-tab").filter({hasText:"Build server"}).click();
   await title("Toggle SFTP").click();
   await page.locator(".files-table:visible").getByText("app.py").click();
   await page.keyboard.press("Space");

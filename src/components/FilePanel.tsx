@@ -169,7 +169,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           cur.error ||
           event.type === "leave" ||
           !st.sessions.some((s) => s.id === sid && s.connected) ||
-          st.view === "monitor" ||
+          st.view === "monitor" || st.view === "library" ||
           !visible ||
           document.querySelector(".modal-mask")
         ) {

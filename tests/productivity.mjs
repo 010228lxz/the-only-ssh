@@ -59,6 +59,7 @@ export async function productivity(page, shot) {
   await title("Forward").click();
   await page.locator(".crumb.current").getByText("logs").waitFor();
 
+  const monitorBefore = await title("Monitor").getAttribute("aria-pressed");
   await cmd("New Snippet");
   await page.locator(".editor").getByLabel("Name").fill("Read service logs");
   await page.locator(".editor").getByLabel("Folder").fill("Services");
@@ -71,7 +72,8 @@ export async function productivity(page, shot) {
   assert.deepEqual(await writes(), []);
   await button("Insert into Terminal").click();
   assert.deepEqual(await writes(), [{ cmd: "term_write", sessionId: "demo", data: "journalctl -u atlas -n 50" }]);
-  await title("Monitor").click();
+  assert.equal(await title("Monitor").getAttribute("aria-pressed"), monitorBefore);
+  if (monitorBefore !== "true") await title("Monitor").click();
   await page.locator(".sp-conn-ip").waitFor();
   await title("Toggle sidebar").click();
   assert.equal(await page.locator(".side-drawer[inert]").count(), 1);

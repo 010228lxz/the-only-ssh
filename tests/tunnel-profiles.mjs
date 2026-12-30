@@ -150,11 +150,13 @@ export async function tunnelProfiles(page, preview) {
   await close();
   await page.locator(".tb-tab.active .tb-tab-close").click();
   await page.locator(".tb-tab").filter({ hasText:"Build server" }).waitFor({state:"detached"});
+  await radio("Hosts").click();
   await title("Edit Analytics").click();
   await page.getByPlaceholder("IP or domain name").fill("192.0.2.81");
   await button("Save and Connect").click();
   await page.locator(".tb-tab.active").filter({hasText:"Analytics"}).waitFor();
-  await page.locator(".library-row").filter({hasText:"Build server"}).locator("button").first().click();
+  await radio("Hosts").click();
+  await page.locator(".host-tile").filter({hasText:"Build server"}).locator("button").first().click();
   await open();
   await profile("Remote preview").getByText(/Host or jump route changed/).waitFor();
   assert.equal((await starts()).length, 4);

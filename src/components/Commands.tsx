@@ -1,3 +1,5 @@
+import { NewGroup } from "./Hosts";
+import RunCommand from "./Productivity";
 import { revealConnection } from "./connectionSweep";
 import Operations from "./Operations";
 import { stopBroadcast, toggleBroadcast, useBroadcast } from "../broadcast";
@@ -61,20 +63,29 @@ export function useShortcuts() {
       // The terminal handles clipboard commands itself, only while focused.
       if (!action || action === "copy" || action === "paste" || document.querySelector(".modal-mask")) return;
       const state = useStore.getState();
-      if (!state.activeId && action !== "palette" && !action.startsWith("font")) return;
+      if (state.view === "library" && action !== "history" && action !== "palette" && !action.startsWith("font")) {
+        const search = document.querySelector<HTMLInputElement>(".library-search input");
+        if (action === "find" && search) {
+          event.preventDefault();
+          search.focus();
+        }
+        return;
+      }
+      if (!state.activeId && action !== "palette" && action !== "history" && !action.startsWith("font")) return;
       event.preventDefault();
       event.stopPropagation();
       if (action === "fontIncrease") return adjustFontSize(1);
       if (action === "fontDecrease") return adjustFontSize(-1);
       if (action === "fontReset") return adjustFontSize(0);
       if (event.repeat) return;
+      if (action === "history") return state.openTool({ kind: "operations", page: "History", sid: state.activeId ?? "" });
+      if (action === "palette") return state.openTool({ kind: "palette" });
       if (action === "broadcast") return toggleBroadcast();
       if (action === "toggleSftp") {
         const current = state.sessions.find(s => s.id === state.activeId);
         state.setFilesMode(state.view === "sftp" || (current?.fileMode ?? "dock") === "dock" ? "hidden" : "dock");
       }
       if (action === "sftpTab") state.setFilesMode("tab");
-      if (action === "palette") state.openTool({ kind: "palette" });
       if (action === "find") findTerminal();
       if (action === "splitRight") state.splitPane("right");
       if (action === "splitDown") state.splitPane("down");
@@ -91,8 +102,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   const items: SearchItem[] = [];
   const add = (name: string, hint: string, icon: LucideIcon, run: () => void, layer: Layer = "Commands") =>
     items.push({ name, hint, icon, run, layer });
-  const show = (sideMode: "monitor" | "hosts" | "snippets" | "workspaces") =>
-    useStore.setState({ sideMode, sidebar: true, view: "terminal" });
+  const show = useStore(s => s.showLibrary);
   const active = sessions.find(s => s.id === activeId);
   if (activeId && active) {
     add("Find in Terminal", shortcutLabel(bindings.find), Search, findTerminal);
@@ -134,10 +144,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     }
     }
     add("Toggle Sidebar", "View", PanelLeft, toggleSidebar);
-    add("Show Hosts", "Sidebar", Server, () => show("hosts"));
-    add("Show Snippets", "Sidebar", CodeXml, () => show("snippets"));
-    add("Show Workspaces", "Sidebar", LayoutGrid, () => show("workspaces"));
-    add("Show Monitor", "Sidebar", Activity, () => show("monitor"));
+    add("Show Monitor", "Sidebar", Activity, () => useStore.setState({ sideMode: "monitor", sidebar: true, view: "terminal" }));
     if (!active.local) add(view === "monitor" ? "Back to Terminal" : "Open Full Monitor", "View", Activity,
       () => setView(view === "monitor" ? "terminal" : "monitor"));
   }
@@ -145,6 +152,14 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   add("Increase Font Size", shortcutLabel(bindings.fontIncrease), Type, () => adjustFontSize(1));
   add("Decrease Font Size", shortcutLabel(bindings.fontDecrease), Type, () => adjustFontSize(-1));
   add("Restore Default Font Size", shortcutLabel(bindings.fontReset), Type, () => adjustFontSize(0));
+  add("Show Hosts", "Library", Server, () => show("hosts"));
+  add("Show Snippets", "Library", CodeXml, () => show("snippets"));
+  add("Show Workspaces", "Library", LayoutGrid, () => show("workspaces"));
+  add("Host Group Dashboard", "Connected servers", LayoutGrid, ()=>show("dashboard"));
+  add("Multi-host Command", "Collect output and exit codes", SquareTerminal, ()=>openTool({ kind: "run" }));
+  add("Git Inspector", "Read-only repository", FileCode, ()=>openTool({ kind: "operations", page: "Git", sid: activeId ?? "" }));
+  add("Command History", shortcutLabel(bindings.history), Search, ()=>openTool({ kind: "operations", page: "History", sid: activeId ?? "" }));
+  add("SSH Key Manager", "Generate or import a key", Server, ()=>show("keys"));
   add("Folder Sync", "Settings and host metadata", Folder, () => openTool({kind:"sync"}));
   add("New Connection", "SSH", Plus, () => openDialog({ mode: "new", host: null }));
   add("Settings", "Appearance, shortcuts and connections", Settings, settings);
@@ -185,12 +200,14 @@ export function Commands(props: Actions) {
       window.removeEventListener("keydown", close);
       requestAnimationFrame(() => {
         const id = useStore.getState().activeId;
-        if (id && !document.querySelector(".modal-mask, .term-find, .tx-menu")) terminals.get(id)?.term.focus();
+        if (id && useStore.getState().view === "terminal" && !document.querySelector(".modal-mask, .term-find, .tx-menu")) terminals.get(id)?.term.focus();
       });
     };
   }, [tool, openTool]);
   if (!tool) return null;
   return <div className={`modal-mask tools ${tool.kind === "palette" ? "search-mask" : ""}`} onMouseDown={e => { if (e.target === e.currentTarget) openTool(null); }}>
+    {tool.kind === "run" && <RunCommand {...tool} />}
+    {tool.kind === "group" && <NewGroup />}
     {tool.kind === "operations" && <Operations {...tool} />}
     {tool.kind === "remoteSearch" && <RemoteSearch {...tool} />}
     {tool.kind === "broadcast" && <Broadcast initialLive={tool.live} />}

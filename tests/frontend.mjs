@@ -1,3 +1,5 @@
+import { library } from "./library.mjs";
+import { versionEight } from "./version-eight.mjs";
 import { dualPane } from "./dual-pane.mjs";
 import { versionSix } from "./version-six.mjs";
 import { navigation } from "./navigation.mjs";
@@ -69,6 +71,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await liquid(page, preview, capture);
     await home(page, preview);
     await navigation(page, preview);
+    await library(page);
     await page.reload();
     await page.getByText("Web server", { exact: true }).click();
     await page.locator(".shell-only").waitFor();
@@ -206,6 +209,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await terminalClipboard(page);
     await versionSix(page, preview);
     await dualPane(page, preview);
+    await versionEight(page, preview);
     await recoveryWindows(page, preview);
     await fileRecovery(page, preview);
     await broadcastNotifications(page, preview);
