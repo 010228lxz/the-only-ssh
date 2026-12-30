@@ -289,7 +289,7 @@ The Only SSH saves a remembered password or key passphrase after successful auth
 
 ## Build from source
 
-Use Node.js 22 or later, npm, and stable Rust. The React and TypeScript frontend runs in Tauri 2. The Rust backend uses `ssh2` with vendored OpenSSL.
+Use Node.js 22.12 or later, npm, and stable Rust. The React and TypeScript frontend runs in Tauri 2. The Rust backend uses `ssh2` with vendored OpenSSL.
 
 - On Windows, install the MSVC Rust toolchain, Visual Studio Build Tools with the C++ desktop workload, WebView2, and Perl. NASM is optional.
 - On macOS, install the Xcode command line tools.

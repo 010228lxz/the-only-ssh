@@ -118,7 +118,7 @@ export async function appearance(page, shot) {
   assert(await system.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle === "solid"));
   assert.equal(await themes.locator("[data-glass-host], canvas").count(), 0, "Keep app theme previews flat on hover and focus");
   assert.equal(await themes.locator('button[aria-pressed=true] .swatch svg').count(), 1);
-  for (const selector of [".titlebar", ".side-drawer", ".terminal-card", ".xterm-viewport", ".settings-modal"]) {
+  for (const selector of [".titlebar", ".side-drawer", ".terminal-card", ".xterm-scrollable-element", ".settings-modal"]) {
     assert.equal(await color(selector), "rgb(0, 0, 0)", selector);
   }
   if (shot) {
@@ -131,7 +131,7 @@ export async function appearance(page, shot) {
   await choose("Terminal theme", "Light");
   assert.deepEqual(await pair(), ["black","light"]);
   assert.equal(await color(".terminal-card"), "rgb(255, 255, 255)");
-  assert.equal(await color(".xterm-viewport"), "rgb(255, 255, 255)");
+  assert.equal(await color(".xterm-scrollable-element"), "rgb(255, 255, 255)");
   await choose("App theme", "Frosted matte glass");
   await choose("Terminal theme", "Pure black");
   // macOS runners can request an opaque version of the glass theme.
@@ -145,6 +145,7 @@ export async function appearance(page, shot) {
   assert.deepEqual(await pair(), ["glass","glass"]);
   assert.equal(await color(".terminal-card"), opaque ? "rgb(16, 22, 31)" : "rgba(16, 22, 31, 0.85)");
   assert.match(await color(".xterm-viewport"), /^rgba\(.*?, 0\)$/);
+  assert.match(await color(".xterm-scrollable-element"), /^rgba\(.*?, 0\)$/);
   if (shot) {
     await button("Done").click();
     await shot("frosted-glass");

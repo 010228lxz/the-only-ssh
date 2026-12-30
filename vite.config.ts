@@ -12,17 +12,27 @@ export default defineConfig({
   },
   build: {
     target: "es2021",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        onlyExplicitManualChunks: true,
-        manualChunks(id) {
-          if (id.includes("/node_modules/@xterm/")) return "xterm";
-          if (id.includes("commonjsHelpers") || /\/node_modules\/(react|react-dom|scheduler|zustand)\//.test(id)) return "react";
-          if (id.includes("/node_modules/@ui-sdk/")) return "ui-sdk";
-          if (id.includes("/components/liquid-glass/")) {
-            if (/\/(engine|dom-snapshot|glass-layer|glass-adapt|glass-surface)\.tsx?$/.test(id)) return "liquid-glass";
-            if (!id.endsWith("/runtime.ts")) return "glass-controls";
-          }
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            // Shared transform and preload helpers must not pull the entry into vendor chunks.
+            { name: "helpers", test: /@oxc-project\+runtime|vite\/preload-helper/ },
+            { name: "xterm", test: /\/node_modules\/@xterm\// },
+            { name: "react", test: /\/node_modules\/(react|react-dom|scheduler|zustand)\// },
+            { name: "ui-sdk", test: /\/node_modules\/@ui-sdk\// },
+            {
+              name: "liquid-glass",
+              test: /\/components\/liquid-glass\/(engine|dom-snapshot|glass-layer|glass-adapt|glass-surface)\.tsx?$/,
+              priority: 1,
+            },
+            {
+              name: "glass-controls",
+              // Keep the WebGL runtime lazy-loaded by useGlassCanvas.
+              test: (id) => id.includes("/components/liquid-glass/") && !id.endsWith("/runtime.ts"),
+            },
+          ],
         },
       },
     },
