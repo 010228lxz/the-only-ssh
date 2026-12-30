@@ -272,6 +272,7 @@ function SidebarSearch() {
 
 export default function Sidebar() {
   const { sessions, activeId, sideMode, view, files, listFiles, sidebarWidth, hosts, connect, openDialog } = useStore();
+  const tree = useFileLibrary(s => s.tree?.owner === activeId ? s.tree : undefined);
   const favorites = useFileLibrary((s) => s.favorites);
   const active = sessions.find((s) => s.id === activeId);
   const [recent, setRecent] = useState(readRecent);
@@ -284,14 +285,15 @@ export default function Sidebar() {
   }, [currentHost, recent]);
   const recentHosts = recent.flatMap(id => hosts.filter(h => h.id === id));
   if (active && view === "sftp") {
-    const go = (path: string) => listFiles(active.id, path);
+    const remote = sessions.find(s => s.id === tree?.sid) ?? active;
+    const go = tree?.go ?? ((path: string) => listFiles(remote.id, path));
     return (
       <aside className="sidebar folder-side">
         <SidebarSearch />
-        <PanelScroll className="side-content" key={active.id}>
+        <PanelScroll className="side-content" key={remote.id}>
           <div className="sidebar-brand">
             <Folder size={21} />
-            {active.title}
+            {remote.title}
           </div>
           <div className="side-heading">Bookmarks</div>
           <nav className="side-nav">
@@ -299,7 +301,7 @@ export default function Sidebar() {
               <Folder size={16} />
               Home
             </AppButton>
-            {(favorites[active.hostId] ?? []).map((path) => (
+            {(favorites[remote.hostId] ?? []).map((path) => (
               <AppButton quiet key={path} title={path} data-folder={path} onClick={() => go(path)}>
                 <Star size={15} />
                 <span>{path}</span>
@@ -308,10 +310,10 @@ export default function Sidebar() {
           </nav>
           <div className="side-heading">Folders</div>
           <FileTree
-            sid={active.id}
-            currentPath={files[active.id]?.path ?? "/"}
+            sid={remote.id}
+            currentPath={tree?.path || (files[remote.id]?.path ?? "/")}
             width={sidebarWidth - 24}
-            hidden={active.showHidden}
+            hidden={tree?.hidden ?? remote.showHidden}
             onNavigate={go}
           />
         </PanelScroll>

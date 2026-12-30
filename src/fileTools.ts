@@ -5,7 +5,10 @@ import { joinRemote } from "./util";
 import * as api from "./api";
 import type { FileEntry } from "./types";
 
-type Remote = {kind:"accounts"} | { path: string } & (
+export type MoveAction =
+  | { kind: "check"; path: string; size: number; mtime: number; offset: number }
+  | { kind: "remove_moved"; path: string; size: number; mtime: number; directory: boolean };
+type Remote = MoveAction | {kind:"accounts"} | { path: string } & (
   | { kind: "read"; tail?: boolean }
   | { kind: "save"; revision: string; content: string }
   | { kind: "move"; to: string }
@@ -28,6 +31,7 @@ export const validName = (s: string) => !!s && s !== "." && s !== ".." && !/[/\x
 export type Selection = { sid: string; entries: FileEntry[] };
 type Library = {
   clipboard?: Selection;
+  tree?: { owner: string; sid: string; path: string; hidden: boolean; go: (path: string) => void };
   editDefault: boolean;
   setEditDefault: (editDefault: boolean) => void;
   favorites: Record<string, string[]>;
@@ -62,14 +66,14 @@ export const useFileLibrary = create<Library>((set, get) => ({
 }));
 
 // The worker can finish a small transfer before the task id arrives via IPC.
-async function finish(task: Promise<string>) {
+export async function finish(task: Promise<string>, allowSkips = false) {
   const id = await task;
   await new Promise<void>((resolve, reject) => {
     const check = () => {
       const t = useStore.getState().transfers.find((t) => t.taskId === id);
       if (!t?.done) return;
       unsubscribe();
-      if (t.error || t.skippedTotal) reject(new Error(t.error || "Some files were skipped"));
+      if (t.error || (!allowSkips && t.skippedTotal)) reject(new Error(t.error || "Some files were skipped"));
       else resolve();
     };
     const unsubscribe = useStore.subscribe(check);
@@ -78,10 +82,11 @@ async function finish(task: Promise<string>) {
 }
 
 export async function stageFiles(
-  source: Selection,
+  source: { sid: string; entries: Pick<FileEntry, "name" | "path" | "is_symlink">[] },
   destination: string,
   folder: string,
   op: "copy" | "duplicate" | "zip" | "extract",
+  policy: "strict" | "overwrite" | "skip" = "strict",
 ) {
   const items = source.entries;
   if (!items.length || items.some((f) => f.is_symlink || !validName(f.name)))
@@ -96,7 +101,7 @@ export async function stageFiles(
         : names.map((name) => (op === "duplicate" ? name.replace(/(\.[^.]+)?$/, " copy$1") : name));
   if (!targets.every(validName)) throw new Error("Invalid destination");
   const paths = targets.map((name) => joinRemote(folder, name));
-  if ((await api.sftpStat(destination, paths)).some(Boolean))
+  if (policy === "strict" && (await api.sftpStat(destination, paths)).some(Boolean))
     throw new Error("An item with this name already exists in the destination");
   const { id, paths: local } = await localFiles<Stage>({ kind: "prepare", names });
   try {
@@ -105,7 +110,7 @@ export async function stageFiles(
     }
     const output = op === "zip" || op === "extract" ? [await localFiles<string>({ kind: op, id })] : local;
     for (const [i, path] of output.entries()) {
-      await finish(api.sftpUpload(destination, path, paths[i], "strict"));
+      await finish(api.sftpUpload(destination, path, paths[i], policy), policy === "skip");
     }
   } finally {
     await localFiles({ kind: "release", id });

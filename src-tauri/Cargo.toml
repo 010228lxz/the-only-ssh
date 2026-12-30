@@ -1,6 +1,6 @@
 [package]
 name = "the-only-ssh"
-version = "0.6.0"
+version = "0.8.0"
 description = "The Only SSH, a desktop SSH and SFTP client for macOS and Windows"
 edition = "2021"
 
@@ -20,6 +20,8 @@ dirs = "5"
 tokio = { version = "1", features = ["sync", "time", "fs", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json"] }
 sha2 = "0.11"
+ssh-key = { version = "0.6.7", features = ["ed25519", "rsa", "encryption", "getrandom"] }
+zeroize = "1"
 socket2 = { version = "0.6", features = ["all"] }
 tempfile = "3"
 openssl = "0.10"

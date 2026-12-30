@@ -1,0 +1,33 @@
+.modal.productivity {
+  width: min(890px,94vw); max-height: min(810px,90vh); padding: 24px;
+  display:flex; flex-direction:column; gap:16px; font-size:14px; overflow:hidden;
+}
+.productivity > header,.productivity .work-line,.productivity label { display:flex; align-items:center; gap:10px; }
+.productivity > header,.productivity .work-line { justify-content:space-between; }
+.productivity .work-line { flex-wrap:wrap; }
+.productivity h2 { font-size:21px; margin:0; letter-spacing:-.4px; }
+.productivity small,.productivity p { color:var(--text-2); line-height:1.45; margin:0; white-space:pre-wrap; display:block; }
+.productivity small {font-size:12px}
+.productivity :is(p,small,code,strong) { overflow-wrap:anywhere; }
+.productivity input:not([type=checkbox]),.productivity select,.connection-credentials select {
+ min-width:0; max-width:100%; font:inherit; color:var(--text); background:var(--field); padding:9px 12px; border:1px solid var(--line); border-radius:10px;
+}
+.connection-credentials select { margin-top:5px; font-size:13px; }
+.productivity .work-line>input,.productivity .work-line>div {flex:1;min-width:135px}
+.productivity input[type=checkbox] {width:16px;height:16px;accent-color:var(--accent)}
+.productivity .work-scroll { min-height:0; overflow-y:auto; overflow-x:hidden; padding:2px 4px 6px; }
+.productivity .work-stack {display:flex;flex-direction:column;gap:12px;}
+.productivity article { padding:16px; background:var(--raised); border-radius:15px; border:1px solid var(--line); }
+.productivity .work-stack>button { align-self:flex-start; }
+.productivity :is(.hot,.hot b,[role=alert]) {color:var(--red)}
+.productivity .online {color:var(--accent)}
+.productivity code,.productivity pre {user-select:text;cursor:text;font:13px/1.6 var(--mono);}
+.productivity pre {margin:4px 0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;background:var(--field);border-radius:10px}
+.productivity table {width:100%;table-layout:fixed;text-align:left;border-collapse:collapse}
+.productivity :is(th,td) {padding:9px;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.productivity th:first-child {width:28%}
+.productivity th:nth-child(2) {width:9%}
+.productivity .git-columns {display:grid;grid-template-columns:minmax(180px,31%) minmax(0,1fr);gap:18px}
+.productivity .git-columns aside {overflow:auto;max-height:48vh;border-right:1px solid var(--line);padding-right:10px}
+.productivity .git-columns aside>button {border:0;background:transparent;cursor:pointer;text-align:left;overflow-wrap:anywhere;white-space:normal;height:auto;width:100%;padding:7px 10px;border-radius:9px}
+.productivity .git-columns aside>button:hover {background:var(--raised)}

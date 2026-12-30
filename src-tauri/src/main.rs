@@ -4,11 +4,13 @@ mod error;
 mod events;
 mod fsutil;
 mod hosts;
+mod keys;
 mod knownhosts;
 mod local;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod monitor;
+mod panes;
 mod ssh;
 mod sshconfig;
 mod staging;
@@ -585,6 +587,7 @@ fn main() {
             local::open_local,
             sync::sync_file,
             list_hosts,
+            keys::managed_keys,
             read_ssh_config,
             read_ssh_config_raw,
             write_ssh_config_raw,
@@ -608,6 +611,7 @@ fn main() {
             sftp_download,
             sftp_upload,
             local_path_info,
+            panes::local_pane,
             monitor_start,
             monitor_stop,
             check_update,

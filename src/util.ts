@@ -139,13 +139,13 @@ const normKeyPath = (p: string | null | undefined) => {
 };
 
 /** The pieces that make two saved hosts the same connection (mirrors `Host::identity` in Rust). */
-export const hostIdentity = (h: { host: string; port: number; username: string; auth: string; key_path?: string | null; jump_ids?: string[] }) =>
+export const hostIdentity = (h: { host: string; port: number; username: string; auth: string; agent_socket?: string | null; key_path?: string | null; jump_ids?: string[] }) =>
   [
     h.host.trim().toLowerCase(),
     h.port,
     h.username.trim(),
     (h.jump_ids ?? []).join(","),
-    h.auth === "key" ? `key:${normKeyPath(h.key_path)}` : "password",
+    h.auth === "agent" ? `agent:${h.agent_socket?.trim() ?? ""}` : h.auth === "key" ? `key:${normKeyPath(h.key_path)}` : "password",
   ].join("|");
 
 /** The host a `~/.ssh/config` entry would be imported as. */

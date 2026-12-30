@@ -31,6 +31,18 @@ pub enum FileAction {
         path: String,
         to: String,
     },
+    Check {
+        path: String,
+        offset: u64,
+        size: u64,
+        mtime: u64,
+    },
+    RemoveMoved {
+        path: String,
+        directory: bool,
+        size: u64,
+        mtime: u64,
+    },
     Accounts,
     Attributes {
         expected: [u32; 3],
@@ -239,6 +251,8 @@ impl FileAction {
             }
             Self::Read { path, .. }
             | Self::Save { path, .. }
+            | Self::Check { path, .. }
+            | Self::RemoveMoved { path, .. }
             | Self::Move { path, .. }
             | Self::Attributes { path, .. } => path,
         };
@@ -256,6 +270,32 @@ impl FileAction {
             Self::Move { to, .. } => {
                 check_remote_path(&to)?;
                 move_exclusive(sftp, path, Path::new(&to))?;
+            }
+            Self::Check {
+                offset,
+                size,
+                mtime,
+                ..
+            } => {
+                check_moved(sftp, path, false, size, mtime)?;
+                let file = sftp
+                    .open(path)
+                    .map_err(|e| sftp_error("Cannot verify contents", &e))?;
+                return crate::panes::check_chunk(file, offset, size);
+            }
+            Self::RemoveMoved {
+                directory,
+                size,
+                mtime,
+                ..
+            } => {
+                check_moved(sftp, path, directory, size, mtime)?;
+                if directory {
+                    sftp.rmdir(path)
+                } else {
+                    sftp.unlink(path)
+                }
+                .map_err(|e| sftp_error("Could not remove copied source", &e))?;
             }
             Self::Accounts => unreachable!(),
             Self::Attributes {
@@ -295,4 +335,22 @@ impl FileAction {
         }
         Ok(Value::Null)
     }
+}
+
+fn check_moved(sftp: &Sftp, path: &Path, directory: bool, size: u64, mtime: u64) -> AppResult<()> {
+    let st = stat(sftp, path)?;
+    let matches = if directory {
+        st.is_dir()
+    } else {
+        st.is_file() && st.size == Some(size) && st.mtime == Some(mtime)
+    };
+    if !matches
+        || sftp
+            .realpath(path)
+            .map_err(|e| sftp_error("Cannot resolve move path", &e))?
+            != path
+    {
+        return Err("Remote item changed during move".into());
+    }
+    Ok(())
 }

@@ -136,7 +136,7 @@
   display: flex; gap: 18px; align-items: center; justify-content: space-between;
 }
 .auth-heading h3 { margin: 0; font-weight: 600; font-size: 17px; letter-spacing: -.25px; }
-.connection-sheet .auth-choice [role=radio] { min-width: 140px; font-weight: 500; }
+.connection-sheet .auth-choice [role=radio] { min-width: 108px; font-weight: 500; }
 .connection-switch { display: flex; align-items: center; margin-top: 18px; }
 .connection-switch label span { color: var(--text-2); font-size: 14px; font-weight: 400; }
 .secret-hint { font-size: 14px; color: var(--text-2); margin: 14px 0 0; line-height: 1.45; }

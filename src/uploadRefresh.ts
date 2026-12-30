@@ -16,6 +16,7 @@ export function uploadRefreshQueue() {
         const connected = state.sessions.some(s => s.id === sid && s.connected);
         if (connected && (listing?.loading || refreshing.has(sid))) continue;
         pending.delete(sid);
+        if (connected) window.dispatchEvent(new CustomEvent("sftp-uploaded", { detail: { sid, folders } }));
         if (connected && listing && folders.has(listing.path)) {
           refreshing.add(sid);
           void state.listFiles(sid, listing.path, "refresh").finally(() => {

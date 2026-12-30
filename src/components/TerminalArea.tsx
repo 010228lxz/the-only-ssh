@@ -1,3 +1,4 @@
+import {watchHistory} from "../history";
 import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -96,6 +97,7 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
       }
       return true;
     });
+    if (!isDetached) watchHistory(term,session);
     term.open(el);
     if (seed) term.write(seed.content, () => {
       initializing = false;

@@ -7,7 +7,8 @@ export interface Host {
   host: string;
   port: number;
   username: string;
-  auth: "password" | "key";
+  auth: "password" | "key" | "agent";
+  agent_socket?: string | null;
   key_path?: string | null;
   save_password: boolean;
   jump_ids?: string[];

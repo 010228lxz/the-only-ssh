@@ -727,9 +727,19 @@ impl Worker {
         let scan = self.scan_remote(t, sftp, remote_root, lroot, &mut skips)?;
         for d in &scan.dirs {
             let p = join_local(lroot, d);
-            std::fs::create_dir_all(&p).map_err(|e| {
-                io_error(&format!("Could not create the folder {}", p.display()), &e)
-            })?;
+            // Parents precede children. Never merge through a symlink, or
+            // reuse a folder that appeared after a strict move was approved.
+            if let Err(e) = std::fs::create_dir(&p) {
+                if e.kind() != std::io::ErrorKind::AlreadyExists
+                    || matches!(policy, ConflictPolicy::Strict | ConflictPolicy::Fail)
+                    || !std::fs::symlink_metadata(&p)?.is_dir()
+                {
+                    return Err(io_error(
+                        &format!("Could not create the folder {}", p.display()),
+                        &e,
+                    ));
+                }
+            }
         }
         let mut grand = scan.total;
         self.progress(t, 0, grand);
@@ -818,6 +828,9 @@ impl Worker {
                 ConflictPolicy::Overwrite => {}
             }
             if st.file_type().is_symlink() {
+                if t.stage.is_some() {
+                    return Err("Cannot merge a staged file through a symbolic link".into());
+                }
                 // Like an in-place upload, replace what the link points to, not the link.
                 match sftp.stat(Path::new(remote)) {
                     Ok(target) if target.is_dir() => {
@@ -988,7 +1001,7 @@ impl Worker {
         policy: ConflictPolicy,
     ) -> AppResult<Outcome> {
         let sftp = self.sftp()?;
-        match sftp.stat(Path::new(remote_root)) {
+        match sftp.lstat(Path::new(remote_root)) {
             Ok(st) => {
                 if !st.is_dir() {
                     return Err(AppError::other(format!(
@@ -1004,6 +1017,7 @@ impl Worker {
         }
         let mut skips = Skips::default();
         let scan = self.scan_local(t, Path::new(local_root), &mut skips)?;
+        let mut created = Vec::new();
         for d in &scan.dirs {
             self.gap(t.id)?;
             let rpath = if d.is_empty() {
@@ -1011,13 +1025,25 @@ impl Worker {
             } else {
                 join_remote(remote_root, d)
             };
-            if policy == ConflictPolicy::Strict {
-                // A staged tree must not merge into a concurrently created directory.
-                sftp.mkdir(Path::new(&rpath), 0o700)
-                    .map_err(|e| sftp_error("Cannot create private folder", &e))?;
-            } else {
-                ensure_remote_dir(&sftp, &rpath)?;
+            // Only newly created staged directories inherit source permissions.
+            // Preserve the destination's permissions during an explicit merge.
+            if matches!(policy, ConflictPolicy::Overwrite | ConflictPolicy::Skip) {
+                match sftp.lstat(Path::new(&rpath)) {
+                    Ok(st) if st.is_dir() => continue,
+                    Ok(_) => return Err(AppError::other(format!("{rpath} is not a folder"))),
+                    Err(e) if is_not_found(&e) => {}
+                    Err(e) => return Err(sftp_error("Cannot inspect destination folder", &e)),
+                }
             }
+            let mode = if t.stage.is_some() || policy == ConflictPolicy::Strict {
+                0o700
+            } else {
+                0o755
+            };
+            sftp.mkdir(Path::new(&rpath), mode).map_err(|e| {
+                sftp_error(&format!("Could not create the remote folder {rpath}"), &e)
+            })?;
+            created.push(d);
         }
         let mut grand = scan.total;
         self.progress(t, 0, grand);
@@ -1035,7 +1061,7 @@ impl Worker {
         }
         // Finish children first so a read-only parent cannot block the copy.
         if let Some(stage) = &t.stage {
-            for d in scan.dirs.iter().rev() {
+            for d in created.into_iter().rev() {
                 self.gap(t.id)?;
                 let mode = stage.mode(&join_local(Path::new(local_root), d))?;
                 let path = if d.is_empty() {
@@ -1051,18 +1077,6 @@ impl Worker {
             total: grand,
             skips,
         })
-    }
-}
-
-fn ensure_remote_dir(sftp: &Sftp, path: &str) -> AppResult<()> {
-    match sftp.stat(Path::new(path)) {
-        Ok(st) if st.is_dir() => Ok(()),
-        Ok(_) => Err(AppError::other(format!(
-            "{path} exists on the server and is not a folder"
-        ))),
-        Err(_) => sftp
-            .mkdir(Path::new(path), 0o755)
-            .map_err(|e| sftp_error(&format!("Could not create the remote folder {path}"), &e)),
     }
 }
 

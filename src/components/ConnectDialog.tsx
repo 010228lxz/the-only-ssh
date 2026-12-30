@@ -1,3 +1,4 @@
+import { ManagedKeyPicker } from "./KeyManager";
 import { revealConnection } from "./connectionSweep";
 import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +34,7 @@ const EMPTY: Host = {
 const authentication = [
   { value: "password", label: "Password", icon: <LockKeyhole /> },
   { value: "key", label: "Private Key", icon: <KeyRound /> },
+  { value: "agent", label: "Agent", icon: <Server /> },
 ] as const;
 
 export default function ConnectDialog() {
@@ -213,7 +215,7 @@ export default function ConnectDialog() {
     if (form.auth === "key" && !form.key_path?.trim()) throw new Error("Choose a private key file");
     const groups = [...new Set(hosts.map((h) => h.group))];
     // Only connect_host can store a credential, after successful authentication.
-    const profile = await saveHost({ ...form, group: form.group.trim() || groups[0] || DEFAULT_GROUP });
+    const profile = await saveHost({ ...form, ...(form.auth === "agent" ? {save_password:false,key_path:null} : {agent_socket:null}), group: form.group.trim() || groups[0] || DEFAULT_GROUP });
     if (saveOnly) return true;
     return connect(profile.id, password || undefined, { reuse: false, ...dialog.options, reveal: revealConnection });
   };
@@ -358,6 +360,12 @@ export default function ConnectDialog() {
                 <GlassTabs aria-label="Authentication method" className="auth-choice" size="lg" surface="hybrid"
                   options={authentication} value={form.auth} onValueChange={chooseAuth} />
               </div>
+              {form.auth === "agent" ? <div className="field">
+                <label htmlFor="agent-socket">SSH agent socket (optional)</label>
+                <input id="agent-socket" value={form.agent_socket ?? ""} placeholder="System agent or 1Password socket path"
+                  spellCheck={false} onChange={e=>set("agent_socket", e.target.value)} />
+                <p className="secret-hint">Uses your local SSH agent. Agent forwarding stays off.</p>
+              </div> : <>
               <div className="connection-credentials" data-key={keyAuth}>
                 {keyAuth && <div className="field">
                   <label htmlFor="key-path">Private key</label>
@@ -366,6 +374,7 @@ export default function ConnectDialog() {
                       placeholder="Path to a private key file" onChange={e => set("key_path", e.target.value)} />
                     <AppButton className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={18} /></AppButton>
                   </div>
+                  <ManagedKeyPicker choose={path=>{set("key_path",path);setPassword("");}}/>
                 </div>}
                 {credential}
               </div>
@@ -373,6 +382,7 @@ export default function ConnectDialog() {
                 <Switch label={`Remember ${secretLabel.toLowerCase()} in the system credential store`}
                   checked={form.save_password} onChange={next => set("save_password", next)} disabled={busy} color="#16976e" />
               </div>
+              </>}
               {editing && password && <p role="status" className="secret-hint">
                 Use Save and Connect to verify this {secretLabel.toLowerCase()}, or clear it to save the profile alone.
               </p>}

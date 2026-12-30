@@ -3,6 +3,7 @@ import { create } from "zustand";
 import * as api from "./api";
 import { errorMessage, toAppError, type AppError } from "./errors";
 import { discardPending, normalizeGroup } from "./util";
+import { forgetHostHistory } from "./history";
 import { sessionEndpoint, sessionRoute } from "./sessionSafety";
 import { createProgress } from "./connectionProgress";
 import type {
@@ -20,6 +21,7 @@ import { addPane, leaves, movePane, readSnippets, readWorkspaces, updateTabs, ty
   type Axis, type Branch, type Pane, type Snippet, type Split, type Workspace } from "./layout";
 
 export type Tool =
+  | { kind: "run"; group?: string; selected?: string[] }
   | { kind: "broadcast"; live?: boolean }
   | { kind: "remoteSearch"; sid: string; query?: string }
   | { kind: "operations"; sid: string; page?: "Tunnels" | "Docker" | "Services" | "Alerts" }
@@ -334,6 +336,8 @@ export const useStore = create<Store>((set, get) => ({
     } finally {
       savingHosts.delete(h.id);
     }
+    const previous = get().hosts.find(x => x.id === saved.id);
+    if (previous && sessionEndpoint(previous) !== sessionEndpoint(saved)) forgetHostHistory(saved.id);
     set((s) => {
       const idx = s.hosts.findIndex((x) => x.id === saved.id);
       const hosts = [...s.hosts];
@@ -355,6 +359,7 @@ export const useStore = create<Store>((set, get) => ({
     savingHosts.add(id);
     try {
       await api.deleteHost(id);
+      forgetHostHistory(id);
     } finally {
       savingHosts.delete(id);
     }
@@ -550,7 +555,7 @@ export const useStore = create<Store>((set, get) => ({
           break;
         case "password_required":
         case "auth_failed":
-          if (host) {
+          if (host && (hop ?? host).auth !== "agent") {
             set({ dialog: { mode: "auth", host: hop ?? host, options,
               ...(hop ? { targetId: hostId, targetPassword: password } : {}) },
               connectionError: err.kind === "auth_failed" ? { hostId, error: err, options } : null });

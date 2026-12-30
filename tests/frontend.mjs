@@ -1,3 +1,4 @@
+import { dualPane } from "./dual-pane.mjs";
 import { versionSix } from "./version-six.mjs";
 import { navigation } from "./navigation.mjs";
 import { home } from "./home.mjs";
@@ -204,6 +205,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await sessionSafety(page);
     await terminalClipboard(page);
     await versionSix(page, preview);
+    await dualPane(page, preview);
     await recoveryWindows(page, preview);
     await fileRecovery(page, preview);
     await broadcastNotifications(page, preview);

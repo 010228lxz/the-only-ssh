@@ -32,7 +32,7 @@ On a Mac, check **Apple menu → About This Mac** to identify your processor. If
 ## Connect to a server
 
 1. Choose **New Connection**. Enter the hostname, port, and username, or select an entry imported from `~/.ssh/config`.
-2. Choose **Password** or **Private Key**. For an encrypted key, enter its passphrase. The Only SSH supports Ed25519, ECDSA, and RSA keys.
+2. Choose **Password**, **Private Key** or **Agent**. For an encrypted key, enter its passphrase. The Only SSH supports Ed25519, ECDSA, and RSA keys. **Agent** uses the local SSH agent. Leave the socket blank for the system default or enter a custom socket path, such as your 1Password agent socket. Agent forwarding stays off.
 3. Select **Save and Connect**. Compare the host key fingerprint with one obtained independently from your administrator or server console. Select **Trust and connect** only after they match.
 4. Use **+** to open another terminal on this host, choose a different host or start a local shell. If the connection drops, choose **Reconnect** to reuse the tab.
 
@@ -191,6 +191,24 @@ Click **SFTP** in the titlebar to toggle the file browser. Use the arrow beside 
 The dock and tab shortcuts work across the workspace. Save applies in the editor. The other file shortcuts apply when the file list has focus.
 
 Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows toggles individual items. Drag a selection onto a folder, a breadcrumb or a tree entry to move it. Right-click or use **…** for more actions. You can choose **Edit on Double-Click** to change the default download behavior.
+
+### Transfer between two panes
+
+Choose **Dual pane** in the SFTP toolbar, either in the dock or in a tab. The left side starts at your local home folder and the right side starts at the open server folder. Each source menu offers **Local** and connected SSH sessions. Choose a server on at least one side.
+
+Double-click a folder or enter its absolute path. Each pane has its own selection and hidden-file setting. **Follow Shell** tracks the chosen session’s OSC 7 folder in that pane. In an SFTP tab, the sidebar tree and bookmarks navigate the focused server, or the opposite server when the local pane has focus.
+
+| With a file list focused | Action |
+| --- | --- |
+| Tab | Switch panes |
+| F5 or drag across | Copy the selection into the folder shown on the opposite side |
+| F6 | Review the destination and confirm the move |
+
+For copies, choose whether to overwrite or skip matching files when merging folders. Moves require unused destination names. Within one SSH session a move uses a server rename. Between sessions, transfers use private temporary storage on this computer, so leave enough free space for the largest selected file or folder. Use **Transfers** for progress and cancellation.
+
+Moves between filesystems compare the copies in 1 MiB chunks before removing originals. **Keep originals** stops verification. Failed, skipped or cancelled copies leave originals in place. Cleanup removes files individually and only removes empty folders. An interruption during cleanup can leave some originals alongside the copies. Avoid changing either folder while a move runs.
+
+Choose **Single pane** to return to the original browser and its editor.
 
 ### Quick Look and editing
 

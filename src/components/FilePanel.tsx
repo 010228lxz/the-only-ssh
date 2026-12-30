@@ -1,3 +1,5 @@
+import DualPane from "./DualPane";
+import { startUploads } from "./fileUploads";
 import { AppButton } from "./AppButton";
 import { useDesktopMenu } from "./useDesktopMenu";
 import { createMenuController, Menu, MenuContextTrigger } from "@ui-sdk/react/menu";
@@ -17,7 +19,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useStore } from "../store";
 import * as api from "../api";
 import { errorMessage } from "../errors";
-import { baseName, fmtPerm, fmtSize, fmtTime, joinRemote, parentDir } from "../util";
+import { fmtPerm, fmtSize, fmtTime, joinRemote, parentDir } from "../util";
 import { compareDirectory, fileAction, stageFiles, useFileLibrary, validName } from "../fileTools";
 import { draftScope } from "../drafts";
 import { insertInTerminal } from "../floating";
@@ -26,6 +28,7 @@ import Inspector, { type Inspect } from "./Inspector";
 import { terminals } from "../util";
 import { actionFor, useShortcutLabel } from "../shortcuts";
 import {
+  Columns2,
   Search,
   ArchiveRestore,
   ArrowUp,
@@ -79,52 +82,6 @@ const FolderIcon = () => (
 
 const FileIcon = () => <File size={16} />;
 
-/**
- * Uploads local files/folders into `dir`. Destinations that already exist are looked up first
- * and the user decides whether to overwrite (or merge into) them.
- */
-async function startUploads(sid: string, dir: string, paths: string[], ask: Ask) {
-  const toast = useStore.getState().showToast;
-  const targets = paths.map((p) => ({ local: p, remote: joinRemote(dir, baseName(p)) }));
-  let policy: ConflictPolicy = "fail";
-  const existing = new Set<string>();
-  try {
-    const stats = await api.sftpStat(
-      sid,
-      targets.map((t) => t.remote),
-    );
-    targets.forEach((t, i) => {
-      if (stats[i]) existing.add(t.remote);
-    });
-    const clashes = targets.map((t, i) => ({ name: baseName(t.remote), stat: stats[i] })).filter((c) => c.stat);
-    if (clashes.length > 0) {
-      const folders = clashes.some((c) => c.stat!.is_dir);
-      const names = clashes.map((c) => c.name);
-      const choice = await ask({
-        title: clashes.length === 1 ? `"${names[0]}" already exists` : `${clashes.length} items already exist`,
-        message: folders
-          ? "These items already exist on the server. Folders are merged: files with the same name are overwritten or skipped."
-          : "These files already exist on the server. Overwriting replaces them only after the new upload is complete.",
-        names,
-        overwriteLabel: folders ? "Merge and overwrite" : "Overwrite",
-        destructive: true,
-        skipLabel: folders ? "Merge, keep existing" : "Skip existing",
-        allowSkip: clashes.length > 1 || folders,
-      });
-      if (choice === "cancel") return;
-      policy = choice;
-    }
-  } catch (e) {
-    toast(errorMessage(e));
-    return;
-  }
-  for (const t of targets) {
-    api
-      .sftpUpload(sid, t.local, t.remote, existing.has(t.remote) ? policy : "fail")
-      .catch((err) => toast(errorMessage(err)));
-  }
-}
-
 export default function FilePanel({ ask, session: active }: { ask: Ask; session: SessionInfo }) {
   const { sessions, activeId, files, listFiles, showToast, view, setFilesMode, patchSession } = useStore();
   const sid = active.id;
@@ -135,7 +92,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     return profile ? draftScope(profile, hosts) : "";
   });
   const full = view === "sftp";
-  const visible = activeId === sid && (full || (view === "terminal" && (active.fileMode ?? "dock") === "dock"));
+  const [dual, setDual] = useState(false);
+  const shown = activeId === sid && (full || (view === "terminal" && (active.fileMode ?? "dock") === "dock"));
+  const visible = shown && !dual;
   const fs = files[sid];
   const reveal = useStore((s) => (s.activeId === sid ? s.reveal : null));
   const { favorites, toggle, clipboard } = useFileLibrary();
@@ -193,6 +152,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
 
   // Drag-and-drop upload: a webview-level event that carries the real local paths
   useEffect(() => {
+    if (!visible) return;
     let un: (() => void) | undefined;
     let disposed = false;
     getCurrentWebview()
@@ -273,6 +233,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   }, [visible, hidden]);
   useEffect(() => {
     if (reveal) {
+      setDual(false);
       setSelected([reveal]);
       if (reveal.split("/").pop()?.startsWith(".")) setHidden(true);
       setConfirmDel(null);
@@ -670,9 +631,11 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   );
 
   return (
+    <>
+    {dual && <DualPane sid={sid} ask={ask} visible={shown} full={full} close={() => setDual(false)} />}
     <div
       ref={panel}
-      hidden={sid !== activeId}
+      hidden={dual || sid !== activeId}
       tabIndex={0}
       onKeyDown={keydown}
       className={`files-card ${dragOver ? "drag-over" : ""} ${inspector && expanded ? "expanded" : ""}`}
@@ -823,6 +786,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               </GlassMenuSubContent>
             </Menu>
           </div>
+          <AppButton className="icon-btn" title="Dual pane" aria-pressed={false}
+            onClick={() => setDual(true)}><Columns2 size={17}/></AppButton>
           <AppButton
             className="icon-btn"
             title={full ? "Dock SFTP" : "Open in SFTP tab"}
@@ -1080,5 +1045,6 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
 
       {dragOver && <div className="drop-mask">Drop to upload to {fs.path}</div>}
     </div>
+    </>
   );
 }

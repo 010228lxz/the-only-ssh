@@ -43,11 +43,13 @@ pub struct Host {
     #[serde(default = "default_port")]
     pub port: u16,
     pub username: String,
-    /// "password" | "key"
+    /// "password" | "key" | "agent"
     #[serde(default = "default_auth")]
     pub auth: String,
     #[serde(default)]
     pub key_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_socket: Option<String>,
     #[serde(default)]
     pub save_password: bool,
     #[serde(default)]
@@ -66,7 +68,7 @@ pub struct Identity {
     host: String,
     port: u16,
     username: String,
-    uses_key: bool,
+    auth: String,
     jump_ids: Vec<String>,
     key_path: Option<String>,
 }
@@ -113,9 +115,11 @@ impl Host {
             host: self.host.trim().to_ascii_lowercase(),
             port: self.port,
             username: self.username.trim().to_string(),
-            uses_key,
+            auth: self.auth.clone(),
             jump_ids: self.jump_ids.clone(),
-            key_path: if uses_key {
+            key_path: if self.auth == "agent" {
+                self.agent_socket.clone()
+            } else if uses_key {
                 self.key_path
                     .as_deref()
                     .map(normalize_path_for_identity)
@@ -337,7 +341,17 @@ impl HostStore {
             ));
         }
         host.group = normalize_group(&host.group);
-        host.auth = if host.uses_key() { "key" } else { "password" }.to_string();
+        if host.auth == "agent" {
+            host.save_password = false;
+            host.key_path = None;
+            host.agent_socket = host
+                .agent_socket
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+        } else {
+            host.agent_socket = None;
+            host.auth = if host.uses_key() { "key" } else { "password" }.to_string();
+        }
 
         let _g = self.guard();
         let mut all = self.read_for_update_locked()?;
@@ -471,6 +485,7 @@ mod tests {
             port: 22,
             username: user.into(),
             auth: "password".into(),
+            agent_socket: None,
             key_path: None,
             save_password: true,
             jump_ids: vec![],
@@ -668,6 +683,41 @@ mod tests {
         s.save(key_host("10.0.0.5", "deploy", "/k/a"), None)
             .unwrap();
         assert_eq!(s.load().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn switching_to_agent_revokes_secrets_and_keeps_sockets_distinct() {
+        let (_d, s, secrets) = store();
+        let saved = s
+            .save(host("example.org", "dev"), Some("pw".into()))
+            .unwrap();
+        let agent = s
+            .save(
+                Host {
+                    auth: "agent".into(),
+                    agent_socket: Some("  /tmp/first.sock  ".into()),
+                    key_path: Some("/old/path".into()),
+                    ..saved
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(secrets.get(&agent.id), None);
+        assert!(!agent.save_password);
+        assert_eq!(agent.key_path, None);
+        assert_eq!(agent.agent_socket.as_deref(), Some("/tmp/first.sock"));
+        let other = s
+            .save(
+                Host {
+                    id: String::new(),
+                    agent_socket: Some("/tmp/second.sock".into()),
+                    ..agent.clone()
+                },
+                None,
+            )
+            .unwrap();
+        assert_ne!(other.id, agent.id);
+        assert_eq!(s.load().unwrap().len(), 2);
     }
 
     #[test]

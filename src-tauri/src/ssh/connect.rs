@@ -403,7 +403,38 @@ fn expand_home(path: &str) -> std::path::PathBuf {
 }
 
 fn authenticate(session: &Session, host: &Host, secret: Option<&str>) -> AppResult<()> {
-    if host.uses_key() {
+    if host.auth == "agent" {
+        // Set the socket on this agent only. Concurrent jump hosts may use different agents.
+        let mut agent = session
+            .agent()
+            .map_err(|_| "Could not initialize SSH agent")?;
+        if let Some(socket) = host.agent_socket.as_deref().filter(|s| !s.is_empty()) {
+            agent
+                .set_identity_path(&expand_home(socket))
+                .map_err(|_| "Invalid agent socket")?;
+        }
+        agent.connect().map_err(|_| {
+            "Cannot reach the SSH agent. Start your agent or check the socket path."
+        })?;
+        agent
+            .list_identities()
+            .map_err(|_| "Cannot list SSH agent identities")?;
+        let keys = agent
+            .identities()
+            .map_err(|_| "Cannot read SSH agent identities")?;
+        if keys.is_empty() {
+            return Err("The SSH agent has no identities. Add or unlock a key first.".into());
+        }
+        for key in keys {
+            if agent.userauth(&host.username, &key).is_ok() && session.authenticated() {
+                return Ok(());
+            }
+        }
+        return Err(AppError::new(
+            ErrorKind::AuthFailed,
+            "The server accepted none of the SSH agent identities.",
+        ));
+    } else if host.uses_key() {
         let key = host
             .key_path
             .as_deref()
@@ -732,6 +763,7 @@ mod unit_tests {
             port: 2222,
             username: "u".into(),
             auth: "password".into(),
+            agent_socket: None,
             key_path: None,
             save_password: false,
             jump_ids: vec![],

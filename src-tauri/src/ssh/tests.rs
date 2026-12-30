@@ -268,6 +268,7 @@ esac
             port: self.port,
             username: std::env::var("USER").unwrap_or_else(|_| "root".into()),
             auth: "key".into(),
+            agent_socket: None,
             key_path: Some(key.to_string_lossy().to_string()),
             save_password: false,
             jump_ids: vec![],
@@ -872,6 +873,7 @@ fn a_server_that_never_answers_times_out_instead_of_hanging() {
         port,
         username: "u".into(),
         auth: "password".into(),
+        agent_socket: None,
         key_path: None,
         save_password: false,
         jump_ids: vec![],
@@ -1486,6 +1488,22 @@ fn staged_server_copy_preserves_private_and_executable_modes() {
         assert_eq!(mode(&src.join(path)), mode(&dst.join(path)));
     }
     assert_eq!(fs::read(dst.join("private")).unwrap(), b"sample");
+    fs::set_permissions(&dst, fs::Permissions::from_mode(0o755)).unwrap();
+    let task = uuid::Uuid::new_v4().to_string();
+    destination
+        .tx()
+        .send(Cmd::Upload {
+            local: input.join("tree").to_str().unwrap().into(),
+            remote: dst.to_str().unwrap().into(),
+            task_id: task.clone(),
+            policy: ConflictPolicy::Skip,
+            stage: Some(stage),
+        })
+        .unwrap();
+    let merged = destination.finish(&task);
+    assert_eq!(merged["error"], Value::Null, "{merged}");
+    assert_eq!(merged["skipped_total"], 2);
+    assert_eq!(mode(&dst), 0o755);
     source.close_and_wait();
     destination.close_and_wait();
 }
@@ -1773,6 +1791,7 @@ fn remote_client() -> Option<(tempfile::TempDir, Client)> {
         port: parts[1].parse().expect("port"),
         username: parts[2].into(),
         auth: "key".into(),
+        agent_socket: None,
         key_path: Some(parts[3].into()),
         save_password: false,
         jump_ids: vec![],
@@ -2278,5 +2297,209 @@ fn streams_follow_while_interactive_search_and_cancel_without_touching_the_shell
     seen("tail", "\"done\":true");
     start("again", tail()).unwrap();
     assert!(c.list(&root).is_ok());
+    c.close_and_wait();
+}
+
+#[test]
+fn pane_move_verifies_chunks_and_refuses_changed_sources_and_merge_links() {
+    use super::FileAction;
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let (_wd, root) = work_dir();
+    let file = root.join("source");
+    let path = file.to_str().unwrap().to_owned();
+    fs::write(&file, b"hello").unwrap();
+    let mtime = c.stat(&[&file]).unwrap()[0].as_ref().unwrap().mtime;
+    let run = |action| c.ask(|reply| Cmd::File { action, reply });
+    let check = run(FileAction::Check {
+        path: path.clone(),
+        size: 5,
+        mtime,
+        offset: 0,
+    })
+    .unwrap();
+    assert_eq!(
+        check,
+        crate::panes::check_chunk(fs::File::open(&file).unwrap(), 0, 5).unwrap()
+    );
+    let remove = |size| {
+        run(FileAction::RemoveMoved {
+            path: path.clone(),
+            size,
+            mtime,
+            directory: false,
+        })
+    };
+    assert!(remove(4).is_err());
+    assert!(file.exists());
+    remove(5).unwrap();
+    assert!(!file.exists());
+
+    let src = root.join("src");
+    let dst = root.join("dst");
+    let outside = root.join("outside");
+    fs::create_dir_all(src.join("folder")).unwrap();
+    fs::write(src.join("folder/test"), b"test").unwrap();
+    fs::create_dir(&dst).unwrap();
+    fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, dst.join("folder")).unwrap();
+    for id in [
+        c.upload(&src, &dst, ConflictPolicy::Overwrite),
+        c.download(&src, &dst, ConflictPolicy::Overwrite),
+    ] {
+        assert!(!c.finish(&id)["error"].is_null());
+        assert!(!outside.join("test").exists());
+    }
+    c.close_and_wait();
+}
+
+#[test]
+fn collected_results_and_read_only_git_on_loopback() {
+    use super::streams::GitRead;
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let c = sshd.quick(&known);
+    let run = |id: &str, action| {
+        c.ask(|reply| Cmd::Stream {
+            id: id.into(),
+            action,
+            reply,
+        })
+        .unwrap();
+        assert!(c.events.wait_until(Duration::from_secs(8), |log| log
+            .iter()
+            .any(|(_, p)| p["id"] == id && p["done"] == true)));
+        let log = c.events.log.lock().unwrap();
+        let result = &log
+            .iter()
+            .find(|(_, p)| p["id"] == id && p["done"] == true)
+            .unwrap()
+            .1;
+        assert!(result["error"].is_null(), "{result}");
+        result["result"].clone()
+    };
+    let packet = run(
+        "exit",
+        StreamAction::Run {
+            text: "printf 'hello world'; printf diagnostic >&2; exit 7".into(),
+        },
+    );
+    assert_eq!(packet["stdout"], "hello world");
+    assert_eq!(packet["stderr"], "diagnostic");
+    assert_eq!(packet["status"], 7);
+    let (_tmp, dir) = work_dir();
+    if Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dir)
+        .status()
+        .is_ok_and(|r| r.success())
+    {
+        fs::write(dir.join("test file"), "before").unwrap();
+        assert!(Command::new("git")
+            .args(["add", "test file"])
+            .current_dir(&dir)
+            .status()
+            .unwrap()
+            .success());
+        fs::write(dir.join("test file"), "after").unwrap();
+        let git = |read| StreamAction::Git {
+            path: dir.to_str().unwrap().to_string(),
+            read,
+        };
+        let status = run("status", git(GitRead::Status));
+        assert_eq!(status["status"], 0, "{status}");
+        assert!(status["stdout"].as_str().unwrap().contains("test file\0"));
+        let diff = run(
+            "diff",
+            git(GitRead::Diff {
+                file: "test file".into(),
+                staged: false,
+            }),
+        );
+        assert!(
+            diff["stdout"].as_str().unwrap().contains("+after"),
+            "{diff}"
+        );
+    }
+    c.close_and_wait();
+}
+
+#[test]
+fn encrypted_managed_key_authenticates_on_loopback() {
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let keys = tempfile::tempdir().unwrap();
+    let passphrase = "disposable passphrase";
+    crate::keys::run(
+        keys.path(),
+        crate::keys::KeyAction::Create {
+            name: "demo".into(),
+            algorithm: "ed25519".into(),
+            comment: "loopback".into(),
+            import: None,
+            passphrase: passphrase.into(),
+        },
+    )
+    .unwrap();
+    fs::copy(
+        keys.path().join("id_demo.pub"),
+        sshd.path("authorized_keys"),
+    )
+    .unwrap();
+    let host = sshd.host_for(&keys.path().join("id_demo"));
+    sshd.connect(&known, &host, Some(passphrase), None, Timeouts::default())
+        .unwrap()
+        .close_and_wait();
+}
+
+#[test]
+fn isolated_ssh_agent_login() {
+    struct Agent(Child);
+    impl Drop for Agent {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let sshd = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&sshd);
+    let tmp = tempfile::Builder::new()
+        .prefix("agent")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let socket = tmp.path().join("sock");
+    let Ok(child) = Command::new("ssh-agent")
+        .args(["-D", "-a"])
+        .arg(&socket)
+        .stdout(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    let _agent = Agent(child);
+    for _ in 0..100 {
+        if socket.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(socket.exists());
+    let mut host = sshd.host();
+    host.auth = "agent".into();
+    host.agent_socket = Some(socket.to_str().unwrap().to_owned());
+    let key = host.key_path.take().unwrap();
+    assert!(sshd
+        .connect(&known, &host, None, None, Timeouts::default())
+        .is_err());
+    assert!(Command::new("ssh-add")
+        .env("SSH_AUTH_SOCK", &socket)
+        .arg(key)
+        .status()
+        .unwrap()
+        .success());
+    let c = sshd
+        .connect(&known, &host, None, None, Timeouts::default())
+        .unwrap();
     c.close_and_wait();
 }
