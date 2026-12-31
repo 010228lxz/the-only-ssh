@@ -39,3 +39,17 @@
   .titlebar .monitor-switch span, .titlebar .tb-sftp-caption { display: none; }
   .titlebar .tb-tab { gap: 5px; }
 }
+
+/* Keep the collapsed route control in view alongside both authentication switches. */
+@media (max-height: 680px) {
+  .connection-sheet[data-mode] .connection-heading { padding-block: 10px 8px; }
+  .connection-sheet[data-mode] .connection-footer { padding-block: 8px; }
+  .connection-sheet .connection-scroll { padding-block: 8px; margin-top: 0; }
+  .connection-sheet .cfg-toggle { margin-bottom: 8px; height: 34px; }
+  .connection-sheet .connection-fields { row-gap: 8px; }
+  .connection-sheet .field { gap: 4px; }
+  .connection-sheet .field input { height: 36px; }
+  .connection-sheet .auth-heading { margin: 8px 0; padding-top: 8px; }
+  .connection-sheet .connection-switch { margin-top: 5px; }
+  .connection-sheet .route-options { margin-top: 8px; }
+}

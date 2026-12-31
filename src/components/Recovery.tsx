@@ -1,6 +1,6 @@
 import { connectionFrom } from "./connectionSweep";
 import { Switch } from "./liquid-glass/controls/Switch";
-import { History, X } from "lucide-react";
+import { ArrowRight, History, X } from "lucide-react";
 import { available, forgetSession, rememberLayout, useRecovery } from "../recovery";
 import { useStore } from "../store";
 import { workspaceSummary } from "./Library";
@@ -29,10 +29,11 @@ export function SessionRecovery() {
       <button type="button" disabled={!ok} onClick={event => restore(previous, connectionFrom(event.currentTarget))}
         title={names}>
         <History size={21} />
-        <span>Restore session
+        <span className="resume-info">
+          <span>Restore session</span>
           <small>{ok ? workspaceSummary(previous) : "A saved host or jump route is unavailable or has changed."}</small>
-          {ok && <small>{names}</small>}
         </span>
+        {ok && <><small className="resume-hosts">{names}</small><ArrowRight size={17} /></>}
       </button>
       <button type="button" className="icon-btn" aria-label="Forget previous session" title="Forget previous session" onClick={forgetSession}><X size={17}/></button>
     </div>}

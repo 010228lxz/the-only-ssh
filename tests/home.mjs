@@ -90,8 +90,17 @@ export async function home(page, preview) {
   await restore.waitFor();
   for (const height of [620, 720]) {
     await page.setViewportSize({width: 960, height});
-    assert(await page.locator(".welcome").evaluate(el =>
-      el.querySelector(".welcome-tip").getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom));
+    assert(await page.locator(".welcome").evaluate(el => {
+      const bounds = selector => el.querySelector(selector).getBoundingClientRect();
+      const frame = el.getBoundingClientRect();
+      const hosts = bounds(".welcome-group");
+      const actions = bounds(".quick-actions");
+      const resume = bounds(".resume-layout");
+      return hosts.right < actions.left && Math.abs(hosts.top - actions.top) < 1 &&
+        bounds(".quick").bottom <= resume.top && resume.bottom <= hosts.top &&
+        bounds(".welcome-tip").bottom <= frame.bottom && hosts.bottom <= frame.bottom &&
+        el.scrollWidth === el.clientWidth;
+    }), "The restore row and both columns should fit the compact welcome screen");
   }
   await page.setViewportSize(viewport);
   await plain(".resume-layout", restore);

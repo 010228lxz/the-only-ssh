@@ -43,16 +43,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 .tb-fill { min-width: 20px; }
 .main { padding: 0; }
 .set-host-row { border: 1px solid var(--line); box-shadow: none; }
-.welcome { gap: 12px; padding: 24px; }
-.welcome-title { letter-spacing: -.6px; font-size: 26px; margin: 0; }
-.welcome-sub { font-size: 14px; }
-.app .welcome-group { width: 424px; background: var(--card); border-radius: 18px; padding: 10px; box-shadow: none; }
-.welcome-group-title { font-weight: 550; font-size: 12px; }
-.welcome-host { font-size: 13px; padding: 10px; }
-.welcome-host-name { max-width: 62%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.welcome-host-addr { font-size: 12px; }
-.welcome-tip, button.crumb { background: none; border: 0; display: flex; align-items: center; gap: 7px; }
-.welcome-tip { font-size: 12px; }
+button.crumb { background: none; border: 0; display: flex; align-items: center; gap: 7px; }
 kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--glass); }
 
 /* A single scrolling inspector keeps every metric reachable on a small screen. */
@@ -515,7 +506,7 @@ body:is(.resizing,.resizing-h) :is(.term-region,.side-drawer,.tb-brand,.inspecto
 .tree-children[aria-hidden=true] { transition-duration: 160ms; }
 
 /* Connection routes and session tools */
-.start-actions, .op-line, .route-chain { display:flex; gap:12px; align-items:center; }
+.op-line, .route-chain { display:flex; gap:12px; align-items:center; }
 .local-note { padding:16px 8px; color:var(--text-2); }
 button.sp-dir-row, button.sp-cpu-ring { width:100%; text-align:left; border:none; background:transparent; border-radius:8px; cursor:pointer; }
 button.sp-dir-row:hover, button.sp-cpu-ring:hover { background:var(--glass); }

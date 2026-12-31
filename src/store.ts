@@ -552,10 +552,12 @@ export const useStore = create<Store>((set, get) => ({
       const d = err.details ?? {};
       const hop = get().hosts.find(h => h.id === d.hop_id);
       const options = { ...opts, accept: undefined, acceptFor: hop?.id ?? hostId };
-      // Host verification and missing credentials are intermediate steps.
+      // Keep an active credential prompt on a failed retry, even when the
+      // launch animation originated on a Welcome workspace or host row.
+      const retryCredential = err.kind === "auth_failed" && (hop || get().dialog?.mode === "auth");
       // A failed launch, however, can be corrected in the selected profile.
       if (opts.origin && host && !["host_key_unknown", "host_key_changed", "password_required"].includes(err.kind)
-          && !(hop && err.kind === "auth_failed")) {
+          && !retryCredential) {
         const editable = { ...options, acceptFor: undefined, hopPasswords: undefined };
         set({ dialog: { mode: "edit", host, options: editable },
           connectionError: { hostId, error: err, options: editable } });

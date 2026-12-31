@@ -182,14 +182,14 @@ mod tests {
         assert_eq!(profiles[1].jump_ids, [profiles[0].id.clone()]);
         assert_eq!(
             profiles[1].key_path.as_deref(),
-            dest.join("keys/id_demo").to_str()
+            dest.join("keys").join("id_demo").to_str()
         );
         assert_eq!(profiles[2].key_path.as_deref(), Some("~/.ssh/id_external"));
         assert_eq!(
             fs::read_to_string(dest.join("known_hosts.json")).unwrap(),
             trust
         );
-        fs::remove_file(dest.join("keys/id_demo")).unwrap();
+        fs::remove_file(dest.join("keys").join("id_demo")).unwrap();
         assert!(keys_dir.join("id_demo").is_file());
         fs::write(dest.join("hosts.json"), "[]").unwrap();
         prepare(&dest, Some(true)).unwrap();

@@ -21,7 +21,10 @@ export async function connectionImport(page, preview) {
       });
       result.entries.unshift(entry("Private database", "database.internal", "Gateway"),
         entry("Gateway", "gateway.example.org"), entry("Reports", "reports.internal", "missing"));
-      result.entries.push(entry("long-name-".repeat(13), "backup.example.org"));
+      result.entries.push(entry("long-name-".repeat(13), "backup.example.org"),
+        {...entry("Incomplete", "incomplete.example.org"), user:null},
+        entry("Needs gateway", "private.example.org", "Incomplete"),
+        {...entry("Invalid port", "bad.example.org"), port:0});
       result.warnings = Array.from({length:5}, (_,i)=>({line:i+1,file:"config",message:"Example warning"}));
       return result;
     };
@@ -32,6 +35,10 @@ export async function connectionImport(page, preview) {
   assert.equal(await remember.getAttribute("aria-checked"),"false");
   assert(await remember.evaluate(el => el.getBoundingClientRect().bottom <= el.closest(".connection-scroll").getBoundingClientRect().bottom - 12));
   if (preview) await preview("compact-connection");
+  assert(await page.locator(".route-options summary").evaluate(el => {
+    const scroll = el.closest(".connection-scroll");
+    return scroll.scrollTop === 0 && el.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().bottom;
+  }), "Connection options should be visible before scrolling");
   await button("Save and Connect").click();
   await page.locator('#host-address:focus[aria-invalid="true"]').waitFor();
   if (preview) await preview("invalid-host");
@@ -41,6 +48,14 @@ export async function connectionImport(page, preview) {
   await open();
   assert(await check("Reports").isDisabled());
   assert(await check("Web server").isDisabled());
+  for (const name of ["Incomplete", "Needs gateway", "Invalid port"]) assert(await check(name).isDisabled());
+  await page.getByText("Username required", {exact:true}).waitFor();
+  assert(await button("Use Incomplete in form").isEnabled());
+  const all = page.getByRole("checkbox", {name:/Select available hosts/});
+  await all.check();
+  assert(await button("Import selected (3)").isEnabled());
+  assert.deepEqual(await page.evaluate(()=>window.imported), []);
+  await all.uncheck();
   await button("Use Web server in form").click();
   await button("Cancel").click();
   await button("Back").click();

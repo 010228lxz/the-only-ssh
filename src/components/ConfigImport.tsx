@@ -25,13 +25,23 @@ function resolve(e: SshConfigEntry, hosts: Host[], group: string) {
   return { ...hostFromConfig(e, group), jump_ids: ids };
 }
 
+function fieldIssue(entry: SshConfigEntry) {
+  if (!entry.host_name.trim()) return "Address required";
+  if (!entry.user?.trim()) return "Username required";
+  if (!Number.isInteger(entry.port) || entry.port < 1 || entry.port > 65535) return "Invalid port";
+  if (entry.identity_file != null && !entry.identity_file.trim()) return "Key path required";
+  return null;
+}
+
 // Preview dependencies in save order. Temporary IDs never leave this function.
 function plan(entries: SshConfigEntry[], hosts: Host[], group: string) {
   const available = [...hosts];
   const identities = new Set(hosts.map(hostIdentity));
   const ready: SshConfigEntry[] = [];
   const existing = new Set<SshConfigEntry>();
-  let pending = entries;
+  // Invalid profiles cannot serve as gateways for other entries.
+  const blocked = new Set(entries.filter(fieldIssue));
+  let pending = entries.filter(entry => !blocked.has(entry));
   while (pending.length) {
     const deferred: SshConfigEntry[] = [];
     for (const entry of pending) {
@@ -47,7 +57,8 @@ function plan(entries: SshConfigEntry[], hosts: Host[], group: string) {
     if (deferred.length === pending.length) break;
     pending = deferred;
   }
-  return { ready, existing, blocked: new Set(pending) };
+  for (const entry of pending) blocked.add(entry);
+  return { ready, existing, blocked };
 }
 
 type Props = {
@@ -115,7 +126,6 @@ export function ConfigImport({ entries, warnings, back, pick, dirty }: Props) {
         setProgress(`Importing ${added + 1} of ${batch.ready.length}…`);
         const current = useStore.getState().hosts;
         const profile = resolve(e, current, group);
-        if (profile && !profile.username.trim()) throw new Error("Choose Use in form to specify a username for "+e.alias+".");
         if (!profile) throw new Error(`Check the jump host for ${e.alias}.`);
         if (current.some(h => hostIdentity(h) === hostIdentity(profile))) continue;
         const saved=await saveHost(profile);
@@ -159,15 +169,16 @@ export function ConfigImport({ entries, warnings, back, pick, dirty }: Props) {
           const blocked = all.blocked.has(e);
           const duplicate = all.existing.has(e);
           const profile = resolve(e, hosts, group);
-          const address = `${e.user ?? "Username required"}@${e.host_name}${e.port === 22 ? "" : ":" + e.port}`;
+          const issue = fieldIssue(e);
+          const address = `${e.user?.trim() ? e.user + "@" : ""}${e.host_name}${e.port === 22 ? "" : ":" + e.port}`;
           return <div className="config-row" key={e.alias}>
             <label>
               <input type="checkbox" aria-label={e.alias} disabled={busy || blocked || duplicate}
                 checked={!duplicate && !blocked && selected.has(e)} onChange={event => toggle([e], event.target.checked)}/>
               <span><strong title={e.alias}>{e.alias}</strong><small title={address}>{address}</small></span>
             </label>
-            {blocked ? <span className="config-issue">Check jump host · {e.proxy_jump}</span> : <>
-              <small>{addedEntries.has(e) ? "Imported" : duplicate ? "Duplicate" : e.identity_file ? "Private key" : "Password"}</small>
+            {blocked && !issue ? <span className="config-issue">Check jump host · {e.proxy_jump}</span> : <>
+              {issue ? <span className="config-issue">{issue}</span> : <small>{addedEntries.has(e) ? "Imported" : duplicate ? "Duplicate" : e.identity_file ? "Private key" : "Password"}</small>}
               {profile ? <AppButton quiet className="config-use" aria-label={"Use " + e.alias + " in form"} disabled={busy}
                 onClick={() => dirty ? setReplace(e) : pick(profile)}>Use in form <ChevronRight size={14}/></AppButton>
                 : <small className="config-issue">Requires {e.proxy_jump}</small>}
