@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/010228lxz/the-only-ssh/security/advisories/new
+    about: Share a security concern with the maintainers in private.

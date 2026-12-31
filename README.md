@@ -1,5 +1,7 @@
 # The Only SSH
 
+[Website and demo](https://010228lxz.github.io/the-only-ssh/) · [Public beta](docs/release-0.9.5.md) · [Changelog](https://010228lxz.github.io/the-only-ssh/changelog.html) · [Privacy](https://010228lxz.github.io/the-only-ssh/privacy.html) · [Feedback](https://github.com/010228lxz/the-only-ssh/issues/new)
+
 **The Only SSH** is an improved fork of [LinuxSSH](https://github.com/majorOUC/LinuxSSH), originally created by [wangmengzhe (majorOUC)](https://github.com/majorOUC) and released under the [MIT License](LICENSE).
 
 This independently maintained desktop client for **macOS and Windows** combines local shells, SSH terminals, port forwarding and a remote file editor. Save split layouts as workspaces, reuse command snippets and manage services from the same window.
