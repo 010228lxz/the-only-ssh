@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -14,6 +14,29 @@ use std::{
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LocalAction {
+    Stat {
+        path: PathBuf,
+    },
+    Read {
+        path: PathBuf,
+    },
+    Save {
+        path: PathBuf,
+        revision: String,
+        content: String,
+    },
+    Rename {
+        path: PathBuf,
+        name: String,
+    },
+    Chmod {
+        path: PathBuf,
+        mode: u32,
+        expected: u32,
+    },
+    Mkdir {
+        path: PathBuf,
+    },
     List {
         path: String,
     },
@@ -37,6 +60,71 @@ fn modified(meta: &fs::Metadata) -> Option<u64> {
         .duration_since(UNIX_EPOCH)
         .ok()
         .map(|t| t.as_secs())
+}
+
+fn mode(meta: &fs::Metadata) -> Option<u32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        Some(meta.permissions().mode())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        None
+    }
+}
+fn metadata(path: &Path) -> AppResult<fs::Metadata> {
+    let meta = fs::symlink_metadata(path)?;
+    if !path.is_absolute()
+        || path.file_name().is_none()
+        || (!meta.is_file() && !meta.is_dir())
+        || path.canonicalize()? != path
+    {
+        return Err("Expected a regular file or folder without symbolic links".into());
+    }
+    Ok(meta)
+}
+fn text(path: &Path) -> AppResult<Value> {
+    let meta = metadata(path)?;
+    if !meta.is_file() || meta.len() > 1048576 {
+        return Err("Select a file up to 1 MiB".into());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(1048577)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != meta.len() {
+        return Err("File changed while reading".into());
+    }
+    if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
+        return Ok(json!({"binary":true}));
+    }
+    let revision = format!(
+        "{:?}:{:?}:{}",
+        mode(&meta),
+        meta.modified().ok(),
+        base64::engine::general_purpose::STANDARD.encode(Sha256::digest(&bytes))
+    );
+    Ok(json!({"content":String::from_utf8_lossy(&bytes),"revision":revision}))
+}
+pub(crate) fn rename(path: &Path, name: &str) -> AppResult<Value> {
+    metadata(path)?;
+    crate::ssh::check_local_component(name)?;
+    let to = path.with_file_name(name);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use rustix::fs::{renameat_with, RenameFlags, CWD};
+        renameat_with(CWD, path, CWD, &to, RenameFlags::NOREPLACE).map_err(std::io::Error::from)?;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        if to.try_exists()? {
+            return Err("Destination already exists".into());
+        }
+        fs::rename(path, &to)?;
+    }
+    Ok(Value::Null)
 }
 
 fn list(path: &str) -> AppResult<Value> {
@@ -65,7 +153,7 @@ fn list(path: &str) -> AppResult<Value> {
             continue;
         }
         entries.push(json!({"name": name, "path":item.path(), "size":meta.len(),
-            "mtime":modified(&meta).unwrap_or(0), "is_dir":meta.is_dir(),"is_symlink":meta.is_symlink()}));
+            "perm":mode(&meta),"mtime":modified(&meta).unwrap_or(0), "is_dir":meta.is_dir(),"is_symlink":meta.is_symlink()}));
     }
     Ok(json!({"path":dir,"parent":dir.parent(),"entries":entries,"skipped":skipped}))
 }
@@ -101,6 +189,71 @@ fn checked(path: &Path, directory: bool, size: u64, mtime: u64) -> AppResult<()>
 fn run(action: LocalAction) -> AppResult<Value> {
     match action {
         LocalAction::List { path } => list(&path),
+        LocalAction::Stat { path } => {
+            let meta = match fs::symlink_metadata(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Null),
+                r => r?,
+            };
+            Ok(
+                json!({"size":meta.len(),"mtime":modified(&meta).unwrap_or(0),"is_dir":meta.is_dir(),"is_symlink":meta.is_symlink(),"perm":mode(&meta)}),
+            )
+        }
+        LocalAction::Read { path } => text(&path),
+        LocalAction::Save {
+            path,
+            revision,
+            content,
+        } => {
+            if content.len() > 1048576 || content.contains('\0') {
+                return Err("Only UTF-8 text up to 1 MiB can be saved".into());
+            }
+            let meta = metadata(&path)?;
+            let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid file")?)?;
+            tmp.write_all(content.as_bytes())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                tmp.as_file().set_permissions(fs::Permissions::from_mode(
+                    meta.permissions().mode() & 0o777,
+                ))?;
+            }
+            #[cfg(not(unix))]
+            tmp.as_file().set_permissions(meta.permissions())?;
+            tmp.as_file().sync_all()?;
+            if text(&path)?["revision"].as_str() != Some(&revision) {
+                return Err("Local file changed. Reopen the comparison.".into());
+            }
+            tmp.persist(&path).map_err(|e| e.error)?;
+            text(&path)
+        }
+        LocalAction::Rename { path, name } => rename(&path, &name),
+        LocalAction::Mkdir { path } => {
+            let parent = path.parent().ok_or("Invalid folder")?;
+            if !path.is_absolute() || parent.canonicalize()? != parent {
+                return Err("Destination folder changed".into());
+            }
+            fs::create_dir(path)?;
+            Ok(Value::Null)
+        }
+        LocalAction::Chmod {
+            path,
+            mode: bits,
+            expected,
+        } => {
+            if bits > 0o7777 || mode(&metadata(&path)?) != Some(expected) {
+                return Err("Invalid or changed permissions".into());
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(path, fs::Permissions::from_mode(bits))?;
+                Ok(Value::Null)
+            }
+            #[cfg(not(unix))]
+            {
+                Err("POSIX permissions unavailable".into())
+            }
+        }
         LocalAction::Check {
             path,
             offset,
@@ -141,6 +294,34 @@ pub async fn local_pane(window: tauri::Window, action: LocalAction) -> AppResult
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn guarded_save_and_rename() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        let path = dir.join("text");
+        fs::write(&path, b"before").unwrap();
+        let revision = text(&path).unwrap()["revision"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let save = || {
+            run(LocalAction::Save {
+                path: path.clone(),
+                revision: revision.clone(),
+                content: "after".into(),
+            })
+        };
+        assert_eq!(save().unwrap()["content"], "after");
+        assert!(save().is_err());
+        fs::write(dir.join("taken"), b"keep").unwrap();
+        assert!(rename(&path, "taken").is_err());
+        assert_eq!(fs::read(dir.join("taken")).unwrap(), b"keep");
+        assert!(rename(&path, "../bad").is_err());
+        rename(&path, "new").unwrap();
+        assert_eq!(fs::read(dir.join("new")).unwrap(), b"after");
+        fs::write(&path, b"binary\0data").unwrap();
+        assert_eq!(text(&path).unwrap()["binary"], true);
+    }
     #[test]
     fn move_checks_contents_and_preserves_changed_items() {
         let dir = tempfile::tempdir().unwrap();

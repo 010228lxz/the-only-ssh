@@ -258,7 +258,26 @@ pub enum ConflictPolicy {
     Skip,
 }
 
+#[derive(Clone, Deserialize)]
+pub struct RelayFile {
+    pub path: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
 pub enum Cmd {
+    Relay {
+        source: Sender<Cmd>,
+        file: RelayFile,
+        remote: String,
+        task_id: String,
+        policy: ConflictPolicy,
+    },
+    RelayRead {
+        file: RelayFile,
+        offset: u64,
+        reply: Sender<AppResult<(Vec<u8>, u32)>>,
+    },
     Stream {
         id: String,
         action: StreamAction,

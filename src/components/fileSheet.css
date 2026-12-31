@@ -1,0 +1,176 @@
+.modal.fs-sheet {
+  width: min(1060px, 94vw);
+  height: min(740px, 90vh);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  font-size: 14px;
+  outline: none;
+  overflow: hidden;
+}
+.fs-sheet h2 {
+  font-size: 21px;
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+.fs-sheet :is(small, p) {
+  display: block;
+  color: var(--text-2);
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.fs-sheet strong,
+.fs-sheet small,
+.fs-sheet button {
+  overflow-wrap: anywhere;
+}
+.fs-sheet .fs-bar,
+.fs-sheet label,
+.fs-sheet button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fs-sheet .fs-bar {
+  flex-wrap: wrap;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.fs-sheet .spacer {
+  flex: 1;
+  min-width: 0;
+}
+.fs-sheet :is(button, input:not([type="checkbox"]), select) {
+  font: inherit;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+  border-radius: 10px;
+  max-width: 100%;
+}
+.fs-sheet button {
+  border-color: transparent;
+  cursor: pointer;
+  background: var(--raised);
+  font-size: 13px;
+  font-weight: 500;
+}
+.fs-sheet button:hover:enabled {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fs-sheet button.primary {
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+}
+.fs-sheet button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.fs-sheet input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+.fs-sheet .danger {
+  color: var(--danger, #d45243);
+}
+.fs-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fs-sheet .fs-pair > div {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  border-radius: 13px;
+}
+.fs-sheet .fs-pair small {
+  font-size: 12px;
+}
+.fs-scroll,
+.fs-members {
+  min-height: 0;
+  flex: 1;
+}
+.fs-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fs-sheet table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.fs-sheet th {
+  background: var(--raised);
+  font-size: 12px;
+  position: sticky;
+  top: 0;
+}
+.fs-sheet :is(td, th) {
+  padding: 9px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.fs-sheet td:first-child {
+  width: 30%;
+  font-weight: 500;
+}
+.fs-sheet td svg {
+  vertical-align: middle;
+  color: var(--text-2);
+}
+.fs-sheet td:last-child {
+  min-width: 135px;
+}
+.fs-sheet tr[data-selected="true"] {
+  background: var(--accent-soft);
+}
+.fs-sheet td button {
+  margin-top: 4px;
+  white-space: nowrap;
+}
+.fs-members .fs-bar {
+  margin: 3px 0;
+}
+.fs-members .fs-bar button {
+  text-align: left;
+  justify-content: flex-start;
+  background: transparent;
+}
+.fs-members pre {
+  font: 13px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.draft-comparison mark,
+.git-columns mark {
+  color: inherit;
+  background: rgba(240, 171, 28, 0.34);
+  border-radius: 3px;
+}
+.dual-files .dual-actions {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.dual-files .pane-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.modal.fs-sheet[aria-label="Item properties"] {
+  height: auto;
+  width: min(560px, 94vw);
+}

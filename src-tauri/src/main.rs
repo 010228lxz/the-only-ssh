@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod archives;
 mod error;
 mod events;
 mod fsutil;
@@ -458,6 +459,39 @@ async fn sftp_download(
 }
 
 #[tauri::command]
+async fn sftp_relay(
+    state: State<'_, AppState>,
+    source_id: String,
+    session_id: String,
+    file: ssh::RelayFile,
+    remote: String,
+    policy: ConflictPolicy,
+) -> AppResult<String> {
+    if source_id == session_id
+        || !matches!(
+            policy,
+            ConflictPolicy::Strict | ConflictPolicy::Overwrite | ConflictPolicy::Skip
+        )
+    {
+        return Err("Choose two connected servers and a copy policy".into());
+    }
+    let source = tx_for(&state, &source_id)?;
+    let task_id = uuid::Uuid::new_v4().to_string();
+    send(
+        &state,
+        &session_id,
+        Cmd::Relay {
+            source,
+            file,
+            remote,
+            task_id: task_id.clone(),
+            policy,
+        },
+    )?;
+    Ok(task_id)
+}
+
+#[tauri::command]
 async fn sftp_upload(
     state: State<'_, AppState>,
     session_id: String,
@@ -609,6 +643,7 @@ fn main() {
             sftp_mkdir,
             sftp_remove,
             sftp_download,
+            sftp_relay,
             sftp_upload,
             local_path_info,
             panes::local_pane,

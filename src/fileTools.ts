@@ -15,13 +15,14 @@ type Remote = MoveAction | {kind:"accounts"} | { path: string } & (
   | { kind: "attributes"; mode: number; uid?: number; gid?: number; expected:[number,number,number] }
 );
 export type Stage = { id: string; paths: string[] };
-export type ReadResult = { content?: string; image?: string; revision?: string; truncated?: boolean };
+export type ReadResult = { binary?: boolean; warning?:string; content?: string; image?: string; revision?: string; truncated?: boolean };
 export const fileAction = <T = void>(sessionId: string, action: Remote) =>
   invoke<T>("file_action", { sessionId, action });
 export const localFiles = <T = void>(
   action:
     | { kind: "prepare"; names: string[] }
-    | { kind: "release" | "extract" | "zip"; id: string }
+    | { kind: "release" | "extract" | "zip" | "tar"; id: string }
+    | { kind:"archive";id:string;action:{op:"browse";local?:string}|{op:"preview";entry:string}|{op:"export";entries:string[];local?:string}}
     | { kind: "launch"; id: string; editor: string; extension: string; content: string }
     | { kind: "poll"; id: string; extension: string }
     | { kind: "compare"; dir: string },
@@ -82,10 +83,10 @@ export async function finish(task: Promise<string>, allowSkips = false) {
 }
 
 export async function stageFiles(
-  source: { sid: string; entries: Pick<FileEntry, "name" | "path" | "is_symlink">[] },
+  source: { sid: string; entries: Pick<FileEntry, "name" | "path" | "is_symlink" | "is_dir" | "size" | "mtime">[] },
   destination: string,
   folder: string,
-  op: "copy" | "duplicate" | "zip" | "extract",
+  op: "copy" | "duplicate" | "zip" | "tar" | "extract",
   policy: "strict" | "overwrite" | "skip" = "strict",
 ) {
   const items = source.entries;
@@ -94,8 +95,8 @@ export async function stageFiles(
   const names = items.map((f) => f.name);
   const base = names.length === 1 ? names[0] : "Archive";
   const targets =
-    op === "zip"
-      ? [base + ".zip"]
+    op === "zip" || op==="tar"
+      ? [base + "."+op]
       : op === "extract"
         ? [base.replace(/\.zip$/i, "") || "Extracted"]
         : names.map((name) => (op === "duplicate" ? name.replace(/(\.[^.]+)?$/, " copy$1") : name));
@@ -103,12 +104,20 @@ export async function stageFiles(
   const paths = targets.map((name) => joinRemote(folder, name));
   if (policy === "strict" && (await api.sftpStat(destination, paths)).some(Boolean))
     throw new Error("An item with this name already exists in the destination");
+  if (op==="copy" && source.sid!==destination && items.every(f=>!f.is_dir)) {
+    for(const [i,file] of items.entries()){
+      const {path,size,mtime}=file;
+      await finish(invoke<string>("sftp_relay", {sourceId:source.sid,sessionId:destination,
+        file:{path,size,mtime},remote:paths[i],policy}),policy==="skip");
+    }
+    return;
+  }
   const { id, paths: local } = await localFiles<Stage>({ kind: "prepare", names });
   try {
     for (const [i, f] of items.entries()) {
       await finish(api.sftpDownload(source.sid, f.path, local[i], "strict"));
     }
-    const output = op === "zip" || op === "extract" ? [await localFiles<string>({ kind: op, id })] : local;
+    const output = op === "zip" || op==="tar" || op === "extract" ? [await localFiles<string>({ kind: op, id })] : local;
     for (const [i, path] of output.entries()) {
       await finish(api.sftpUpload(destination, path, paths[i], policy), policy === "skip");
     }

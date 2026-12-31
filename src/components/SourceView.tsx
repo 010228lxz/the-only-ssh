@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import hljs from "highlight.js/lib/core";
 import python from "highlight.js/lib/languages/python";
 import javascript from "highlight.js/lib/languages/javascript";
@@ -33,26 +33,45 @@ for (const [name, grammar] of Object.entries({
 }
 hljs.registerAliases(["conf", "env", "cfg"], { languageName: "ini" });
 
+export function highlightSource(source: string, extension: string) {
+  if (source.length > 65536 || !hljs.getLanguage(extension)) return null;
+  // Only highlight.js output enters the HTML sink. Markdown and HTML are source text.
+  return hljs.highlight(source, { language: extension, ignoreIllegals: true }).value;
+}
+
 export default function SourceView({
   text,
   extension,
   change,
   tail,
+  label = "Edit remote file",
+  disabled,
+  autoFocus = true,
+  initialOffset,
 }: {
   text: string;
   extension: string;
   change?: (value: string) => void;
   tail: boolean;
+  label?: string;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  initialOffset?: number;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const code = useRef<HTMLPreElement>(null);
   const gutter = useRef<HTMLPreElement>(null);
   const source = text.replace(/\r\n?/g, "\n");
-  const highlighted = useMemo(() => {
-    if (source.length > 65536 || !hljs.getLanguage(extension)) return null;
-    // Only highlight.js output enters the HTML sink. Markdown and HTML are source text.
-    return hljs.highlight(source + "\n", { language: extension, ignoreIllegals: true }).value;
-  }, [source, extension]);
+  const highlighted = useMemo(() => highlightSource(source + "\n", extension), [source, extension]);
+  useLayoutEffect(() => {
+    const input = scroll.current?.querySelector("textarea");
+    if (!input || !initialOffset) return;
+    // Enter edit mode at the selected change. Textarea offsets always use LF.
+    const before = text.slice(0, initialOffset).replace(/\r\n?/g, "\n");
+    input.setSelectionRange(before.length, before.length);
+    const line = before.match(/\n/g)?.length ?? 0;
+    input.scrollTop = line * parseFloat(getComputedStyle(input).lineHeight) - input.clientHeight / 2;
+  }, []);
   useEffect(() => {
     if (tail && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [tail, source]);
@@ -76,8 +95,9 @@ export default function SourceView({
       )}
       {change && (
         <textarea
-          autoFocus
-          aria-label="Edit remote file"
+          autoFocus={autoFocus}
+          disabled={disabled}
+          aria-label={label}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -86,7 +106,8 @@ export default function SourceView({
           onScroll={(e) => {
             if (code.current)
               code.current.style.transform = `translate(${-e.currentTarget.scrollLeft}px,${-e.currentTarget.scrollTop}px)`;
-            if (gutter.current) gutter.current.style.transform = `translateY(${-e.currentTarget.scrollTop}px)`;
+            if (gutter.current)
+              gutter.current.style.transform = `translateY(${-e.currentTarget.scrollTop}px)`;
           }}
           onChange={(e) => change(e.target.value)}
         />

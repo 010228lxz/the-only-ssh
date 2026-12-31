@@ -1,6 +1,6 @@
 [package]
 name = "the-only-ssh"
-version = "0.8.0"
+version = "0.8.1"
 description = "The Only SSH, a desktop SSH and SFTP client for macOS and Windows"
 edition = "2021"
 
@@ -27,6 +27,10 @@ tempfile = "3"
 openssl = "0.10.83"
 semver = "1"
 zip = { version = "9.10", default-features = false, features = ["deflate"] }
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+bzip2 = "0.6"
+xz2 = { version = "0.1", features = ["static"] }
 portable-pty = "0.9"
 tauri-plugin-notification = "2"
 
@@ -50,3 +54,6 @@ ssh2 = "0.9"
 [profile.release]
 lto = true
 strip = true
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+rustix = { version = "1", features = ["fs"] }

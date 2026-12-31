@@ -113,7 +113,7 @@ export async function files(page) {
   await page.waitForFunction(() =>
     window.calls.some(
       (c) =>
-        c.cmd === "sftp_upload" && c.policy === "strict" && c.sessionId !== "demo" && c.remote.endsWith("/app.py"),
+        c.cmd === "sftp_relay" && c.policy === "strict" && c.sourceId === "demo" && c.sessionId !== "demo" && c.remote.endsWith("/app.py"),
     ),
   );
   await page.locator(".tb-tab.active .tb-tab-close").click();

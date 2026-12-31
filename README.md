@@ -239,11 +239,40 @@ Double-click a folder or enter its absolute path. Each pane has its own selectio
 | F5 or drag across | Copy the selection into the folder shown on the opposite side |
 | F6 | Review the destination and confirm the move |
 
-For copies, choose whether to overwrite or skip matching files when merging folders. Moves require unused destination names. Within one SSH session a move uses a server rename. Between sessions, transfers use private temporary storage on this computer, so leave enough free space for the largest selected file or folder. Use **Transfers** for progress and cancellation.
+For copies, choose whether to overwrite or skip matching files when merging folders. Moves require unused destination names. Within one SSH session a move uses a server rename. Between sessions, regular files stream through this computer in chunks of up to 1 MiB without a local disk copy. Folder copies use private temporary storage, so leave space for the selected folders. Use **Transfers** for progress and cancellation.
 
 Moves between filesystems compare the copies in 1 MiB chunks before removing originals. **Keep originals** stops verification. Failed, skipped or cancelled copies leave originals in place. Cleanup removes files individually and only removes empty folders. An interruption during cleanup can leave some originals alongside the copies. Avoid changing either folder while a move runs.
 
 Choose **Single pane** to return to the original browser and its editor.
+
+### Compare files and folders
+
+In **Dual pane**, select one regular file on each side and choose **Compare files**. The two views scroll together vertically. Blue marks edits, green marks additions on the right and red marks removals from the left. Striped areas keep the next matching lines aligned.
+
+- Press **F7** for the next change or **Shift+F7** for the previous one. Click a colored mark on the right edge to jump to that change. **Collapse unchanged lines** shortens long sections of matching text. **Ignore whitespace** affects matching only.
+- The center arrows copy a change toward the side they point to. **Undo last merge** reverses the latest copy before you edit or save that side. Choose **Edit both sides** to type at the current change, then **Show changes** to compare again.
+- Each side has its own Save button and revision check. A dot beside a file name means it has unsaved edits. Text editing is limited to UTF-8 files up to 1 MiB. Binary and larger files get a size and SHA-256 chunk comparison.
+
+Choose **Compare folders** to walk both pane roots. In the single-pane file menu, **Compare and Sync…** opens the same view with a local folder on the left. **Compare Local Folder…** remains available for a quick top-level check.
+
+- Paths on the same row refer to corresponding items. A striped cell means the item is missing on that side. Click **Different** or double-click a paired file row to open the file comparison. Saving a file clears the old scan and its pending sync selections.
+- The initial scan compares type, size and modification time. Matching metadata can hide edits. Enable **Compare contents** and scan again to check equal-size files by SHA-256 chunks. This can take time on a slow connection.
+- Enter comma-separated ignore patterns such as `.git, node_modules, *.log`. Patterns match names or relative paths. A star matches any run of characters and a question mark matches one character. Hidden entries are included unless excluded. Links are skipped. Uncheck **Only differences** to browse the tree.
+- Scans stop at 10,000 paths or 64 folder levels. Choose smaller roots or add exclusions if a scan exceeds these limits. An incomplete scan cannot create a sync plan.
+
+### Review synchronization
+
+1. Select an action beside a difference. **Copy →** uses the left item as the source. **Copy ←** uses the right item. A folder action includes its scanned children. **Copy filtered** selects eligible rows in the filtered list. Selections remain when the filter changes. Type mismatches require manual review.
+2. Choose **Review sync**. Check the roots, relative paths, destination sides, overwrites, new folders, bytes to copy and any deletions. The review includes missing parent folders. **Back** lets you change the plan without writing files.
+3. Confirm permanent deletions separately and choose **Apply plan**. The app checks selected files against their reviewed contents before writing and again as it works. It removes only explicitly planned entries and deletes directories only when empty. A change, error or cancellation can stop the plan after earlier actions have completed. Use **Transfers** to cancel an active file transfer. Scan again before retrying.
+
+### Browse archives
+
+Double-click a ZIP, TAR, TAR.GZ, TGZ, TAR.BZ2, TAR.XZ or GZ file or choose **Browse archive**. A remote archive downloads first. The app expands it in private temporary storage on this computer and removes that storage when you close the browser. Allow space for the archive, expanded contents and any extraction in progress.
+
+Use the breadcrumb buttons to move between folders. Click a file name to preview up to 64 KiB of text. Check individual entries or folders and choose **Extract selected…**, or use **Extract all…**. Choose a parent folder and a new folder name on the same computer or server as the archive. Extraction preserves relative paths and refuses to overwrite an existing destination. Plain gzip opens as a single file.
+
+Browsing limits include 512 MiB of input and expanded file data, 10,000 entries and a 200-to-1 expansion ratio. Unsafe paths, links, and archives exceeding the limits are rejected.
 
 ### Quick Look and editing
 
@@ -266,8 +295,8 @@ Search runs at reduced priority using `find` for names and `rg` or `grep` for co
 ### Folder navigation and transfers
 
 - Enable **Follow Shell** to follow directory changes reported by the focused shell through OSC 7. For other shells, use the breadcrumb menu’s **Go to Folder**. **Insert cd in Terminal** pastes a quoted command for review. Press Enter to run it. Use the same menu to bookmark a directory for this host.
-- **Copy to Server** copies to the displayed folder of another connected session through a temporary local directory. Make sure there is enough free disk space. Copies and duplicates preserve ordinary read, write and execute permissions for files and folders when reported by the source. They omit setuid, setgid and sticky bits. Copies and ZIP operations stop on existing destinations. Multi-item operations can leave already completed items in place.
-- **Compress to ZIP** and **Extract ZIP** use local staging and upload the result. Extraction rejects symlinks and unsafe names and allows up to 10,000 entries and 512 MiB of expanded data.
+- **Copy to Server** copies to the displayed folder of another connected session. File-only selections stream between sessions. Selections that include a folder use a private temporary directory on this computer. Copies and duplicates preserve ordinary read, write and execute permissions for files and folders when reported by the source. They omit setuid, setgid and sticky bits. Copies and ZIP operations stop on existing destinations. Multi-item operations can leave already completed items in place.
+- **Compress to ZIP**, **Compress to TAR** and **Extract ZIP** use local staging and upload the result. Extraction rejects symlinks and unsafe names and allows up to 10,000 entries and 512 MiB of expanded data.
 - **Resume Download** appends to an existing partial local file that you select. The Only SSH compares the first and last 64 KiB of the partial file with the corresponding remote bytes. Only resume a trusted partial copy. The middle of the existing data is unchecked. Standard cancelled downloads remove their temporary files.
 - **Compare Local Folder** lists differences in names, types, sizes and modification times at the top level. It does not compare file contents or change either folder.
 

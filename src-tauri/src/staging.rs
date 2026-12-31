@@ -77,6 +77,13 @@ pub enum Operation {
     Release {
         id: String,
     },
+    Archive {
+        id: String,
+        action: crate::archives::Action,
+    },
+    Tar {
+        id: String,
+    },
     Zip {
         id: String,
     },
@@ -138,7 +145,7 @@ fn compress(input: &Path, output: &Path) -> AppResult<()> {
     Ok(())
 }
 
-fn extract(input: &Path, output: &Path) -> AppResult<()> {
+pub(crate) fn extract(input: &Path, output: &Path) -> AppResult<()> {
     let mut zip = ZipArchive::new(File::open(input)?).map_err(zip_error)?;
     if zip.len() > 10000 {
         return Err("ZIP exceeds 10,000 entries".into());
@@ -164,6 +171,9 @@ fn extract(input: &Path, output: &Path) -> AppResult<()> {
         if item.is_dir() {
             fs::create_dir_all(target)?;
             continue;
+        }
+        if item.size() > item.compressed_size().saturating_mul(200) {
+            return Err("ZIP compression ratio exceeds 200 to 1".into());
         }
         if item.size() > limit {
             return Err("ZIP exceeds 512 MiB expanded".into());
@@ -290,6 +300,25 @@ pub async fn local_files(
         Operation::Release { id } => {
             state.0.lock().unwrap().remove(&id);
             Ok(Value::Null)
+        }
+        Operation::Archive { id, action } => {
+            let stage = get(&id)?;
+            tauri::async_runtime::spawn_blocking(move || crate::archives::run(stage.path(), action))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        Operation::Tar { id } => {
+            let stage = get(&id)?;
+            tauri::async_runtime::spawn_blocking(move || -> AppResult<Value> {
+                let output = stage.path().join("result");
+                let mut builder = tar::Builder::new(File::create_new(&output)?);
+                builder.follow_symlinks(false);
+                builder.append_dir_all(".", stage.path().join("input"))?;
+                builder.finish()?;
+                Ok(json!(output))
+            })
+            .await
+            .map_err(|e| e.to_string())?
         }
         Operation::Zip { id } | Operation::Extract { id } => {
             let dir = get(&id)?;

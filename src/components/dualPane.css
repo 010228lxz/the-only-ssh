@@ -65,3 +65,14 @@
   .dual-files .pane-list th { height: 26px; }
   .dual-grid footer { display: none; }
 }
+.dual-files .compare-action:enabled { color: var(--sky); }
+@container (max-width: 840px) {
+  .dual-files .compare-action span { display: none; }
+  .dual-files .compare-action { padding-inline: 8px; }
+}
+.dual-files .dual-actions > span { container-type: inline-size; }
+@container (max-width: 120px) { .dual-files .pane-tip { display: none; } }
+.dual-grid section[data-destination] .pane-toolbar form::before {
+  content: "To"; color: var(--accent); font-size: 12px; font-weight: 600;
+}
+.dual-grid section[data-destination] .pane-toolbar input { border-color: var(--accent); }

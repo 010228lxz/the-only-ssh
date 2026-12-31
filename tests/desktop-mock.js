@@ -119,6 +119,7 @@ mockIPC((cmd, args) => {
       return null;
     }
     case "plugin:dialog|open": return "/example";
+    case "sftp_relay":
     case "sftp_download":
     case "sftp_upload": {
       if(args.policy!=="strict") return cmd;

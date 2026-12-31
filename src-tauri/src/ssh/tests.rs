@@ -2503,3 +2503,48 @@ fn isolated_ssh_agent_login() {
         .unwrap();
     c.close_and_wait();
 }
+
+#[test]
+fn relay_regular_file_across_two_sessions() {
+    let server = sshd_or_skip!(ServerOptions::default());
+    let (_kd, known) = trusted_known(&server);
+    let a = server.quick(&known);
+    let b = server.quick(&known);
+    let (_dir, root) = work_dir();
+    let src = root.join("original");
+    let dst = root.join("copy");
+    let bytes = vec![81; 1024 * 1024 + 123];
+    fs::write(&src, &bytes).unwrap();
+    let meta = src.metadata().unwrap();
+    let relay = |size, policy| {
+        let task_id = uuid::Uuid::new_v4().to_string();
+        b.tx()
+            .send(Cmd::Relay {
+                source: a.tx().clone(),
+                file: RelayFile {
+                    path: src.to_str().unwrap().into(),
+                    size,
+                    mtime: meta
+                        .modified()
+                        .unwrap()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_secs(),
+                },
+                remote: dst.to_str().unwrap().into(),
+                task_id: task_id.clone(),
+                policy,
+            })
+            .unwrap();
+        b.finish(&task_id)
+    };
+    let result = relay(meta.len(), ConflictPolicy::Strict);
+    assert!(result["error"].is_null(), "{result}");
+    assert_eq!(result["total"], meta.len());
+    assert_eq!(fs::read(&dst).unwrap(), bytes);
+    fs::write(&dst, b"keep").unwrap();
+    assert!(!relay(meta.len() + 1, ConflictPolicy::Overwrite)["error"].is_null());
+    assert_eq!(fs::read(&dst).unwrap(), b"keep");
+    a.close_and_wait();
+    b.close_and_wait();
+}

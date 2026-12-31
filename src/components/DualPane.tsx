@@ -1,8 +1,18 @@
+import PaneProperties from "./PaneProperties";
+import { ArchiveBrowser, archiveFile, type Archive } from "./ArchiveBrowser";
+import CompareFiles from "./CompareFiles";
+import FolderCompare from "./FolderCompare";
+import type { End, Pair } from "../compare";
+import type { Location } from "../paneFiles";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Columns2,
+  Info,
+  GitCompare,
+  FileDiff,
+  FileArchive,
   File,
   Folder,
   Link2,
@@ -15,7 +25,7 @@ import { useFileLibrary } from "../fileTools";
 import { useStore } from "../store";
 import { fmtSize, fmtTime } from "../util";
 import { errorMessage } from "../errors";
-import { transferItems, type Item } from "../paneFiles";
+import { label, transferItems, type Item } from "../paneFiles";
 import { startUploads } from "./fileUploads";
 import { AppButton } from "./AppButton";
 import type { Ask } from "./ConflictDialog";
@@ -34,7 +44,15 @@ type Drag = {
   active: boolean;
 };
 
-function PaneList({ pane, begin }: { pane: Pane; begin: (e: React.PointerEvent, f: Item) => void }) {
+function PaneList({
+  pane,
+  begin,
+  archive,
+}: {
+  archive: (item: Item) => void;
+  pane: Pane;
+  begin: (e: React.PointerEvent, f: Item) => void;
+}) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
@@ -49,6 +67,7 @@ function PaneList({ pane, begin }: { pane: Pane; begin: (e: React.PointerEvent, 
         const item = pane.chosen[pane.chosen.length - 1];
         if (!pane.ready) return;
         if (e.key === "Enter" && item?.is_dir && !item.is_symlink) void pane.load(item.path);
+        else if (e.key === "Enter" && item && archiveFile(item)) archive(item);
         else if (e.key === "Backspace" && pane.listing?.parent) void pane.load(pane.listing.parent);
         else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a")
           pane.select(pane.rows.map((f) => f.path));
@@ -97,6 +116,7 @@ function PaneList({ pane, begin }: { pane: Pane; begin: (e: React.PointerEvent, 
                 onClick={(e) => pane.choose(f, e)}
                 onDoubleClick={() => {
                   if (f.is_dir && !f.is_symlink) void pane.load(f.path);
+                  else if (archiveFile(f)) archive(f);
                 }}
               >
                 <td>
@@ -127,6 +147,22 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
   const drag = useRef<Drag | null>(null);
   const running = useRef<AbortController | null>(null);
   const active = panes[side];
+  const target = panes[1 - side];
+  const destination = `${side ? "Left" : "Right"} · ${label(target.source)} · ${target.path}`;
+  const [folders, compareFolders] = useState<Pair<Location>>();
+  const [files, compareFiles] = useState<Pair<End>>();
+  const [properties, info] = useState<End>();
+  const [archive, browse] = useState<Archive>();
+  const locationOf = (p: Pane) => ({ source: p.source, path: p.path });
+  const pair = panes.every((p) => p.chosen.length === 1 && !p.chosen[0].is_dir && !p.chosen[0].is_symlink);
+  function refresh() {
+    for (const pane of latest.current) {
+      if (pane.connected) void pane.refresh();
+      const state = useStore.getState();
+      if (pane.source && state.files[pane.source]?.path === pane.path)
+        void state.listFiles(pane.source, pane.path, "refresh");
+    }
+  }
   useEffect(() => {
     if (!visible) return;
     const fileCommand = (e: Event) => {
@@ -290,13 +326,18 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
         setDrop(undefined);
       }}
     >
+      {properties && <PaneProperties file={properties} close={() => info(undefined)} refresh={refresh} />}
+      {folders && <FolderCompare roots={folders} close={() => compareFolders(undefined)} refresh={refresh} />}
+      {files && <CompareFiles files={files} close={() => compareFiles(undefined)} refresh={refresh} />}
+      {archive && <ArchiveBrowser archive={archive} close={() => browse(undefined)} refresh={refresh} />}
       <div className="dual-actions">
         <AppButton className="icon-btn" title="Single pane" aria-pressed={true} onClick={close} disabled={!!phase}>
           <Columns2 size={17} />
         </AppButton>
         <AppButton
           className="pane-action"
-          title="Copy to other pane"
+          title={"Copy to " + destination}
+          aria-describedby="transfer-target"
           disabled={!enabled || !active.chosen.length}
           onClick={() => run(side, false)}
         >
@@ -305,15 +346,61 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
         </AppButton>
         <AppButton
           className="pane-action"
-          title="Move to other pane"
+          title={"Move to " + destination}
+          aria-describedby="transfer-target"
           disabled={!enabled || !active.chosen.length}
           onClick={() => run(side, true)}
         >
           <Direction size={15} />
           Move <kbd>F6</kbd>
         </AppButton>
-        <span role="status">
-          {phase || (left.source === null && right.source === null ? "Choose a server" : "Tab switches panes")}
+        <AppButton
+          className="pane-action"
+          disabled={!enabled}
+          title="Compare folders and review sync"
+          onClick={() => compareFolders([locationOf(left), locationOf(right)])}
+        >
+          <GitCompare size={15} />
+          Compare folders
+        </AppButton>
+        <AppButton
+          className="pane-action compare-action"
+          disabled={!pair || !left.ready || !right.ready || !!phase}
+          title={pair ? "Compare selected files" : "Select one file in each pane to compare"}
+          aria-label="Compare files"
+          onClick={() =>
+            compareFiles([
+              { source: left.source, item: left.chosen[0] },
+              { source: right.source, item: right.chosen[0] },
+            ])
+          }
+        >
+          <FileDiff size={15} />
+          <span>Compare files</span>
+        </AppButton>
+        {active.chosen.length === 1 && archiveFile(active.chosen[0]) && (
+          <AppButton
+            className="pane-action"
+            disabled={!!phase}
+            onClick={() => browse({ file: active.chosen[0], folder: locationOf(active) })}
+          >
+            <FileArchive size={15} />
+            Browse archive
+          </AppButton>
+        )}
+        {active.chosen.length === 1 && !active.chosen[0].is_symlink && (
+          <AppButton
+            className="icon-btn"
+            title="Item properties"
+            disabled={!!phase || !active.ready}
+            onClick={() => info({ source: active.source, item: active.chosen[0] })}
+          >
+            <Info size={16} />
+          </AppButton>
+        )}
+        <span role="status" id="transfer-target" title={enabled && active.chosen.length ? destination : undefined}>
+          {phase || (left.source === null && right.source === null ? "Choose a server"
+            : enabled && active.chosen.length ? "To " + destination : <span className="pane-tip">Tab switches panes</span>)}
         </span>
         {phase === "Verifying copies…" && (
           <AppButton className="pane-action" onClick={() => running.current?.abort()}>
@@ -337,12 +424,16 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
             key={i}
             aria-label={i ? "Right pane" : "Left pane"}
             data-file-pane={i}
+            data-destination={enabled && !!active.chosen.length && side !== i || undefined}
             className={[side === i ? "current" : "", drop === i ? "drop-target" : ""].join(" ")}
             onFocus={() => setSide(i)}
             onPointerDown={() => setSide(i)}
           >
             <PaneToolbar side={i ? "Right" : "Left"} pane={pane} busy={!!phase} />
             <PaneList
+              archive={(file) => {
+                if (!phase) browse({ file, folder: locationOf(pane) });
+              }}
               pane={pane}
               begin={(e, f) => {
                 if (e.button !== 0 || !enabled) return;

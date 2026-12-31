@@ -1,3 +1,4 @@
+import { advancedSftp } from "./advanced-sftp.mjs";
 import { library } from "./library.mjs";
 import { versionEight } from "./version-eight.mjs";
 import { dualPane } from "./dual-pane.mjs";
@@ -209,6 +210,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await terminalClipboard(page);
     await versionSix(page, preview);
     await dualPane(page, preview);
+    await advancedSftp(page, preview);
     await versionEight(page, preview);
     await recoveryWindows(page, preview);
     await fileRecovery(page, preview);

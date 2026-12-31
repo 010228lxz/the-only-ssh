@@ -186,6 +186,17 @@ impl Worker {
                 let name = super::file_name(&remote);
                 self.emit_failed(&task_id, &name, "download", &closed_during_transfer(), None);
             }
+            Cmd::Relay {
+                remote, task_id, ..
+            } => {
+                self.emit_failed(
+                    &task_id,
+                    &super::file_name(&remote),
+                    "upload",
+                    &closed_during_transfer(),
+                    None,
+                );
+            }
             Cmd::Upload { local, task_id, .. } => {
                 let name = super::file_name(&local);
                 self.emit_failed(&task_id, &name, "upload", &closed_during_transfer(), None);
@@ -247,9 +258,9 @@ impl Worker {
             Cmd::Cancel { task_id } => {
                 let running = self.current_task.as_deref() == Some(task_id.as_str());
                 let queued = self.queue.iter().any(|c| match c {
-                    Cmd::Download { task_id: t, .. } | Cmd::Upload { task_id: t, .. } => {
-                        *t == task_id
-                    }
+                    Cmd::Relay { task_id: t, .. }
+                    | Cmd::Download { task_id: t, .. }
+                    | Cmd::Upload { task_id: t, .. } => *t == task_id,
                     _ => false,
                 });
                 if running || queued {
@@ -292,7 +303,18 @@ impl Worker {
                 let result = self.blocking(|w| w.remove(&path, is_dir));
                 self.answer(reply, result);
             }
-            cmd @ (Cmd::Download { .. } | Cmd::Upload { .. }) => self.queue.push_back(cmd),
+            Cmd::RelayRead {
+                file,
+                offset,
+                reply,
+            } => {
+                let result =
+                    self.blocking(|w| super::files::relay_read(&*w.sftp()?, &file, offset));
+                let _ = reply.send(result);
+            }
+            cmd @ (Cmd::Relay { .. } | Cmd::Download { .. } | Cmd::Upload { .. }) => {
+                self.queue.push_back(cmd)
+            }
         }
     }
 

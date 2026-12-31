@@ -196,8 +196,150 @@ struct Scan {
 }
 
 impl Worker {
+    // The destination owns progress and cancellation. Request one bounded
+    // source chunk at a time and keep servicing input and reciprocal requests.
+    fn relay(
+        &mut self,
+        t: &Task,
+        source: &std::sync::mpsc::Sender<Cmd>,
+        file: &super::RelayFile,
+        remote: &str,
+        policy: ConflictPolicy,
+    ) -> AppResult<Outcome> {
+        check_remote_path(remote)?;
+        let dest = Path::new(remote);
+        let sftp = self.sftp()?;
+        let existing = match sftp.lstat(dest) {
+            Ok(st) if !st.is_file() => return Err("Destination must be a regular file".into()),
+            Ok(_) if policy == ConflictPolicy::Skip => {
+                let mut skips = Skips::default();
+                skips.add(t.name.to_owned());
+                return Ok(Outcome {
+                    transferred: 0,
+                    total: 0,
+                    skips,
+                });
+            }
+            Ok(st) if policy == ConflictPolicy::Overwrite => Some(st),
+            Ok(_) => return Err(exists_error(remote)),
+            Err(e) if is_not_found(&e) => None,
+            Err(e) => return Err(sftp_error("Cannot check relay destination", &e)),
+        };
+        let part = remote_part_path(remote, t.id);
+        let mut writer = sftp
+            .open_mode(
+                Path::new(&part),
+                OpenFlags::CREATE | OpenFlags::EXCLUSIVE | OpenFlags::WRITE,
+                0o600,
+                OpenType::File,
+            )
+            .map_err(|e| sftp_error("Cannot create destination file", &e))?;
+        let patience = Duration::from_millis(u64::from(self.timeouts.operation_ms));
+        let copy = (|| -> AppResult<()> {
+            let mut offset = 0;
+            let mut source_mode = None;
+            self.progress(t, 0, file.size);
+            loop {
+                self.gap(t.id)?;
+                let (reply, rx) = std::sync::mpsc::channel();
+                source
+                    .send(Cmd::RelayRead {
+                        file: file.clone(),
+                        offset,
+                        reply,
+                    })
+                    .map_err(|_| AppError::session_closed())?;
+                let start = Instant::now();
+                let (data, mode) = loop {
+                    match rx.recv_timeout(Duration::from_millis(15)) {
+                        Ok(r) => break r?,
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            return Err(AppError::session_closed())
+                        }
+                        Err(_) if start.elapsed() >= patience => {
+                            return Err("Timed out waiting for source server".into())
+                        }
+                        Err(_) => self.gap(t.id)?,
+                    }
+                };
+                if source_mode.replace(mode).is_some_and(|old| old != mode) {
+                    return Err("Source permissions changed".into());
+                }
+                if data.is_empty() && offset < file.size {
+                    return Err(source_changed());
+                }
+                for bytes in data.chunks(CHUNK) {
+                    self.gap(t.id)?;
+                    SftpWriter {
+                        inner: &mut writer,
+                        patience,
+                    }
+                    .write_all(bytes)?;
+                    offset += bytes.len() as u64;
+                }
+                self.progress(t, offset, file.size);
+                if offset == file.size {
+                    break;
+                }
+            }
+            writer
+                .close()
+                .map_err(|e| sftp_error("Cannot finish relay", &e))?;
+            let attrs = sftp
+                .lstat(Path::new(&part))
+                .map_err(|e| sftp_error("Cannot verify relay", &e))?;
+            if attrs.size != Some(file.size) {
+                return Err("Incomplete destination file".into());
+            }
+            let mode = if let Some(st) = &existing {
+                st.perm.ok_or("Unknown destination permissions")? & 0o7777
+            } else {
+                source_mode.ok_or("Unknown source permissions")? & 0o777
+            };
+            set_verified_mode(&sftp, Path::new(&part), mode)?;
+            self.gap(t.id)?;
+            if let Some(old) = &existing {
+                let now = sftp
+                    .lstat(dest)
+                    .map_err(|e| sftp_error("Cannot verify relay destination", &e))?;
+                if (now.perm, now.size, now.mtime) != (old.perm, old.size, old.mtime) {
+                    return Err("Destination changed during copy".into());
+                }
+            }
+            Ok(())
+        })();
+        drop(writer);
+        if let Err(e) = copy {
+            let _ = sftp.unlink(Path::new(&part));
+            return Err(e);
+        }
+        install_remote(&sftp, &part, remote, existing.is_some())?;
+        Ok(Outcome {
+            transferred: file.size,
+            total: file.size,
+            skips: Skips::default(),
+        })
+    }
+
     pub(super) fn run_queued(&mut self, cmd: Cmd) {
         match cmd {
+            Cmd::Relay {
+                source,
+                file,
+                remote,
+                task_id,
+                policy,
+            } => {
+                let name = file_name(&remote);
+                self.run_task(
+                    &task_id,
+                    &name,
+                    "upload",
+                    (&remote, "", policy),
+                    None,
+                    |w, t| w.relay(t, &source, &file, &remote, policy),
+                );
+            }
             Cmd::Download {
                 remote,
                 local,

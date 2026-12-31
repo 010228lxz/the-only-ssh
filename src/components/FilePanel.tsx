@@ -1,3 +1,7 @@
+import {ArchiveBrowser,archiveFile,type Archive} from "./ArchiveBrowser";
+import FolderCompare from "./FolderCompare";
+import type { Pair } from "../compare";
+import {provider,type Location} from "../paneFiles";
 import DualPane from "./DualPane";
 import { startUploads } from "./fileUploads";
 import { AppButton } from "./AppButton";
@@ -92,6 +96,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     return profile ? draftScope(profile, hosts) : "";
   });
   const full = view === "sftp";
+  const [archive,browse]=useState<Archive>();
+  const [folders,compareFolders]=useState<Pair<Location>>();
   const [dual, setDual] = useState(false);
   const shown = activeId === sid && (full || (view === "terminal" && (active.fileMode ?? "dock") === "dock"));
   const visible = shown && !dual;
@@ -326,6 +332,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const openEntry = async (entry: FileEntry) => {
     const f = await resolveLink(entry);
     if (f.is_dir) goto(f.path);
+    else if(archiveFile(f))browse({file:f,folder:{source:sid,path:fs.path}});
     else if (editDefault) inspect(f, "edit");
     else onDownload(f);
   };
@@ -425,7 +432,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     useFileLibrary.setState({ clipboard: current });
     showToast("Copied selection · paste into an SFTP folder");
   }
-  function stage(op: "duplicate" | "zip" | "extract" | "copy", dest = sid, source = current) {
+  function stage(op: "duplicate" | "tar" | "zip" | "extract" | "copy", dest = sid, source = current) {
     const target = files[dest]?.path;
     if (!target || !source.entries.length) return;
     void run(() => stageFiles(source, dest, target, op), dest);
@@ -495,9 +502,14 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     });
     if (result === "overwrite") await api.sftpDownload(sid, f.path, dest, "resume");
   }
-  async function compare() {
+  async function compare(recursive=false) {
     const dir = await openDialog({ directory: true, title: "Compare with local folder" });
     if (typeof dir !== "string") return;
+    if(recursive){
+      const local=await provider(null).list(dir);
+      compareFolders([{source:null,path:local.path},{source:sid,path:fs.path}]);
+      return;
+    }
     const result = await compareDirectory(dir, fs.entries);
     if (useStore.getState().files[sid]?.path === fs.path) setDiff(result);
   }
@@ -580,6 +592,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               <FileDown /> Resume Download…
             </GlassMenuItem>
           )}
+          {archiveFile(one)&&<GlassMenuItem onSelect={()=>browse({file:one,folder:{source:sid,path:fs.path}})}><FileArchive/> Browse archive</GlassMenuItem>}
           {/\.zip$/i.test(one.name) && (
             <GlassMenuItem onSelect={() => stage("extract")}><ArchiveRestore /> Extract ZIP</GlassMenuItem>
           )}
@@ -605,6 +618,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               </GlassMenuSubContent>
             </GlassMenuSub>
           )}
+          <GlassMenuItem onSelect={()=>stage("tar")}><FileArchive/> Compress to TAR</GlassMenuItem>
           <GlassMenuItem onSelect={() => stage("zip")}><FileArchive /> Compress to ZIP</GlassMenuItem>
           <GlassMenuItem destructive disabled={active.editing} onSelect={() => void deleteSelection()}>
             <Trash2 /> Delete…
@@ -617,6 +631,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
       </GlassMenuItem>
       <GlassMenuItem onSelect={() => setMkdirOpen(true)}><FolderPlus /> New Folder…</GlassMenuItem>
       <GlassMenuItem onSelect={() => refresh()}><RefreshCw /> Refresh Folder</GlassMenuItem>
+      <GlassMenuItem onSelect={()=>void compare(true).catch(e=>showToast(errorMessage(e)))}><GitCompare/> Compare and Sync…</GlassMenuItem>
       <GlassMenuItem onSelect={() => void compare().catch(e => showToast(errorMessage(e)))}>
         <GitCompare /> Compare Local Folder…
       </GlassMenuItem>
@@ -632,6 +647,8 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
 
   return (
     <>
+    {archive&&<ArchiveBrowser archive={archive} close={()=>browse(undefined)} refresh={refresh}/>}
+    {folders&&<FolderCompare roots={folders} close={()=>compareFolders(undefined)} refresh={refresh}/>}
     {dual && <DualPane sid={sid} ask={ask} visible={shown} full={full} close={() => setDual(false)} />}
     <div
       ref={panel}

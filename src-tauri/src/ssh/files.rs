@@ -337,6 +337,34 @@ impl FileAction {
     }
 }
 
+pub(super) fn relay_read(
+    sftp: &Sftp,
+    file: &super::RelayFile,
+    offset: u64,
+) -> AppResult<(Vec<u8>, u32)> {
+    check_remote_path(&file.path)?;
+    let path = Path::new(&file.path);
+    check_moved(sftp, path, false, file.size, file.mtime)?;
+    let mut reader = sftp
+        .open(path)
+        .map_err(|e| sftp_error("Cannot open source file", &e))?;
+    reader.seek(SeekFrom::Start(offset))?;
+    let size = file
+        .size
+        .checked_sub(offset)
+        .ok_or("Invalid relay offset")?
+        .min(1024 * 1024);
+    let mut data = vec![0; size as usize];
+    reader.read_exact(&mut data)?;
+    let after = reader
+        .stat()
+        .map_err(|e| sftp_error("Cannot check source file", &e))?;
+    if after.size != Some(file.size) || after.mtime != Some(file.mtime) {
+        return Err("Source file changed during copy".into());
+    }
+    Ok((data, after.perm.ok_or("Unknown permissions")?))
+}
+
 fn check_moved(sftp: &Sftp, path: &Path, directory: bool, size: u64, mtime: u64) -> AppResult<()> {
     let st = stat(sftp, path)?;
     let matches = if directory {

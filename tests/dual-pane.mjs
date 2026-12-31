@@ -8,7 +8,7 @@ export async function dualPane(page, preview) {
   const left = page.locator('[data-file-pane="0"]:visible');
   const right = page.locator('[data-file-pane="1"]:visible');
   const row = (side, name) => side.locator("tbody").getByText(name, { exact: true });
-  const wait = () => page.getByText("Tab switches panes", { exact: true }).waitFor();
+  const wait = () => page.locator(".dual-files:visible #transfer-target").filter({ hasText: /Tab switches panes|^To / }).waitFor({ state: "attached" });
   const calls = (cmd) => page.evaluate((cmd) => window.calls.filter((c) => c.cmd === cmd), cmd);
   await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
   await title("Split terminal").click();
@@ -60,6 +60,7 @@ export async function dualPane(page, preview) {
             kind: "download",
             done: true,
             error: "Cancelled",
+            error_kind: "cancelled",
             skipped_total: 0,
           }),
         );
@@ -134,13 +135,14 @@ export async function dualPane(page, preview) {
   await left.locator('[data-slot="select-trigger"]').click();
   await page.getByRole("option", { name: other, exact: true }).click();
   await row(left, "deploy.sh").click();
+  const downloadsBeforeRelay = (await calls("sftp_download")).length;
   await press("F5");
-  await page.waitForFunction(() => window.calls.some((c) => c.action?.kind === "release"));
-  const download = (await calls("sftp_download")).at(-1);
-  const upload = (await calls("sftp_upload")).at(-1);
-  assert.notEqual(upload.sessionId, download.sessionId);
-  assert.equal(upload.local, download.local);
-  assert.equal(upload.remote, "/srv/atlas/deploy.sh");
+  await page.waitForFunction(() => window.calls.some(c => c.cmd === "sftp_relay"));
+  const relay = (await calls("sftp_relay")).at(-1);
+  assert.notEqual(relay.sessionId, relay.sourceId);
+  assert.equal(relay.file.path, "/srv/atlas/deploy.sh");
+  assert.equal(relay.remote, "/srv/atlas/deploy.sh");
+  assert.equal((await calls("sftp_download")).length, downloadsBeforeRelay);
   await wait();
   await page.locator(".folder-side .sidebar-brand").getByText(other, { exact: true }).waitFor();
   await page.locator(".folder-side").getByText("srv", { exact: true }).click();
@@ -151,7 +153,7 @@ export async function dualPane(page, preview) {
   assert.equal(await right.getByTitle("Follow Shell").getAttribute("aria-pressed"), "false");
   await page.evaluate(
     (sid) => window.emit("term:data", { session_id: sid, data: btoa("\x1b]7;file://server/srv\x07") }),
-    download.sessionId,
+    relay.sourceId,
   );
   await row(left, "backups").waitFor();
   assert.equal(await right.getByRole("textbox").inputValue(), "/srv/atlas");

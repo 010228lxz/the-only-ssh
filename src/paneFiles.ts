@@ -1,18 +1,27 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as api from "./api";
-import { fileAction, finish, stageFiles, validName, type MoveAction } from "./fileTools";
+import { fileAction, finish, stageFiles, validName, type ReadResult, type MoveAction } from "./fileTools";
 import type { Ask } from "./components/ConflictDialog";
-import type { FileEntry } from "./types";
+import type { FileEntry, RemoteStat } from "./types";
 import { useStore } from "./store";
 import { joinRemote, parentDir } from "./util";
 
 export type Source = string | null; // null is the local filesystem, otherwise a session ID
-export type Item = Pick<FileEntry, "path" | "name" | "size" | "mtime" | "is_symlink" | "is_dir">;
+export type Item = Pick<FileEntry, "path" | "name" | "size" | "mtime" | "is_symlink" | "is_dir"> &
+  Partial<Pick<FileEntry, "uid" | "gid" | "perm">>;
 export type Listing = { path: string; parent: string | null; entries: Item[]; skipped: number };
 export type Location = { source: Source; path: string };
 type Chunk = { digest: string; next: number };
 
-function local<T>(action: MoveAction | { kind: "list"; path: string }) {
+type LocalAction =
+  | MoveAction
+  | ({ path: string } & (
+      | { kind: "list" | "read" | "stat" | "mkdir" }
+      | { kind: "save"; content: string; revision: string }
+      | { kind: "rename"; name: string }
+      | { kind: "chmod"; mode: number; expected: number }
+    ));
+function local<T>(action: LocalAction) {
   return invoke<T>("local_pane", { action });
 }
 
@@ -22,6 +31,39 @@ export function provider(source: Source) {
       if (source === null) return local<Listing>({ kind: "list", path });
       const result = await api.sftpList(source, path);
       return { ...result, parent: result.path === "/" ? null : parentDir(result.path) };
+    },
+    async stat(path: string): Promise<RemoteStat | null> {
+      if (source === null) return local({ kind: "stat", path });
+      return (await api.sftpStat(source, [path]))[0];
+    },
+    read(path: string) {
+      const a = { kind: "read", path } as const;
+      return source === null ? local<ReadResult>(a) : fileAction<ReadResult>(source, a);
+    },
+    write(path: string, content: string, revision: string) {
+      available(source, true);
+      const a = { kind: "save", path, content, revision } as const;
+      return source === null ? local<ReadResult>(a) : fileAction<ReadResult>(source, a);
+    },
+    mkdir(path: string) {
+      return source === null ? local<void>({ kind: "mkdir", path }) : api.sftpMkdir(source, path);
+    },
+    async rename(item: Item, name: string) {
+      available(source, true);
+      if (!validName(name) || item.is_symlink) throw new Error("Invalid name or symbolic link");
+      if (source === null) return local<void>({ kind: "rename", path: item.path, name });
+      return fileAction(source, { kind: "move", path: item.path, to: joinRemote(parentDir(item.path), name) });
+    },
+    async chmod(item: Item, mode: number) {
+      if (item.perm == null || item.is_symlink) throw new Error("Permissions unavailable");
+      if (source === null) return local<void>({ kind: "chmod", path: item.path, mode, expected: item.perm });
+      if (item.uid == null || item.gid == null) throw new Error("Owner unavailable");
+      return fileAction(source, {
+        kind: "attributes",
+        path: item.path,
+        mode,
+        expected: [item.perm, item.uid, item.gid],
+      });
     },
     async target(dir: string, name: string) {
       if (source === null) return api.localPathInfo(dir, name);
@@ -48,7 +90,7 @@ export function label(source: Source) {
   return useStore.getState().sessions.find((s) => s.id === source)?.title ?? "Disconnected";
 }
 
-function available(source: Source, move: boolean) {
+export function available(source: Source, move: boolean) {
   if (source === null) return;
   const session = useStore.getState().sessions.find((s) => s.id === source);
   if (!session?.connected) throw new Error("Session disconnected");
