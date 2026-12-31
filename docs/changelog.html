@@ -1,18 +1,84 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog — The Only SSH</title>
+<link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="site.css">
-<article>
-<a href="./">← The Only SSH</a>
-<h1>Changelog</h1>
-<h2>0.9.5 · Public beta</h2>
-<p>Favorites now stay inside host tiles in high contrast mode. Release builds have a configured updater key. Explore the new screenshot gallery, guided demo and <a href="privacy.html">privacy guide</a>.</p>
-<p><a href="./#download">Check installer availability</a> · <a href="https://github.com/010228lxz/the-only-ssh/releases/tag/v0.9.5">Release notes</a> · <a href="https://github.com/010228lxz/the-only-ssh/issues/new">Send feedback</a></p>
-<h2>0.9.4 · Release candidate</h2>
-<p>Review SSH config imports, work in compact layouts and retry authentication while restoring workspaces. <a href="https://github.com/010228lxz/the-only-ssh/blob/main/docs/release-0.9.4.md">Read the notes</a>.</p>
-<h2>Earlier versions</h2>
-<p><a href="https://github.com/010228lxz/the-only-ssh/blob/main/docs/release-0.9.1.md">0.9.1</a> · <a href="https://github.com/010228lxz/the-only-ssh/blob/main/docs/release-0.9.0.md">0.9.0</a> · <a href="https://github.com/010228lxz/the-only-ssh/blob/main/docs/release-0.8.2.md">0.8.2</a></p>
-</article>
-</html>
+</head>
+<body>
+<header>
+<a class="brand" href="./"><img src="assets/icon.png" width="38" height="38" alt="">The Only SSH</a>
+<nav><a href="./#why">Why The Only SSH?</a><a href="changelog.html">Changelog</a><a href="https://github.com/010228lxz/the-only-ssh">GitHub ↗</a></nav>
+<a class="small" href="./#download">Get for Mac ↓</a>
+</header>
+<main class="timeline"><div class="eyebrow">THE ONLY SSH / RELEASE HISTORY</div><h1>Changelog</h1>
+<p>Changes by version, with links to the original commits. Dates follow the repository history. The 0.7 and 0.8 milestones landed together.</p>
+<div class="versions">
+<a href="#v0.9.5">0.9.x</a>
+<a href="#v0.8.2">0.8.x</a>
+<a href="#v0.7.0">0.7.x</a>
+<a href="#v0.6.0">0.6.x</a>
+<a href="#v0.5.2">0.5.x</a>
+<a href="#v0.4.6">0.4.x</a>
+</div>
+<section id="v0.9.5"><div><h2>v0.9.5</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/7aa7d4b9c77fbd2a35d116cdffc56385b2d7d010">7aa7d4b ↗</a></div><div><h2>Public beta for Mac</h2><ul>
+<li>One universal DMG runs on Apple silicon and Intel. The beta is ad-hoc signed and unnotarized. Windows is coming soon.</li>
+<li>The release build includes an updater verification key. The public site adds a demo, installation guide, privacy notes and feedback links.</li>
+<li>Favorites stay inside their host tiles when increased contrast is enabled.</li>
+</ul></div></section>
+<section id="v0.9.4"><div><h2>v0.9.4</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/3fc65b96c8711de1101fb8ea0028469860fd8c5b">3fc65b9 ↗</a></div><div><h2>A clearer import and recovery flow</h2><ul>
+<li>Review available, saved and blocked SSH config entries. Save gateways first to resolve dependent hosts.</li>
+<li>Retry a rejected password during workspace restoration without restarting the entire restore.</li>
+<li>Resize the sidebar from its inner edge or double-click to restore its default width.</li>
+</ul></div></section>
+<section id="v0.9.3"><div><h2>v0.9.3</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/6635c81b50e00c3e3c6cf337bb990b124c5ae6a4">6635c81 ↗</a></div><div><h2>Connection editing and key management</h2><ul>
+<li>Inspect the key type, fingerprint and file path together. Copy the public key or review installation on a connected server.</li>
+<li>Refined Quick Connect, the connection editor and hover states in the host library.</li>
+</ul></div></section>
+<section id="v0.9.2"><div><h2>v0.9.2</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/8069765fce21f7c75c56be7d74238ae0a989c53e">8069765 ↗</a></div><div><h2>Recognizable hosts</h2><ul>
+<li>Give a host its own icon and color. Choose from server, database, globe, container, code and storage symbols.</li>
+<li>Updated the glass inputs, popovers and in-app notifications across the desktop.</li>
+</ul></div></section>
+<section id="v0.9.1"><div><h2>v0.9.1</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/0f270fa70eaf9afc9d6196c2f16b209f78dc740a">0f270fa ↗</a></div><div><h2>Production safeguards and transfer retries</h2><ul>
+<li>Mark production profiles so you can review targets before broadcasting commands.</li>
+<li>Check both paths and restart a failed direct transfer from the Transfers panel.</li>
+<li>Focus the terminal in compact windows, then restore the previous panel sizes.</li>
+</ul></div></section>
+<section id="v0.9.0"><div><h2>v0.9.0</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/e023980483b2afbd04018f892b85f89109597a1c">e023980 ↗</a></div><div><h2>Quick Connect and interactive sign-in</h2><ul>
+<li>Open a temporary session or save the host. Star frequent connections and review SSH config imports on Welcome.</li>
+<li>Answer server-driven prompts or continue key, agent or password authentication with keyboard-interactive MFA.</li>
+</ul></div></section>
+<section id="v0.8.2"><div><h2>v0.8.2</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/713dc20193e8eeb838e1624b4465e05a5d5b4e3c">713dc20 ↗</a></div><div><h2>Separate storage for The Only SSH</h2><ul>
+<li>Import a copy of LinuxSSH profiles, trusted fingerprints and managed keys into a dedicated app folder.</li>
+<li>Remembered credentials stay in the original credential store. Enter them again when you connect.</li>
+</ul></div></section>
+<section id="v0.8.1"><div><h2>v0.8.1</h2><time>2026-12-31</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/6728694acfeb063f72469137840d8839e00376d5">6728694 ↗</a></div><div><h2>Compare files and browse archives</h2><ul>
+<li>Inspect archive contents and compare local and remote files or directories. Review the proposed changes before syncing.</li>
+<li>Stream regular files between connected servers through the app. Folder copies use local temporary storage.</li>
+</ul></div></section>
+<section id="v0.7.0"><div><h2>v0.7.0–0.8.0</h2><time>2026-12-30</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/0e373581cdd7e0e24759dceaefceae6078c6d955">0e37358 ↗</a></div><div><h2>Two file panes and multi-server tools</h2><ul>
+<li>Transfer files between local and remote panes. Sign in through an SSH agent or manage encrypted keys.</li>
+<li>Monitor groups of hosts, collect command results, inspect Git changes and opt in to command history.</li>
+</ul></div></section>
+<section id="v0.6.0"><div><h2>v0.6.0</h2><time>2026-12-30</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/2f5ddb5c467446567b861117d386020851085b09">2f5ddb5 ↗</a></div><div><h2>Live logs and broadcast input</h2><ul>
+<li>Stream search results and follow growing logs. Inspect and edit remote permissions.</li>
+<li>Toggle live broadcast across selected SSH shells. Recipient indicators show which panes receive your keystrokes.</li>
+</ul></div></section>
+<section id="v0.5.2"><div><h2>v0.5.2</h2><time>2026-12-30</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/d66bbde4d3858f998433452f682dd227706e73e7">d66bbde ↗</a></div><div><h2>Terminal clipboard shortcuts</h2><ul>
+<li>Copy selected terminal text and paste with a right-click.</li>
+</ul></div></section>
+<section id="v0.5.1"><div><h2>v0.5.1</h2><time>2026-12-30</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/7bd9e7882f0c4d406751e7f5c1705ce7b2e84959">7bd9e78 ↗</a></div><div><h2>Safer transfers and credential storage</h2><ul>
+<li>Review new destination conflicts during transfers. Recursive transfers skip symbolic links.</li>
+<li>Save remembered credentials after successful authentication and report credential storage failures.</li>
+</ul></div></section>
+<section id="v0.5.0"><div><h2>v0.5.0</h2><time>2026-12-26</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/668648fcf9a002cc6073ab9abc543aab3c05c065">668648f ↗</a></div><div><h2>Recover sessions and drafts</h2><ul>
+<li>Restore your previous layout, recover local drafts and move a terminal into a floating window.</li>
+<li>Save tunnel profiles, follow live logs and review broadcast commands before sending them.</li>
+</ul></div></section>
+<section id="v0.4.6"><div><h2>v0.4.6</h2><time>2026-12-21</time><br><a href="https://github.com/010228lxz/the-only-ssh/commit/301e326f3720b2b7386c35810f13ac6f13f3f024">301e326 ↗</a></div><div><h2>The Only SSH begins</h2><ul>
+<li>The independent LinuxSSH fork brought split terminals, saved workspaces and an SFTP editor together.</li>
+<li>The app gained its own desktop identity, packaging and release feed.</li>
+</ul></div></section>
+</main><footer><a href="./">Home</a><a href="./#download">Download for Mac</a><a href="privacy.html">Privacy</a></footer></body></html>

@@ -46,9 +46,12 @@ Changing the tag, filename, or package bytes requires a new signature. The updat
 
 ## Public beta 0.9.5
 
-The beta starts as a source-only GitHub prerelease. Keep the private key on the signing machine and back it up in secure storage. Compare its public value with the repository variable before signing.
+The public prerelease includes a universal Mac disk image. The app uses an ad-hoc signature and has no Apple notarization. The Ed25519 signature on the disk image is independent of Apple distribution signing. Windows distribution remains pending.
 
-1. Build from the release tag with the repository public key. The standard packaging workflows produce test artifacts. Do not publish those as signed installers.
-2. Use a Developer ID Application identity for both Mac architectures, notarize and staple the app and disk image, and verify with Gatekeeper. On Windows, apply timestamped Authenticode signatures to the executable and NSIS installer, then check both signatures. Exercise installation and upgrade on clean machines.
-3. Sign the three verified final installers following the instructions above, substituting 0.9.5 for 0.8.2 throughout. Upload the installers and their three adjacent signatures to the existing v0.9.5 release.
-4. Check all three downloads against the final local hashes, remove the pending notice in the release notes and test the website. The site lists packages only when all three installers and signature sidecars are present. This presence check does not verify signatures. The desktop updater verifies them. GitHub's latest-release endpoint excludes prereleases. Only mark a release as latest after deciding to distribute it to the regular update channel.
+To reproduce the layout, build the app from the release tag with the configured public key, both Rust Mac targets and the Tauri universal target. Use the packaging tools on the release branch on macOS with dmgbuild 2.0.0 on PATH. The background artwork is rendered with Playwright Chromium.
+
+    npm run tauri build -- --target universal-apple-darwin --bundles app
+    node scripts/macos/artwork.mjs
+    bash scripts/macos/package.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/The Only SSH.app" /tmp/beta-output
+
+The packaging script checks the app version, architectures, signature, mounted image, Applications link and executable bytes. Keep Finder metadata off the app bundle so strict verification still succeeds. For a future Developer ID release, finish app signing and notarization before packaging. Sign, notarize and staple the final disk image before computing its final checksum and updater signature. Issue a new version for new bytes.

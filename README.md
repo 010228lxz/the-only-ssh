@@ -20,7 +20,7 @@ The screenshots use the production frontend with simulated server data and macOS
 
 ## Install
 
-[Build from source](#build-from-source) or use a trusted build of The Only SSH from [this repository’s releases](https://github.com/010228lxz/the-only-ssh/releases) when available.
+[Download the universal Mac beta and see installation instructions](https://010228lxz.github.io/the-only-ssh/#download) or [build from source](#build-from-source). This beta is ad-hoc signed and unnotarized. macOS may block it from opening. Windows is coming soon.
 
 | System | Package | How to run it |
 | --- | --- | --- |

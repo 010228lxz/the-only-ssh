@@ -3,7 +3,7 @@
 body{margin:0;background:#090a14;color:#faf9ff;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center}
 a{color:inherit;text-decoration:none}
 a:hover,button:hover{color:var(--purple)}
-header,footer,.brand,nav,.actions,.actions a,.switcher,.packages{display:flex;align-items:center;justify-content:center}
+header,footer,.brand,nav,.actions,.actions a,.switcher{display:flex;align-items:center;justify-content:center}
 header,footer{margin:auto;width:min(91%,1180px);height:86px;gap:30px;font-size:14px;color:#d0cfe1}
 header{justify-content:space-between;position:relative;z-index:1}
 .brand{gap:9px;font-weight:670;font-size:19px;letter-spacing:-.7px;color:white}
@@ -19,7 +19,7 @@ h1{font-size:clamp(56px,6vw,104px)}
 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;color:#d7caff;letter-spacing:-.045em}
 p{color:var(--muted);margin:18px auto}
 .hero p{font-size:clamp(17px,1.42vw,21px);color:#dfddef;letter-spacing:-.02em}
-.actions{gap:14px;margin:30px auto 56px}
+.actions{gap:14px;margin:30px auto 16px}
 .actions a{height:50px;padding:0 24px;gap:10px;border-radius:30px;font-weight:590;font-size:15px}
 .primary{background:white;color:#17132b;box-shadow:0 5px 30px #46258d50}
 .primary:hover{background:#e9e3ff;color:#17132b}
@@ -35,10 +35,7 @@ button{font:inherit;cursor:pointer;border:0;color:var(--muted);background:none}
 #download{padding:75px 20px;border-block:1px solid var(--line);background:radial-gradient(ellipse at bottom,#29204d,transparent 75%)}
 .eyebrow{color:var(--purple);font:13px monospace;letter-spacing:.1em}
 h2{font-size:clamp(36px,4vw,60px)}
-.packages{margin:32px auto;gap:16px}
-.packages div{border:1px solid var(--line);border-radius:16px;background:#ffffff05;padding:24px;width:230px;color:var(--muted);font-size:14px}
 b{display:block;font-size:20px;color:white}
-.packages a{display:block;margin:12px auto 0;color:var(--purple)}
 dialog{background:#121323;border:1px solid var(--line);border-radius:16px;width:min(96%,1150px);padding:12px}
 dialog::backdrop{background:#070715ed}
 dialog button{display:block;margin-left:auto;font-size:26px}
@@ -52,8 +49,50 @@ article a{color:var(--purple);text-decoration:underline}
 nav{display:none}header{gap:8px}.small{padding:7px 12px}.hero{padding-top:32px}
 h1{font-size:clamp(44px,12.8vw,75px)}em{display:block}
 .hero p{width:89%;max-width:440px}.hero br{display:none}
-.actions{gap:9px;margin:25px auto 48px}.actions a{font-size:14px;padding:0 15px}
+.actions{gap:9px;margin:25px auto 14px}.actions a{font-size:14px;padding:0 15px}
 .screen{width:92%;border-radius:8px}.switcher button{padding:8px;font-size:12px}
-.packages{flex-direction:column}.packages div{width:min(100%,340px)}
 footer{gap:15px;font-size:13px}#tour{padding-bottom:28px;scroll-margin-top:42vh}
+}
+.compat{font-size:13px;color:#fff;margin:0 auto 46px;text-shadow:0 1px 4px #241246}
+#why{max-width:1140px;margin:0 auto 85px;padding:45px 24px}
+.benefits{display:grid;grid-template-columns:repeat(3,1fr);text-align:left;gap:40px;margin-top:54px}
+.benefits section{border-top:1px solid var(--line);padding-top:24px}
+.benefits span,.timeline time{font:13px ui-monospace,monospace;color:var(--purple)}
+h3{font-size:23px;font-weight:570;letter-spacing:-.035em;line-height:1.23;margin:14px 0}
+.benefits p{margin:0}.benefits a,.verify a,.replay{color:var(--purple)}
+#download h2{margin:10px auto}
+#download p{margin:12px auto}
+.warning{max-width:500px;font-size:14px;color:#edcbb3}
+#download .actions{margin:23px auto 10px}
+.dmg span{opacity:.7;font-size:13px;font-weight:450}
+small{color:var(--muted)}
+.verify{margin:18px auto 42px;max-width:680px;font-size:14px}
+summary{cursor:pointer;color:var(--purple)}
+code{display:block;overflow-wrap:anywhere;margin:10px auto;padding:12px;background:#ffffff08;border-radius:8px;text-align:left}
+.guide{display:grid;grid-template-columns:1fr 1.4fr;align-items:center;gap:44px;max-width:1050px;margin:62px auto;text-align:left}
+ol{padding-left:22px;color:#ddd9ec}
+li{padding:5px 0 5px 4px}
+.replay{padding:6px 0;font-weight:530}
+.preview{position:relative;border-radius:18px;border:1px solid #ffffff30;box-shadow:0 20px 50px #0503146b;overflow:hidden}
+.preview img:first-child{width:100%;height:auto;display:block}
+.preview .app,.preview svg{position:absolute;top:40.6%;width:14.3%;left:18%;z-index:1}
+.preview svg{left:67.7%;z-index:0}
+.timeline{max-width:900px;margin:56px auto 90px;padding:0 24px;text-align:left}
+.timeline h1{font-size:clamp(45px,7vw,80px)}
+.timeline section{border-top:1px solid var(--line);padding:34px 0;display:grid;grid-template-columns:190px 1fr;gap:22px;scroll-margin-top:12px}
+.timeline h2{font-size:27px;margin:0 0 12px;letter-spacing:-.035em}
+.timeline ul{margin:0;padding-left:18px;color:var(--muted)}
+.timeline a{color:var(--purple)}
+.timeline .versions{display:flex;gap:12px;flex-wrap:wrap;margin:32px auto}
+.versions a{padding:5px 14px;border:1px solid var(--line);border-radius:30px;font-size:14px}
+.timeline section a{display:inline-block;font:13px ui-monospace,monospace;margin-top:12px}
+.timeline section:target{border-color:var(--purple)}
+@media(max-width:900px){.benefits{grid-template-columns:1fr 1fr}.guide{grid-template-columns:1fr;max-width:590px}}
+@media(max-width:640px){
+.benefits,.timeline section{grid-template-columns:1fr;gap:24px}
+#why{margin-bottom:28px}.benefits{margin-top:25px}
+.compat{font-size:12px;max-width:245px}.hero p{font-size:16px}
+.actions a{padding:0 12px;font-size:13px}
+.timeline section{gap:12px}.timeline section h2{font-size:24px}
+.switcher button{padding:7px 6px;font-size:11px}
 }

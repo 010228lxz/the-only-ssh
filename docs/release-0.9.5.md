@@ -1,6 +1,16 @@
 ## The Only SSH 0.9.5 · Public beta
 
-**Source preview.** Signed macOS and Windows installers are pending. [Build from source](https://github.com/010228lxz/the-only-ssh/tree/v0.9.5#build-from-source) or [check download availability](https://010228lxz.github.io/the-only-ssh/#download). This prerelease stays outside the app’s latest-release feed.
+**[Download for Mac · Universal DMG · 20.3 MB](https://github.com/010228lxz/the-only-ssh/releases/download/v0.9.5/TheOnlySSH_0.9.5_universal.dmg)**
+
+For Apple silicon and Intel Macs running macOS 11 or later. Windows is coming soon.
+
+**Before installing** — This public beta is ad-hoc signed. It lacks an Apple Developer ID signature and notarization, so macOS may block it from opening. The separate Ed25519 updater signature covers the download. This prerelease stays outside the regular update feed.
+
+Open the DMG and drag The Only SSH onto Applications. Wait for the copy to finish, eject the disk, then open the app from Applications. [See the installation guide](https://010228lxz.github.io/the-only-ssh/#download).
+
+SHA-256 for the DMG
+
+    47855a4163565dfbfd58d55fa63089ca98536d955db3f5a0c831de7a4a937e43
 
 [Watch the 29-second demo](https://010228lxz.github.io/the-only-ssh/) with simulated server data. Try connecting to a test host, opening SFTP below the shell and pressing Space on a source file. Check resource usage in Monitor or inspect Docker containers under Server Tools.
 
