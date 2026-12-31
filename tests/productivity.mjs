@@ -24,7 +24,7 @@ export async function productivity(page, shot) {
   await page.getByText(/Check the route or VPN/).waitFor();
   assert.match(await page.getByRole("alert").innerText(), /os error 65/);
   if (shot) {
-    await page.locator(".toast").waitFor({ state: "hidden" });
+    await page.locator('[data-slot="toast-list"] > *').first().waitFor({ state: "hidden" });
     await page.mouse.move(0, 0);
     await shot("connection");
   }

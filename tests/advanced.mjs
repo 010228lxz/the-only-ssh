@@ -141,7 +141,7 @@ export async function advanced(page) {
   await page.getByText("Session ended", { exact: true }).waitFor();
   assert.equal(await page.getByText("Stop retry", { exact: false }).count(), 0);
   await page.getByTitle("Settings", { exact: true }).click();
-  await page.getByRole("radio",{name:"Connections",exact:true}).click();
+  await page.getByRole("radio",{name:"Data",exact:true}).click();
   await button("Folder Sync…").click();
   await button("Choose Folder").click();
   await button("Publish to Folder").click();

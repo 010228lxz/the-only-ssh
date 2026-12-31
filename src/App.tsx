@@ -76,7 +76,7 @@ export default function App() {
 
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const { ask, prompt } = useConflictQueue();
-  const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, view, sidebarWidth, setSidebarWidth } = useStore();
+  const { sessions, dialog, hostKey, split, setSplit, loadHosts, view, sidebarWidth, setSidebarWidth } = useStore();
   const { sidebar: configured, terminalFocus, activeId, connectionError, tool, connecting } = useStore();
   const active = sessions.find(s => s.id === activeId);
   const focused = terminalFocus && !!active && view === "terminal";
@@ -312,7 +312,7 @@ export default function App() {
       {setOpen && <Settings onClose={() => setSetOpen(false)} />}
       {prompt && !dialog && !tool && !connectionError && !connecting && !cfgOpen && !setOpen && !hostKey &&
         <ConflictDialog prompt={prompt} />}
-      {toast && <div className="toast">{toast}</div>}
+
     </div>
   );
 }

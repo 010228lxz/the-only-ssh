@@ -1,3 +1,5 @@
+import { GlassCard } from "./liquid-glass/glass-card";
+import { GlassButton } from "./liquid-glass/glass-button";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorMessage } from "../errors";
@@ -31,7 +33,7 @@ export default function StorageSetup({ children }: { children: ReactNode }) {
   if (ready) return children;
   if (busy && !preview && !fresh) return <div className="modal-mask" role="status">Checking local storage…</div>;
   return <div className="modal-mask">
-    <section className="modal" role="dialog" aria-labelledby="setup-title" aria-modal="true" aria-busy={busy}>
+    <div className="glass-ui"><GlassCard className="storage-card" role="dialog" aria-labelledby="setup-title" aria-modal="true" aria-busy={busy}>
       <h1 className="modal-title" id="setup-title">{fresh ? "Start without importing?" : "Set up separate storage"}</h1>
       <p>The Only SSH now keeps its own data. Earlier versions shared a folder with LinuxSSH.</p>
       {fresh ? <p>This skips the one-time import. Your original files will stay in the LinuxSSH folder.</p> : <>
@@ -41,13 +43,13 @@ export default function StorageSetup({ children }: { children: ReactNode }) {
       </>}
       {error && <p role="alert">{error}</p>}
       <div className="modal-btns">
-        <button className="btn-ghost" disabled={busy} onClick={() => { setError(""); setFresh(!fresh); }}>
+        <GlassButton disabled={busy} onClick={() => { setError(""); setFresh(!fresh); }}>
           {fresh ? "Back" : "Start fresh…"}
-        </button>
-        <button className="btn-primary" disabled={busy} onClick={() => prepare(fresh ? false : error || !preview ? undefined : true)}>
+        </GlassButton>
+        <GlassButton material="tinted" disabled={busy} onClick={() => prepare(fresh ? false : error || !preview ? undefined : true)}>
           {busy ? "Working…" : fresh ? "Start fresh" : error || !preview ? "Retry" : "Import a copy"}
-        </button>
+        </GlassButton>
       </div>
-    </section>
+    </GlassCard></div>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { HostMark } from "./ProfileStyle";
 import { connectionFrom } from "./connectionSweep";
 import { openSearch } from "./openSearch";
 import { AppButton } from "./AppButton";
@@ -335,7 +336,7 @@ export default function Sidebar() {
                 <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
                   <button type="button" className="recent-host" aria-current={active?.hostId === h.id}
                     title={h.username + "@" + h.host + ":" + h.port} onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
-                    {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
+                    <HostMark id={h.id} size={20} fallback={active?.hostId === h.id ? Globe : Server}/>
                     <span>{h.name} {h.production && <strong className="prod-badge">PROD</strong>}<small>{h.username}@{h.host}</small></span>
                   </button>
                   <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />

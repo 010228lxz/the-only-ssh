@@ -10,7 +10,7 @@ import "./floating.css";
 
 export default function FloatingTerminal() {
   useEffect(startDetached, []);
-  const toast = useStore(s => s.toast);
+
   const session = useStore(s => s.sessions.find(x => x.id === s.activeId));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -34,6 +34,6 @@ export default function FloatingTerminal() {
       <AppButton onClick={() => toMain({type:"dock"})}><PanelsTopLeft size={17}/> Return to main window</AppButton>
     </header>
     <TerminalArea />
-    {toast && <div className="toast" role="status">{toast}</div>}
+
   </div>;
 }

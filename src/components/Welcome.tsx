@@ -1,6 +1,8 @@
+import { HostMark } from "./ProfileStyle";
 import {useState} from "react";
 import {ArrowRight, FileInput, LayoutGrid, Plus, Search, Server, SquareTerminal, Star} from "lucide-react";
 import {useStore} from "../store";
+import { GlassInput } from "./liquid-glass/glass-input";
 import {quickProfile} from "../quick";
 import {favorite,useFavorites} from "../favorites";
 import {useShortcutLabel} from "../shortcuts";
@@ -38,16 +40,15 @@ export default function Welcome() {
       <div className="welcome-title">The Only SSH</div>
       <div className="welcome-sub">Terminals, remote files and server monitoring</div>
     </header>
-    <form className="quick" onSubmit={event=>{
+    <form className="quick glass-ui" onSubmit={event=>{
       event.preventDefault();
       const host=quickProfile(input);
       if(!host && input.trim()){setInvalid(true);return;}
       openDialog({mode:"new",quick:true,host});
     }}>
-      <SquareTerminal size={20}/>
-      <input aria-label="Quick Connect destination" aria-invalid={invalid} placeholder="user@host:port or ssh -p 2222 user@host"
-        autoComplete="off" spellCheck={false} value={input} onChange={e=>{setInput(e.target.value);setInvalid(false);}}/>
-      <button type="submit" className="btn-primary">Quick Connect <ArrowRight size={16}/></button>
+      <GlassInput start={<SquareTerminal size={20}/>} className="destination" aria-label="Quick Connect destination" aria-invalid={invalid} placeholder="user@host:port or ssh -p 2222 user@host"
+        autoComplete="off" spellCheck={false} value={input} onValueChange={value=>{setInput(value);setInvalid(false);}}/>
+      <GlassButton type="submit" material="tinted" icon={<ArrowRight/>}>Quick Connect</GlassButton>
     </form>
     {invalid && <div role="alert" className="welcome-error">Use user@host, user@[IPv6]:port or ssh -p 2222 user@host. Commands and other flags are unsupported.</div>}
     <div className="start-actions glass-ui">
@@ -65,6 +66,7 @@ export default function Welcome() {
         return <div className="host-entry" key={h.id}>
           <Favorite host={h}/>
           <button type="button" className="welcome-host" title={address} onClick={e=>connect(h.id,undefined,connectionFrom(e.currentTarget))}>
+            <HostMark id={h.id} size={16}/>
             <span className="welcome-host-name">{h.name}</span>{h.production && <strong className="prod-badge">PROD</strong>}<small>{h.group}</small>
             <span className="welcome-host-addr">{address}</span>
           </button>
@@ -74,7 +76,8 @@ export default function Welcome() {
     </section>}
     {!hosts.length && !hostsError && <div className="welcome-empty"><Server size={16}/> Quick Connect opens a session without saving a profile. Review the details before connecting.</div>}
     {!!workspaces.length && <section className="welcome-group"><div className="welcome-group-title">Workspaces</div>
-      {workspaces.map(w=><button type="button" key={w.id} className="welcome-host" onClick={()=>restore(w)}><LayoutGrid size={15}/><span className="welcome-host-name">{w.name}</span></button>)}
+      {workspaces.map(w=><button type="button" key={w.id} className="welcome-host" onClick={()=>restore(w)}><LayoutGrid size={15}/>
+            <span className="welcome-host-name">{w.name}</span></button>)}
     </section>}
     <AppButton className="welcome-tip" onClick={e=>openSearch(e.currentTarget)}><Search size={14}/> Search hosts and commands {palette && <kbd>{palette}</kbd>}</AppButton>
   </div>;

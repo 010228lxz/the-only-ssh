@@ -115,7 +115,8 @@ export async function navigation(page, preview) {
       }
     };
     await page.getByTitle("Settings", { exact: true }).click();
-    await item(group("Settings sections"), "Connections").click();
+    await item(group("Settings sections"), "Data").click();
+    await page.locator(".profile-maintenance summary").click();
     await checkTone(page.getByRole("button", { name: "Rename Web server", exact: true }));
     await page.getByRole("button", { name: "Done", exact: true }).click();
   }

@@ -3,10 +3,8 @@
 .launch .welcome-logo-img { grid-row:span 2; width:58px; height:58px; border-radius:16px; }
 .launch .welcome-sub {margin:0;}
 .launch .quick, .app .launch .welcome-group, .launch .resume-layout, .launch .resume-drafts { width:min(570px,95%); max-width:none; }
-.quick { display:flex; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:7px 7px 7px 18px; color:var(--text-3); box-shadow:0 5px 18px #14233b0a; }
-.quick:focus-within { border-color:var(--accent); }
-.quick input {flex:1; min-width:0; color:var(--text); background:none; border:none; outline:none; font:inherit; font-size:14px; }
-.quick button {display:flex;align-items:center;gap:9px;border-radius:14px;min-height:40px;}
+.quick { display:flex; gap:12px; align-items:center; }
+.quick .destination { flex:1; min-width:0; }
 .launch .welcome-empty { max-width:440px; line-height:1.6; font-size:13px; }
 .launch .welcome-empty svg { display:block; margin:0 auto 6px; }
 .launch .welcome-group-title {display:flex;justify-content:space-between;align-items:center; padding-inline:10px;}

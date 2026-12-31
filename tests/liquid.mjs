@@ -99,7 +99,7 @@ export async function liquid(page, shot, capture) {
   await page.emulateMedia({colorScheme:"dark"});
   await edit("Staging").click();
   if (shot || capture) {
-    await page.locator(".toast").waitFor({state:"hidden"});
+    await page.locator('[data-slot="toast-list"] > *').first().waitFor({state:"hidden"});
     if (shot) await shot("edit-dark");
     if (capture) await page.screenshot({path: "docs/assets/edit-connection.png", animations: "disabled"});
   }
@@ -132,7 +132,8 @@ export async function liquid(page, shot, capture) {
     assert(await trigger.evaluate(el => el === document.activeElement), name);
   }
   await page.getByTitle("Settings",{exact:true}).click();
-  await page.getByRole("radio", { name: "Connections", exact: true }).click();
+  await page.getByRole("radio", { name: "Data", exact: true }).click();
+  await page.locator(".profile-maintenance summary").click();
   await edit("Build server").click();
   assert.equal(await input("Name").inputValue(), "Build server");
   await page.setViewportSize({width:960,height:620});
@@ -156,7 +157,7 @@ export async function liquid(page, shot, capture) {
   await palette.getByRole("button",{name:"Hosts", exact:true}).waitFor();
   assert.equal(await search.getAttribute("aria-expanded"), "false");
   if (shot) {
-    await page.locator(".toast").waitFor({state:"hidden"});
+    await page.locator('[data-slot="toast-list"] > *').first().waitFor({state:"hidden"});
     await shot("layers");
   }
   await palette.getByRole("button",{name:"Hosts",exact:true}).click();

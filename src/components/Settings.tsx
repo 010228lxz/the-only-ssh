@@ -18,7 +18,7 @@ import Shortcuts from "./Shortcuts";
 import { cmpVer, isWindows } from "../util";
 import type { Host, UpdateInfo } from "../types";
 
-const pages = ["Appearance", "Shortcuts", "Connections", "Updates"] as const;
+const pages = ["Appearance", "Shortcuts", "Data", "Updates"] as const;
 const sections = pages.map(value => ({ value, label: value }));
 
 interface UpdState {
@@ -64,8 +64,8 @@ export default function Settings({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      if (page === "Connections" && editId) setEditId(null);
-      else if (page === "Connections" && delId) setDelId(null);
+      if (page === "Data" && editId) setEditId(null);
+      else if (page === "Data" && delId) setDelId(null);
       else onClose();
     };
     window.addEventListener("keydown", escape);
@@ -169,7 +169,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         <PanelScroll className="settings-page" key={page}>
           {page === "Appearance" && <Appearance />}
           {page === "Shortcuts" && <Shortcuts />}
-          {page === "Connections" && <>
+          {page === "Data" && <>
             <RecoverySetting />
             <div className="settings-sync glass-ui">
               <GlassButton icon={<FolderSync />} iconPosition="start" onClick={() => {
@@ -177,56 +177,59 @@ export default function Settings({ onClose }: { onClose: () => void }) {
                 useStore.getState().openTool({kind:"sync"});
               }}>Folder Sync…</GlassButton>
             </div>
-            {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
-            <div className="set-hosts glass-ui">
-              {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}
-              {hosts.map((h) => (
-                <div className="set-host-row" key={h.id}>
-                  {delId === h.id ? (
-                    <>
-                      <span className="set-del-tip">Delete “{h.name}”? Its saved credentials are removed too</span>
-                      <GlassButton size="sm" material="tinted" className="danger" onClick={() => commitDelete(h)}>Delete</GlassButton>
-                      <GlassButton size="sm" onClick={() => setDelId(null)}>Cancel</GlassButton>
-                    </>
-                  ) : editId === h.id ? (
-                    <>
-                      <input
-                        className="set-rename-input"
-                        aria-label="Connection name"
-                        autoFocus
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") commitRename(h);
-                        }}
-                      />
-                      <GlassButton size="sm" material="tinted" className="glass-primary" onClick={() => commitRename(h)}>Save</GlassButton>
-                      <GlassButton size="sm" onClick={() => setEditId(null)}>Cancel</GlassButton>
-                    </>
-                  ) : (
-                    <>
-                      <div className="set-host-info">
-                        <AppButton quiet className="set-host-name" title="Rename" aria-label={`Rename ${h.name}`}
-                          onClick={() => {
-                            setEditId(h.id);
-                            setEditName(h.name);
-                          }}>{h.name}</AppButton>
-                        <span className="set-host-addr">{h.username}@{h.host}:{h.port}</span>
-                      </div>
-                      <EditConnectionButton name={h.name} onClick={() => {
-                        onClose();
-                        useStore.getState().openDialog({ mode: "edit", host: h });
-                      }} />
-                      <AppButton quiet className="delete-connection" title="Delete connection" onClick={() => setDelId(h.id)}>
-                        <Trash2 size={16} />
-                      </AppButton>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-            {hosts.length > 0 && <div className="set-hint">Click a name to rename it or the pencil to edit connection details. Deleting a connection removes its saved credentials and closes its open sessions.</div>}
             <SavedDrafts />
+            <details className="profile-maintenance">
+              <summary>Manage saved connections ({hosts.length})</summary>
+              {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
+              <div className="set-hosts glass-ui">
+                {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}
+                {hosts.map((h) => (
+                  <div className="set-host-row" key={h.id}>
+                    {delId === h.id ? (
+                      <>
+                        <span className="set-del-tip">Delete “{h.name}”? Its saved credentials are removed too</span>
+                        <GlassButton size="sm" material="tinted" className="danger" onClick={() => commitDelete(h)}>Delete</GlassButton>
+                        <GlassButton size="sm" onClick={() => setDelId(null)}>Cancel</GlassButton>
+                      </>
+                    ) : editId === h.id ? (
+                      <>
+                        <input
+                          className="set-rename-input"
+                          aria-label="Connection name"
+                          autoFocus
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") commitRename(h);
+                          }}
+                        />
+                        <GlassButton size="sm" material="tinted" className="glass-primary" onClick={() => commitRename(h)}>Save</GlassButton>
+                        <GlassButton size="sm" onClick={() => setEditId(null)}>Cancel</GlassButton>
+                      </>
+                    ) : (
+                      <>
+                        <div className="set-host-info">
+                          <AppButton quiet className="set-host-name" title="Rename" aria-label={`Rename ${h.name}`}
+                            onClick={() => {
+                              setEditId(h.id);
+                              setEditName(h.name);
+                            }}>{h.name}</AppButton>
+                          <span className="set-host-addr">{h.username}@{h.host}:{h.port}</span>
+                        </div>
+                        <EditConnectionButton name={h.name} onClick={() => {
+                          onClose();
+                          useStore.getState().openDialog({ mode: "edit", host: h });
+                        }} />
+                        <AppButton quiet className="delete-connection" title="Delete connection" onClick={() => setDelId(h.id)}>
+                          <Trash2 size={16} />
+                        </AppButton>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {hosts.length > 0 && <div className="set-hint">Click a name to rename it or the pencil to edit connection details. Deleting a connection removes its saved credentials and closes its open sessions.</div>}
+            </details>
           </>}
           {page === "Updates" && <section className="settings-updates glass-ui">
             <div className="set-upd">

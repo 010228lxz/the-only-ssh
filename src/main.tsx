@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./glass-ui.css";
+import { GlassToaster } from "./components/liquid-glass/glass-toast";
 import StorageSetup from "./components/StorageSetup";
 import App from "./App";
 import FloatingTerminal from "./components/FloatingTerminal";
@@ -18,9 +19,17 @@ import "./welcome.css";
 import "./compact.css";
 
 initTheme();
+const notifications = document.createElement("div");
+notifications.className = "glass-ui";
+document.body.append(notifications);
 
 createRoot(document.getElementById("root")!).render(
-  isDetached ? <FloatingTerminal /> : <StorageSetup><React.StrictMode>
-    <App />
-  </React.StrictMode></StorageSetup>
+  <>
+    <GlassToaster container={notifications} side="bottom" align="start" gather={false} />
+    {isDetached ? <FloatingTerminal /> : (
+      <StorageSetup>
+        <React.StrictMode><App /></React.StrictMode>
+      </StorageSetup>
+    )}
+  </>
 );

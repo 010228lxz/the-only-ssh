@@ -58,7 +58,7 @@ export async function appearance(page, shot) {
     const tabs = await navigation.boundingBox();
     const done = await button("Done").boundingBox();
     assert(tabs.y >= 0 && done.y + done.height <= viewport.height);
-    for (const name of ["Shortcuts", "Connections", "Updates", "Appearance"]) {
+    for (const name of ["Shortcuts", "Data", "Updates", "Appearance"]) {
       await section(name).click();
       assert(await section(name).isChecked());
       assert.deepEqual(await navigation.boundingBox(), tabs);
@@ -75,7 +75,8 @@ export async function appearance(page, shot) {
     }
   }
   await page.setViewportSize(originalSize);
-  await section("Connections").click();
+  await section("Data").click();
+  await page.locator(".profile-maintenance summary").click();
   for (const colorScheme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme });
     await page.locator(`html[data-theme="${colorScheme}"]`).waitFor();
