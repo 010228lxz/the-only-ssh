@@ -10,6 +10,7 @@ export async function versionNineOne(page, preview) {
   await page.evaluate(() => localStorage.clear());
   await page.goto("http://localhost/?compact");
   await title("Edit Web server").click();
+  await page.locator(".route-options summary").click();
   await page.getByRole("switch", { name: /Production/ }).click();
   await button("Save and Connect").click();
   await page.locator(".tb-tab .prod-badge").waitFor();

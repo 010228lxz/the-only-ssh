@@ -1,8 +1,8 @@
-import { StylePicker, saveStyle, useStyles, type ProfileStyle, chosenIcon } from "./ProfileStyle";
+import { StylePicker, saveStyle, useStyles, type ProfileStyle, chosenIcon, hostIcon } from "./ProfileStyle";
 import { Favorite } from "./Welcome";
 import { useFavorites } from "../favorites";
 import { useState } from "react";
-import { Box, Braces, Database, FolderPlus, Globe, HardDrive, LayoutGrid, List, Plus, Search, Server, X } from "lucide-react";
+import { FolderPlus, LayoutGrid, List, Plus, Search, X } from "lucide-react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { readRecent } from "./Sidebar";
@@ -19,15 +19,6 @@ const layouts = [
 const filters = [
   { value: "all", label: "All" }, { value:"favorites", label:"Favorites" }, { value: "recent", label: "Recent" }, { value: "connected", label: "Connected" },
 ] as const;
-
-function hostIcon(name: string) {
-  if (/postgres|mysql|redis|database|\bdb\b/i.test(name)) return Database;
-  if (/web|www|proxy/i.test(name)) return Globe;
-  if (/build|docker|container/i.test(name)) return Box;
-  if (/api|dev/i.test(name)) return Braces;
-  if (/storage|nas\b|backup/i.test(name)) return HardDrive;
-  return Server;
-}
 
 // Groups are stored on the profiles. Keep failed moves selected if an earlier profile was already saved.
 export function NewGroup() {

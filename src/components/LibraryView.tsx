@@ -21,7 +21,7 @@ export default function LibraryView() {
       {page === "snippets" && <Snippets />}
       {page === "keys" && <>
         <header className="library-heading"><h1>SSH Keys</h1></header>
-        <div className="productivity"><KeyManager /></div>
+        <KeyManager />
       </>}
       {page === "dashboard" && <Dashboard />}
       {page === "operations" && <Operations embedded sid={active ?? ""} />}

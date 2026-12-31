@@ -48,7 +48,7 @@ export default function Welcome() {
     }}>
       <GlassInput start={<SquareTerminal size={20}/>} className="destination" aria-label="Quick Connect destination" aria-invalid={invalid} placeholder="user@host:port or ssh -p 2222 user@host"
         autoComplete="off" spellCheck={false} value={input} onValueChange={value=>{setInput(value);setInvalid(false);}}/>
-      <GlassButton type="submit" material="tinted" icon={<ArrowRight/>}>Quick Connect</GlassButton>
+      <GlassButton type="submit" size="md" surface="hybrid" icon={<ArrowRight/>}>Quick Connect</GlassButton>
     </form>
     {invalid && <div role="alert" className="welcome-error">Use user@host, user@[IPv6]:port or ssh -p 2222 user@host. Commands and other flags are unsupported.</div>}
     <div className="start-actions glass-ui">
