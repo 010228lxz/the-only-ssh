@@ -62,12 +62,12 @@
 .library-view section > .library-line { margin-bottom: 14px; }
 .host-filters { flex-wrap: wrap; gap: 6px; }
 .host-tiles, .workspace-tiles { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
-:is(.host-tiles > *, .profile-style button, .host-mark)[data-color="0"] { --tile-color: light-dark(#3686ec,#68afff); }
-:is(.host-tiles > *, .profile-style button, .host-mark)[data-color="1"] { --tile-color: light-dark(#8a67e7,#b498ff); }
-:is(.host-tiles > *, .profile-style button, .host-mark)[data-color="2"] { --tile-color: light-dark(#df9120,#f8bd57); }
-:is(.host-tiles > *, .profile-style button, .host-mark)[data-color="3"] { --tile-color: light-dark(#0a9c87,#46d6b7); }
-:is(.host-tiles > *, .profile-style button, .host-mark)[data-color="4"] { --tile-color: light-dark(#d65c37,#fd8a67); }
-:is(.host-tiles > *, .profile-style button, .host-mark)[data-color="5"] { --tile-color: light-dark(#4972d8,#7c9afa); }
+:is(.host-tiles > *, .profile-style button, .host-mark, .profile-trigger)[data-color="0"] { --tile-color: light-dark(#3686ec,#68afff); }
+:is(.host-tiles > *, .profile-style button, .host-mark, .profile-trigger)[data-color="1"] { --tile-color: light-dark(#8a67e7,#b498ff); }
+:is(.host-tiles > *, .profile-style button, .host-mark, .profile-trigger)[data-color="2"] { --tile-color: light-dark(#df9120,#f8bd57); }
+:is(.host-tiles > *, .profile-style button, .host-mark, .profile-trigger)[data-color="3"] { --tile-color: light-dark(#0a9c87,#46d6b7); }
+:is(.host-tiles > *, .profile-style button, .host-mark, .profile-trigger)[data-color="4"] { --tile-color: light-dark(#d65c37,#fd8a67); }
+:is(.host-tiles > *, .profile-style button, .host-mark, .profile-trigger)[data-color="5"] { --tile-color: light-dark(#4972d8,#7c9afa); }
 .host-folder, .host-tile, .workspace-tiles article {
   min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card);
   transition: background-color 150ms, border-color 150ms;
@@ -159,7 +159,7 @@
   margin: 0;
 }
 .profile-style legend { margin-bottom: 6px; color: var(--text-2); }
-.profile-style div { display: flex; gap: 2px; }
+.profile-style div { display: flex; gap: 5px; }
 .profile-style button { display: grid; place-items: center; min-width: 27px; height: 28px; border-radius: 9px; }
 .profile-style button:hover { background: var(--well); }
 .profile-style button[aria-pressed=true] { background: var(--accent-soft); outline: 1px solid var(--accent); }
@@ -167,6 +167,7 @@
 .profile-maintenance summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .sidebar-tabs .tab-preview {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  border-width: 0; overflow: hidden; clip-path: inset(0 round 999px);
   background: var(--accent-soft); opacity: 0; transition: opacity 120ms;
 }
 .sidebar-tabs [role=radio]:is(:hover,:active,:focus-visible) .tab-preview { opacity: 1; }
@@ -176,3 +177,24 @@
 .transfer-popover .tx-list { max-height: min(55vh, 420px); }
 
 .host-entry button .host-mark[data-color] { color: var(--tile-color); flex: none; }
+
+.profile-anchor { display:flex; flex:none; }
+.connection-heading .profile-anchor .profile-trigger {
+  --mark: var(--tile-color, var(--accent));
+  width:50px; height:50px; border-radius:16px; padding:0;
+  background:color-mix(in srgb,var(--mark) 17%,var(--card));
+  color:var(--mark); border:1px solid color-mix(in srgb,var(--mark) 35%,transparent);
+}
+.profile-trigger > span:last-child { position:relative; }
+.profile-anchor .profile-trigger svg { width:24px; height:24px; color:var(--mark); }
+.profile-trigger .profile-pencil {
+  position:absolute; bottom:-14px; right:-14px; border-radius:50%; width:20px; height:20px;
+  display:grid; place-items:center; background:var(--text); border:2px solid var(--card);
+}
+.profile-anchor .profile-pencil svg { width:10px; height:10px; color:var(--card); }
+.profile-popup .profile-style { display:grid; gap:12px; min-inline-size:0; }
+.profile-popup .profile-style legend { display:none; }
+.profile-style button { background:transparent; border:0; padding:0 5px; color:var(--text); font:inherit; cursor:pointer; }
+.profile-popup .profile-style div { justify-content:space-between; }
+.profile-popup .profile-style button { min-width:31px; height:32px; }
+.profile-popup .profile-style > button { background:var(--well); }

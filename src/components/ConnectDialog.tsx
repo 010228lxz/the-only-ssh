@@ -1,4 +1,5 @@
-import { StylePicker, saveStyle, useStyles, type ProfileStyle } from "./ProfileStyle";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "./liquid-glass/glass-popover";
+import { chosenIcon, hostIcon, StylePicker, saveStyle, useStyles, type ProfileStyle } from "./ProfileStyle";
 import { ConfigImport } from "./ConfigImport";
 import { ManagedKeyPicker } from "./KeyManager";
 import { revealConnection } from "./connectionSweep";
@@ -6,7 +7,7 @@ import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
-import { ChevronRight, Eye, EyeOff, FolderOpen, KeyRound, LockKeyhole, Server, SlidersHorizontal, X } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, FolderOpen, KeyRound, LockKeyhole, Pencil, Server, SlidersHorizontal, X } from "lucide-react";
 import { followRim } from "../liquid";
 import { ConnectionError } from "./ConnectionError";
 import { GlassButton } from "./liquid-glass/glass-button";
@@ -128,6 +129,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
   if (!dialog) return null;
   const authMode = dialog.mode === "auth";
   const editing = dialog.mode === "edit";
+  const ProfileIcon = chosenIcon(style) ?? hostIcon(form.name);
   const temporary = dialog.quick && !saveQuick;
   const connectLabel = authMode ? "Connect" : temporary ? "Connect once" : "Save and Connect";
 
@@ -272,11 +274,23 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
           }
         }}>
         <header className="connection-heading">
-          <span className="connection-symbol">{authMode ? <LockKeyhole /> : <Server />}</span>
+          {authMode || temporary ? <span className="connection-symbol">{authMode ? <LockKeyhole /> : <Server />}</span> :
+            <span className="glass-ui profile-anchor">
+              <GlassPopover>
+                <GlassPopoverTrigger className="profile-trigger" data-color={style.color} disabled={busy}
+                  aria-label="Change icon and colour" title="Change icon and colour">
+                  <ProfileIcon /><span className="profile-pencil"><Pencil /></span>
+                </GlassPopoverTrigger>
+                <GlassPopoverContent className="profile-popup" align="start" sideOffset={8}>
+                  <GlassPopoverTitle>Connection appearance</GlassPopoverTitle>
+                  <StylePicker value={style} change={setStyle} disabled={busy}/>
+                </GlassPopoverContent>
+              </GlassPopover>
+            </span>}
           <div>
             <h2 id="connection-title">{authMode ? `Connect to "${form.name}"` : editing ? "Edit Connection" : dialog.quick ? "Quick Connect" : "New Connection"}</h2>
             {authMode ? <p>{dialog.targetId && <strong>Jump host · </strong>}{form.username}@{form.host}:{form.port}</p>
-              : editing && dialog.host && <p>{dialog.host.name}</p>}
+              : editing && <p>{form.username}@{form.host}:{form.port}</p>}
           </div>
           <AppButton aria-label="Close connection editor" className="glass-close" disabled={pending} onClick={closeDialog}>
             <X size={19} />
@@ -299,7 +313,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
             )}
 
             {authMode ? credential : <>
-              {dialog.quick && <div className="glass-ui connection-switch"><Switch label="Save as a host" checked={saveQuick} onChange={setSaveQuick} disabled={busy} color="#16976e"/></div>}
+              {dialog.quick && <div className="glass-ui connection-switch"><Switch labelSide="left" label="Save as a host" checked={saveQuick} onChange={setSaveQuick} disabled={busy} color="#16976e"/></div>}
               <div className="connection-fields">
                 {!temporary && <><label className="field profile-name">
                   <span>Name</span>
@@ -312,8 +326,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                   <datalist id="group-list">
                     {[...new Set(hosts.map(h => h.group))].map(g => <option key={g} value={g} />)}
                   </datalist>
-                </label>
-                <StylePicker value={style} change={setStyle} disabled={busy}/></>}
+                </label></>}
                 <div className="field profile-host">
                   <label htmlFor="host-address">Host</label>
                   <input {...validation("host-address")} value={form.host} placeholder="IP or domain name" autoFocus={!editing}
@@ -359,12 +372,12 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                 {credential}
               </div>
               {!temporary && !form.mfa && <div className="glass-ui connection-switch">
-                <Switch label={`Remember ${secretLabel.toLowerCase()} in the system credential store`}
+                <Switch labelSide="left" label={`Remember ${secretLabel.toLowerCase()} in the system credential store`}
                   checked={form.save_password} onChange={next => set("save_password", next)} disabled={busy} color="#16976e" />
               </div>}
               </>}
               {form.auth !== "interactive" && <div className="glass-ui connection-switch">
-                <Switch label="Continue with keyboard-interactive MFA" checked={!!form.mfa} disabled={busy}
+                <Switch labelSide="left" label="Continue with keyboard-interactive MFA" checked={!!form.mfa} disabled={busy}
                   onChange={mfa=>setForm(f=>({...f,mfa,save_password:false}))} color="#16976e"/>
               </div>}
               {form.mfa && <p className="secret-hint">If the server requests another step after sign-in, you’ll see its prompts here. Saving this profile disables remembered credentials.</p>}
@@ -372,10 +385,6 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                 Use Save and Connect to verify this {secretLabel.toLowerCase()}, or clear it to save the profile alone.
               </p>}
 
-              <div className="glass-ui connection-switch">
-                <Switch label="Production · confirm multi-host actions" checked={!!form.production}
-                  onChange={next => set("production", next)} disabled={busy} color="#c05b24"/>
-              </div>
               <details className="route-options glass-ui" open={!!dialog.host?.jump_ids?.length || undefined} inert={busy}
                 onToggle={event => {
                   const options = event.currentTarget;
@@ -384,9 +393,13 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                 <summary data-glass-host="">
                   <GlassLayer surface="hybrid" pull={false} />
                   <SlidersHorizontal size={18} />
-                  <span>Connection options{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}</span>
+                  <span>Connection options{form.production && " · Production"}{route.length ? ` · ${route.length} jump host${route.length > 1 ? "s" : ""}` : ""}</span>
                   <ChevronRight size={18} />
                 </summary>
+                <div className="connection-switch">
+                  <Switch labelSide="left" label="Production · confirm multi-host actions" checked={!!form.production}
+                    onChange={next => set("production", next)} disabled={busy} color="#c05b24"/>
+                </div>
                 <div className="route-chain">
                   <span>This computer</span>
                   {route.map((id,i) => <span key={id}>→ <AppButton className="btn-mini" title="Remove jump host"
@@ -401,7 +414,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                   options={jumpHosts.map(h => ({ value: h.id, label: `${h.name} · ${h.username}@${h.host}` }))}
                   onValueChange={id => { if (id) set("jump_ids", [...route, id]); }} />}
                 {!temporary && <div className="connection-switch">
-                  <Switch label="Reconnect after network loss" checked={!!form.auto_reconnect} disabled={busy}
+                  <Switch labelSide="left" label="Reconnect after network loss" checked={!!form.auto_reconnect} disabled={busy}
                     onChange={next => set("auto_reconnect", next)} color="#16976e" />
                 </div>}
                 <label className="field"><span>Attach to tmux on login</span>

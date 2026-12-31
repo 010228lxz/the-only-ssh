@@ -188,3 +188,20 @@
 @media (forced-colors: active) {
   .auth-choice [aria-checked=true], .connection-switch [role=switch][aria-checked=true] { outline: 2px solid Highlight; }
 }
+
+.connection-sheet .connection-switch > div { width:100%; justify-content:space-between; }
+.connection-sheet .connection-switch label { flex:1; }
+.connection-sheet .connection-switch { margin-top:12px; min-height:32px; }
+.connection-sheet .auth-heading { margin:20px 0 16px; padding-top:18px; }
+.connection-sheet .route-options { margin-top:16px; }
+.connection-sheet .connection-heading { padding-block:22px 16px; }
+.connection-sheet .connection-footer { padding-block:12px 20px; border-top:1px solid var(--line); }
+.connection-sheet .connection-fields { gap:16px; }
+.connection-sheet .connection-credentials { align-items:start; }
+@media(max-height:740px) {
+  .connection-sheet .connection-heading { padding-block:16px 12px; }
+  .connection-sheet .connection-fields { row-gap:10px; }
+  .connection-sheet .auth-heading { margin:12px 0; padding-top:12px; }
+  .connection-sheet .connection-switch { margin-top:8px; }
+  .connection-sheet .connection-footer { padding-block:12px; }
+}

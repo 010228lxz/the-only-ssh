@@ -14,8 +14,10 @@ export async function library(page) {
   await page.locator(".connection-sheet").waitFor();
   await button("Cancel").click();
   await button("Edit connection Web server").last().click();
+  await button("Change icon and colour").click();
   await page.getByTitle("Storage icon").click();
   await page.getByTitle("Purple", {exact:true}).click();
+  await page.keyboard.press("Escape");
   await button("Save Changes").click();
   await page.locator('.host-tile[data-color="1"]').filter({hasText:"Web server"}).locator(".lucide-hard-drive").waitFor();
   await button("New group").click();

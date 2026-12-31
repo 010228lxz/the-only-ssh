@@ -19,6 +19,15 @@ export function saveStyle(id: string, style: ProfileStyle) {
   useStyles.setState(next);
   return true;
 }
+export function hostIcon(name: string) {
+  if (/postgres|mysql|redis|database|\bdb\b/i.test(name)) return Database;
+  if (/web|www|proxy/i.test(name)) return Globe;
+  if (/build|docker|container/i.test(name)) return Box;
+  if (/api|dev/i.test(name)) return Braces;
+  if (/storage|nas\b|backup/i.test(name)) return HardDrive;
+  return Server;
+}
+
 export function chosenIcon(style?: ProfileStyle) {
   return style?.icon && Object.prototype.hasOwnProperty.call(icons, style.icon) ? icons[style.icon] : undefined;
 }
