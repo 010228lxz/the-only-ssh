@@ -32,11 +32,20 @@ export async function versionNine(page,preview) {
         viewport: [innerWidth, innerHeight],
       };
     });
-    assert(bounds.star.x >= bounds.divider.x + bounds.divider.width,
-      "Favorite overlaps the sidebar: " + JSON.stringify(bounds));
+    const {star: icon, tile, divider} = bounds;
+    assert(icon.x >= divider.x + divider.width && icon.x >= tile.x && icon.y >= tile.y &&
+      icon.x + icon.width <= tile.x + tile.width && icon.y + icon.height <= tile.y + tile.height,
+      "Favorite outside its host tile: " + JSON.stringify(bounds));
     await star.click();
   };
-  await unfavorite();
+  // The accessibility fallback adds a selection ring to pressed buttons.
+  // It must preserve the star's positioning inside its host tile.
+  await page.emulateMedia({contrast:"more"});
+  try {
+    await unfavorite();
+  } finally {
+    await page.emulateMedia({contrast:null});
+  }
   await tile.waitFor({state:"detached"});
   const divider = page.locator(".side-resizer");
   await divider.hover();

@@ -92,8 +92,11 @@
   }
   /* Keep selection separate from the keyboard outline. The inset border
      survives forced colors even when the system maps both fills to Canvas. */
-  .app button[aria-pressed=true]:not(.theme-choices *) {
+  /* Anchor the ring on static controls without overriding positioned buttons. */
+  :where(.app button[aria-pressed=true]:not(.theme-choices *)) {
     position: relative;
+  }
+  .app button[aria-pressed=true]:not(.theme-choices *) {
     background: var(--accent-soft) !important;
     color: var(--accent) !important;
     border-color: transparent !important;
