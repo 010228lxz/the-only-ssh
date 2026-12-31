@@ -1,3 +1,4 @@
+import { StylePicker, saveStyle, useStyles, type ProfileStyle } from "./ProfileStyle";
 import { ConfigImport } from "./ConfigImport";
 import { ManagedKeyPicker } from "./KeyManager";
 import { revealConnection } from "./connectionSweep";
@@ -44,6 +45,7 @@ const authentication = [
 export default function ConnectDialog({covered}:{covered:boolean}) {
   const { dialog, closeDialog, saveHost, connect, hosts } = useStore();
   const waiting = useStore(s => !!s.connecting);
+  const [style, setStyle] = useState<ProfileStyle>({});
   const [form, setForm] = useState<Host>(dialog?.host ?? EMPTY);
   const [password, setPassword] = useState("");
   const [action, setAction] = useState<"save" | "saved" | "connect" | null>(null);
@@ -80,6 +82,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
 
   useEffect(() => {
     setSaveQuick(false);
+    setStyle(useStyles.getState()["host:" + dialog?.host?.id] ?? {});
     if (dialog?.host) {
       setForm(dialog.host);
     } else {
@@ -215,6 +218,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
       return connect(profile.id,password || undefined,{temporary:profile,reuse:false,reveal:revealConnection});
     }
     const profile = await saveHost(dialog.quick ? {...draft,id:""} : draft);
+    if (!authMode && !saveStyle("host:" + profile.id, style)) useStore.getState().showToast("Could not save host appearance");
     if (saveOnly) return true;
     return connect(profile.id, password || undefined, { reuse: false, ...dialog.options, reveal: revealConnection });
   };
@@ -308,7 +312,8 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                   <datalist id="group-list">
                     {[...new Set(hosts.map(h => h.group))].map(g => <option key={g} value={g} />)}
                   </datalist>
-                </label></>}
+                </label>
+                <StylePicker value={style} change={setStyle} disabled={busy}/></>}
                 <div className="field profile-host">
                   <label htmlFor="host-address">Host</label>
                   <input {...validation("host-address")} value={form.host} placeholder="IP or domain name" autoFocus={!editing}

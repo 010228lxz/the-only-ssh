@@ -109,6 +109,9 @@ export function GlassTabs<T extends string>({
                 : `text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white ${LABEL_OVER_TEXT}`
             }`}
           >
+            {vertical && !selected && <span aria-hidden className="tab-preview" data-glass-host="">
+              <GlassLayer surface="hybrid" />
+            </span>}
             {selected && (
               <span
                 aria-hidden

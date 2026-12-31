@@ -4625,7 +4625,7 @@ dependencies = [
 
 [[package]]
 name = "the-only-ssh"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "base64 0.23.1",
  "bzip2",

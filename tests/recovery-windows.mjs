@@ -106,7 +106,8 @@ export async function recoveryWindows(page, preview) {
     assert.deepEqual((await calls("term_write")).at(-1),
       {cmd:"term_write", sessionId:original, data:"cd -- '/srv/atlas/logs'"});
     await title("Settings").click();
-    await page.getByRole("radio", { name: "Connections", exact: true }).click();
+    await page.getByRole("radio", { name: "Data", exact: true }).click();
+    await page.locator(".profile-maintenance summary").click();
     await page.locator(".set-host-row").filter({hasText:"Build server"}).getByTitle("Rename").click();
     await page.locator(".set-rename-input").fill("Build runner");
     await page.locator(".set-rename-input").press("Enter");
@@ -126,7 +127,7 @@ export async function recoveryWindows(page, preview) {
   await page.locator(".pane-divider.right").waitFor();
   assert.equal((await calls("disconnect")).length, 0);
   await title("Settings").click();
-  await page.getByRole("radio", { name: "Connections", exact: true }).click();
+  await page.getByRole("radio", { name: "Data", exact: true }).click();
   const remember = page.getByRole("switch", { name: "Remember session layout" });
   assert(await remember.isChecked());
   await remember.click();

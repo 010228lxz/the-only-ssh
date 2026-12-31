@@ -1,3 +1,4 @@
+import { toast } from "@ui-sdk/react/toast";
 import { clearChallenge, withChallenges } from "./challenge";
 import { favorite } from "./favorites";
 import { useAlerts } from "./alerts";
@@ -152,7 +153,7 @@ interface Store {
   hostKey: HostKeyPrompt | null;
   /** Only one foreground connection can own the progress card and prompts. */
   connecting: { token: string; hostId: string; replaceId?: string; origin?: ConnectionLaunch["origin"]; progress: ReturnType<typeof createProgress> } | null;
-  toast: string | null;
+
   split: number;
   sidebarWidth: number;
   monCollapsed: boolean;
@@ -188,7 +189,7 @@ interface Store {
   resetMonitor(hostId: string, running: boolean): void;
 }
 
-let toastTimer: number | undefined;
+
 
 // `term:closed` can arrive before `connect` has added the session to the store
 const earlyClosed = new Map<string, { reason: CloseReason; message: string | null }>();
@@ -325,7 +326,7 @@ export const useStore = create<Store>((set, get) => ({
   dialog: null,
   hostKey: null,
   connecting: null,
-  toast: null,
+
   split: 52,
   sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 272,
   monCollapsed: false,
@@ -793,9 +794,7 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   showToast(msg) {
-    if (toastTimer) window.clearTimeout(toastTimer);
-    set({ toast: msg });
-    toastTimer = window.setTimeout(() => set({ toast: null }), 4000);
+    toast(msg, { duration: 4000 });
   },
 
   setSplit(v) {

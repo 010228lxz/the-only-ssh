@@ -1,8 +1,9 @@
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "./liquid-glass/glass-popover";
 import { TransferDetails } from "./TransferDetails";
 import { openSearch } from "./openSearch";
 import { revealConnection } from "./connectionSweep";
 import { AppButton } from "./AppButton";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import logo from "../assets/logo.png";
@@ -13,7 +14,7 @@ import { fmtSize, sessionTitle } from "../util";
 import { leaves } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { dockTab, floatTab, focusWindow, useDetached } from "../floating";
-import { usePresence } from "./usePresence";
+
 import { useDesktopMenu } from "./useDesktopMenu";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
 import {
@@ -44,7 +45,7 @@ import {
 import { isMac } from "../util";
 
 const win = getCurrentWindow();
-const TX_W = 388;
+
 
 export default function TitleBar({
   footer,
@@ -76,56 +77,104 @@ export default function TitleBar({
   }, [activeId, view, tabs]);
   const { menuProps } = useDesktopMenu<"new" | "sftp" | "transfers" | null>(null);
   const { open: txOpen, onOpenChange: setTxOpen } = menuProps("transfers");
-  const [txPos, setTxPos] = useState<React.CSSProperties>({});
-  const txBtnRef = useRef<HTMLDivElement>(null);
-  const txPanelRef = useRef<HTMLDivElement>(null);
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const txActive = transfers.filter((t) => !t.done).length;
-  const showTx = usePresence(txOpen);
   const txDone = transfers.some((t) => t.done);
 
-  const toggleTx = () => {
-    if (txOpen) {
-      setTxOpen(false);
-      return;
-    }
-    const r = txBtnRef.current?.getBoundingClientRect();
-    if (r) {
-      setTxPos(footer ? { bottom: innerHeight - r.top + 6, left: r.left } :
-        { top: r.bottom + 5, left: Math.max(8, r.right - TX_W) });
-    }
-    setTxOpen(true);
-  };
-
-  useEffect(() => {
-    if (!txOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (txBtnRef.current?.contains(t) || txPanelRef.current?.contains(t)) return;
-      setTxOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTxOpen(false);
-    };
-    const onResize = () => {
-      setTxOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [txOpen]);
 
   const actions = <>
-      <div className="tb-switch" ref={txBtnRef}>
-        <AppButton className="tb-switch-btn tb-tx-btn" title="Transfers" onClick={toggleTx}>
-          <ArrowDownUp size={20} />{footer && "Transfers"}
-          {txActive > 0 && <span className="tb-badge">{txActive}</span>}
-        </AppButton>
+      <div className="tb-switch glass-ui">
+        <GlassPopover open={txOpen} onOpenChange={setTxOpen}>
+          <GlassPopoverTrigger className="tb-switch-btn tb-tx-btn" title="Transfers">
+            <ArrowDownUp size={20} />{footer && "Transfers"}
+            {txActive > 0 && <span className="tb-badge">{txActive}</span>}
+          </GlassPopoverTrigger>
+          <GlassPopoverContent className="transfer-popover" side={footer ? "top" : "bottom"} align={footer ? "start" : "end"} sideOffset={6}>
+            <div className="tx-head">
+              <GlassPopoverTitle>Transfers</GlassPopoverTitle>
+              {txDone && (
+                <AppButton className="btn-mini" onClick={clearTransfers}>
+                  Clear completed
+                </AppButton>
+              )}
+            </div>
+            <div className="tx-list">
+              {transfers.length === 0 && <div className="tx-empty">No transfers yet</div>}
+              {[...transfers].reverse().map((t) => {
+                const pct = t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0;
+                return (
+                  <div className="tx-item" key={t.taskId}>
+                    <span className={`tx-kind ${t.kind}`}>{t.kind === "upload" ? "↑" : "↓"}</span>
+                    <div className="tx-body">
+                      <div className="tx-name" title={t.name}>
+                        {t.name}
+                      </div>
+                      {!t.done && (
+                        <div className="tx-bar">
+                          <div className="tx-bar-fill" style={{ width: t.total ? `${pct}%` : "30%" }} />
+                        </div>
+                      )}
+                      <div className="tx-meta">
+                        <span>
+                          {fmtSize(t.transferred)}
+                          {t.total ? ` / ${fmtSize(t.total)}` : ""}
+                        </span>
+                        {t.done ? (
+                          t.error ? (
+                            t.errorKind === "cancelled" ? (
+                              <span className="tx-cancelled">Cancelled</span>
+                            ) : (
+                              <span className="tx-err" title={t.error}>
+                                Failed
+                              </span>
+                            )
+                          ) : (
+                            <span className="tx-ok">
+                              Completed
+                              {!!t.skippedTotal && (
+                                <span className="tx-skip" title={(t.skipped ?? []).join("\n")}>
+                                  {" "}
+                                  · {t.skippedTotal} skipped
+                                </span>
+                              )}
+                            </span>
+                          )
+                        ) : (
+                          <span className="tx-pct">
+                            {t.speed > 0 && <span className="tx-speed">{fmtSize(t.speed)}/s · </span>}
+                            {t.total ? `${pct.toFixed(0)}%` : "In progress"}
+                          </span>
+                        )}
+                      </div>
+                      {t.done && t.error && t.errorKind !== "cancelled" && (
+                        <div className="tx-errmsg">{t.error}</div>
+                      )}
+                      <TransferDetails transfer={t} close={() => setTxOpen(false)} />
+                    </div>
+                    {!t.done && (
+                      <AppButton quiet
+                        className="icon-btn tx-cancel"
+                        title="Cancel transfer"
+                        onClick={() => api.transferCancel(t.taskId).catch(() => {})}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        >
+                          <path d="M3 3l10 10M13 3L3 13" />
+                        </svg>
+                      </AppButton>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </GlassPopoverContent>
+        </GlassPopover>
       </div>
 
       <div className="app-preferences">
@@ -316,100 +365,6 @@ export default function TitleBar({
         <Search size={19} />
       </AppButton>}
       {footer ? createPortal(actions, footer) : actions}
-      {showTx &&
-        createPortal(
-          <div
-            className="tx-menu"
-            aria-hidden={!txOpen}
-            ref={txPanelRef}
-            style={{ ...txPos, width: TX_W }}
-          >
-            <div className="tx-head">
-              <span>Transfers</span>
-              {txDone && (
-                <AppButton className="btn-mini" onClick={clearTransfers}>
-                  Clear completed
-                </AppButton>
-              )}
-            </div>
-            <div className="tx-list">
-              {transfers.length === 0 && <div className="tx-empty">No transfers yet</div>}
-              {[...transfers].reverse().map((t) => {
-                const pct = t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0;
-                return (
-                  <div className="tx-item" key={t.taskId}>
-                    <span className={`tx-kind ${t.kind}`}>{t.kind === "upload" ? "↑" : "↓"}</span>
-                    <div className="tx-body">
-                      <div className="tx-name" title={t.name}>
-                        {t.name}
-                      </div>
-                      {!t.done && (
-                        <div className="tx-bar">
-                          <div className="tx-bar-fill" style={{ width: t.total ? `${pct}%` : "30%" }} />
-                        </div>
-                      )}
-                      <div className="tx-meta">
-                        <span>
-                          {fmtSize(t.transferred)}
-                          {t.total ? ` / ${fmtSize(t.total)}` : ""}
-                        </span>
-                        {t.done ? (
-                          t.error ? (
-                            t.errorKind === "cancelled" ? (
-                              <span className="tx-cancelled">Cancelled</span>
-                            ) : (
-                              <span className="tx-err" title={t.error}>
-                                Failed
-                              </span>
-                            )
-                          ) : (
-                            <span className="tx-ok">
-                              Completed
-                              {!!t.skippedTotal && (
-                                <span className="tx-skip" title={(t.skipped ?? []).join("\n")}>
-                                  {" "}
-                                  · {t.skippedTotal} skipped
-                                </span>
-                              )}
-                            </span>
-                          )
-                        ) : (
-                          <span className="tx-pct">
-                            {t.speed > 0 && <span className="tx-speed">{fmtSize(t.speed)}/s · </span>}
-                            {t.total ? `${pct.toFixed(0)}%` : "In progress"}
-                          </span>
-                        )}
-                      </div>
-                      {t.done && t.error && t.errorKind !== "cancelled" && (
-                        <div className="tx-errmsg">{t.error}</div>
-                      )}
-                      <TransferDetails transfer={t} close={() => setTxOpen(false)} />
-                    </div>
-                    {!t.done && (
-                      <AppButton quiet
-                        className="icon-btn tx-cancel"
-                        title="Cancel transfer"
-                        onClick={() => api.transferCancel(t.taskId).catch(() => {})}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                        >
-                          <path d="M3 3l10 10M13 3L3 13" />
-                        </svg>
-                      </AppButton>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>,
-          document.body,
-        )}
 
       {!isMac() && (
         <div className="tb-controls">

@@ -103,7 +103,7 @@ export async function versionNineOne(page, preview) {
   const enable = button("Enable for 2 terminals");
   assert(await enable.isDisabled());
   if (preview) {
-    await page.locator(".toast").waitFor({ state: "hidden" });
+    await page.locator('[data-slot="toast-list"] > *').first().waitFor({ state: "hidden" });
     await preview("production-broadcast");
   }
   await confirm.check();

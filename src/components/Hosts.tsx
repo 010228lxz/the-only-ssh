@@ -1,3 +1,4 @@
+import { StylePicker, saveStyle, useStyles, type ProfileStyle, chosenIcon } from "./ProfileStyle";
 import { Favorite } from "./Welcome";
 import { useFavorites } from "../favorites";
 import { useState } from "react";
@@ -31,6 +32,7 @@ function hostIcon(name: string) {
 // Groups are stored on the profiles. Keep failed moves selected if an earlier profile was already saved.
 export function NewGroup() {
   const { hosts, saveHost, openTool } = useStore();
+  const [style, setStyle] = useState<ProfileStyle>({});
   const [name, setName] = useState("");
   const [ids, setIds] = useState<string[]>([]);
   const [moved, setMoved] = useState<string[]>([]);
@@ -47,6 +49,7 @@ export function NewGroup() {
     try {
       for (const host of members) {
         await saveHost({ ...host, group });
+        if (host === members[0] && !saveStyle("group:" + group, style)) useStore.getState().showToast("Could not save group appearance");
         setMoved(previous => [...previous, host.id]);
         setIds(previous => previous.filter(id => id !== host.id));
       }
@@ -60,6 +63,7 @@ export function NewGroup() {
     <label className="field"><span>Group name</span>
       <input autoFocus required value={name} disabled={busy || !!moved.length} onChange={e => setName(e.target.value)} />
     </label>
+    <StylePicker value={style} change={setStyle} disabled={busy || !!moved.length}/>
     <div className="glass-ui">
       <GlassSelect label={members.length ? "Add another host" : "First host"}
         placeholder={available.length ? "Choose a host to move" : "All hosts selected"}
@@ -90,6 +94,7 @@ export function NewGroup() {
 
 export default function Hosts() {
   const { hosts, hostsError, sessions, openDialog, openTool, connect } = useStore();
+  const styles = useStyles();
   const [layout, setLayout] = useState<"grid" | "list">(() => localStorage.getItem("linuxssh.hostLayout") === "list" ? "list" : "grid");
   const [filter, setFilter] = useState<"favorites" | "all" | "recent" | "connected">("all");
   const [query, setQuery] = useState("");
@@ -131,15 +136,18 @@ export default function Hosts() {
     {!imported && !!folders.length && <section>
       <div className="library-line"><h2>Groups <small>{folders.length}</small></h2></div>
       <div className="host-tiles">
-        {folders.map(({name: g, color}) => <button key={g} data-color={color} type="button" className="host-folder" aria-pressed={g === group}
+        {folders.map(({name: g, color}) => {
+          const style = styles["group:" + g];
+          const Icon = chosenIcon(style);
+          return <button key={g} data-color={style?.color ?? color} type="button" className="host-folder" aria-pressed={g === group}
           onClick={() => select(g === group ? "" : g)}>
-          <svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true">
+          {Icon ? <Icon size={32}/> : <svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true">
             <path fill="currentColor" d="M0 6Q0 2 4 2H13L18 6H34Q38 6 38 10V25Q38 30 34 30H4Q0 30 0 26Z" />
             <path fill="white" opacity=".23" d="M0 14Q0 10 4 10H34Q38 10 38 14V26Q38 30 34 30H4Q0 30 0 26Z" />
             <path stroke="white" opacity=".55" d="M3 10H35" />
-          </svg>
+          </svg>}
           <span><b>{g}</b><small>{groups.get(g)} {groups.get(g) === 1 ? "host" : "hosts"}</small></span>
-        </button>)}
+        </button>})}
       </div>
     </section>}
     <section>
@@ -150,9 +158,10 @@ export default function Hosts() {
       </div>
       <div className="host-tiles" data-layout={layout}>
         {visible.map(h => {
-          const Icon = hostIcon(h.name);
+          const style = styles["host:" + h.id];
+          const Icon = chosenIcon(style) ?? hostIcon(h.name);
           const address = h.username + "@" + h.host + (h.port === 22 ? "" : ":" + h.port);
-          return <article className="host-tile" key={h.id} data-color={colors.get(h.id)}>
+          return <article className="host-tile" key={h.id} data-color={style?.color ?? colors.get(h.id)}>
             <button type="button" className="host-connect"
               onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
               <span className="host-symbol"><Icon size={21} />{connected.has(h.id) && <i role="img" aria-label="Connected" />}</span>

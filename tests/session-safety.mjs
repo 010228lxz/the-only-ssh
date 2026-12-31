@@ -13,7 +13,8 @@ export async function sessionSafety(page) {
 
   // A display rename is safe. Retargeting the live shell is not.
   await title("Settings").click();
-  await page.getByRole("radio", { name: "Connections", exact: true }).click();
+  await page.getByRole("radio", { name: "Data", exact: true }).click();
+  await page.locator(".profile-maintenance summary").click();
   await page.locator(".set-host-row").filter({ hasText: "Web server" }).getByTitle("Rename").click();
   await page.locator(".set-rename-input").fill("Frontend");
   await button("Save").click();

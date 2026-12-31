@@ -62,7 +62,7 @@ export async function fileRecovery(page, preview) {
   await protect();
   await editor.fill("mine\nsame\nlocal\n");
   await title("Settings").click();
-  await page.getByRole("radio", { name: "Connections", exact: true }).click();
+  await page.getByRole("radio", { name: "Data", exact: true }).click();
   assert.equal(await button("Delete draft /srv/atlas/app.py").isDisabled(), true);
   await button("Done").click();
   await page.evaluate(() => window.emit("term:closed", { session_id: "demo", reason: "connection_lost" }));
@@ -110,7 +110,8 @@ export async function fileRecovery(page, preview) {
   // Reading and deleting a draft remain possible without the original profile.
   await page.reload();
   await title("Settings").click();
-  await page.getByRole("radio", { name: "Connections", exact: true }).click();
+  await page.getByRole("radio", { name: "Data", exact: true }).click();
+  await page.locator(".profile-maintenance summary").click();
   const host = page.locator(".set-host-row").filter({ hasText: "Web server" });
   await host.getByTitle("Delete connection").click();
   await host.getByRole("button", { name: "Delete", exact: true }).click();

@@ -51,7 +51,6 @@
 :root .modal-mask.search-mask { background: rgb(185 194 209 / 27%); }
 /* Some WebViews omit backdrop filters on nested composited layers. */
 .app:has(> :is(.search-mask,.connection-mask)) > .window-content { filter: blur(4px); }
-.connection-mask ~ .toast { bottom: 4px; padding-block: 6px; pointer-events: none; }
 :root[data-theme=dark] .modal-mask:is(.search-mask, .connection-mask) { background: #0005; }
 :root .tx-menu { border-radius: 20px; padding: 8px; }
 .app :is(.sidebar-search, .tb-tab, .tb-switch-btn, .tb-tab-close) { border-radius: 999px; }

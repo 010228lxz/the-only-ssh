@@ -186,7 +186,6 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 /* Sheets and temporary controls */
 :root .modal-mask { background: rgba(20,31,61,.15); backdrop-filter: none; z-index: 80; }
 .modal { border-radius: 23px; padding: 24px; max-height: calc(100vh - 44px); }
-.toast { z-index: 95; }
 .settings-modal { width: 526px; }
 .set-section { font-size: 13px; letter-spacing: 0; color: var(--text); }
 .set-hint { font-size: 12px; line-height: 1.45; }
