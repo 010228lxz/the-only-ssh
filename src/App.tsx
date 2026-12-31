@@ -257,7 +257,7 @@ export default function App() {
 
   return (
     <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && hasDrawer ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
-      <div ref={desktop} className="window-content" onClickCapture={event => {
+      <div ref={desktop} className="window-content" data-view={sessions.length ? view : "welcome"} onClickCapture={event => {
         if (library && event.target instanceof Element) opener.current = event.target.closest("button");
       }}>
       <TitleBar footer={sidebar ? footer : null} onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />

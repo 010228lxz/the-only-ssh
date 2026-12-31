@@ -86,11 +86,12 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 }
 
 /* Terminal panes */
+.window-content[data-view="terminal"] > .titlebar { height: 60px; box-shadow: none; }
 .terminal-card { position: relative; border-radius: 0; box-shadow: none; min-width: 0; }
 .pane-scroll {
   --pane-gap: 10px;
   --pane-inset: calc(var(--pane-gap) / 2);
-  flex: 1; min-height: 0; overflow: auto; padding: var(--pane-inset);
+  flex: 1; min-height: 0; overflow: auto;
 }
 .pane-grid { position: relative; height: 100%; }
 .terminal-pane {
@@ -99,7 +100,7 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
   border: 1px solid color-mix(in srgb, var(--term-fg) 25%, transparent);
 }
 .terminal-pane.split.focused { border-color: color-mix(in srgb, var(--term-fg) 90%, transparent); }
-.term-body { padding: 21px; overflow: hidden; }
+.term-body { padding: 12px 14px; overflow: hidden; }
 .split .term-body { padding: 1px 12px 12px; }
 .pane-title, .term-find {
   display: flex; align-items: center; gap: 5px; background: var(--sheet); font-size: 13px; padding: 3px 8px;
@@ -462,6 +463,7 @@ body:is(.resizing,.resizing-h) :is(.term-region,.side-drawer,.tb-brand,.inspecto
 .sp-ip-dot { box-shadow: none; width: 8px; height: 8px; }
 .sp-proc-head, .sp-proc-row { gap: 8px; padding-block: 4px; }
 .app .statusbar { height: 48px; padding-inline: 30px; font-size: 14px; background: var(--bg); container-type: inline-size; }
+[data-view="terminal"] .statusbar { height: 42px; border-top: 0; }
 .sb-left, .status-usage, .status-latency { display: flex; align-items: center; gap: 10px; }
 .sb-left { min-width: 0; }
 .status-address, .status-usage, .status-latency { color: var(--text-3); }
