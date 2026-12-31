@@ -26,6 +26,8 @@ import { useStore } from "./store";
 import { monitorSessions } from "./monitoring";
 import { watchNotifications } from "./notifications";
 import { watchTunnelProfiles } from "./tunnelProfiles";
+import { directTransfer, takeRoute } from "./transferRecovery";
+import { loseBroadcastFocus } from "./broadcast";
 import { uploadRefreshQueue } from "./uploadRefresh";
 import * as api from "./api";
 import { errorMessage } from "./errors";
@@ -54,8 +56,7 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
   });
   if (choice === "cancel" || !useStore.getState().sessions.some((s) => s.id === sid && s.connected)) return;
   try {
-    if (p.kind === "upload") await api.sftpUpload(sid, local, remote, choice);
-    else await api.sftpDownload(sid, remote, local, choice);
+    await directTransfer(p.kind, sid, local, remote, choice);
     // The retry gets a new task ID. Retire only the superseded failure.
     useStore.setState((st) => ({ transfers: st.transfers.filter((t) => t.taskId !== p.task_id) }));
   } catch (e) {
@@ -76,9 +77,14 @@ export default function App() {
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const { ask, prompt } = useConflictQueue();
   const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, view, sidebarWidth, setSidebarWidth } = useStore();
-  const { sidebar, activeId, connectionError, tool, connecting } = useStore();
+  const { sidebar: configured, terminalFocus, activeId, connectionError, tool, connecting } = useStore();
   const active = sessions.find(s => s.id === activeId);
-  const dock = !active?.local && (active?.fileMode ?? "dock") === "dock";
+  const focused = terminalFocus && !!active && view === "terminal";
+  const sidebar = configured && !focused;
+  useEffect(() => {
+    if (terminalFocus && !focused) useStore.setState({ terminalFocus: false });
+  }, [focused, terminalFocus]);
+  const dock = !focused && !active?.local && (active?.fileMode ?? "dock") === "dock";
   const filesVisible = view === "sftp" || (view === "terminal" && dock);
   const mainRef = useRef<HTMLDivElement>(null);
   const [cfgOpen, setCfgOpen] = useState(false);
@@ -96,6 +102,9 @@ export default function App() {
       });
     };
 
+    reg(getCurrentWindow().onFocusChanged(({ payload }) => {
+      if (!payload) loseBroadcastFocus();
+    }));
     reg(
       listen<TermDataPayload>("term:data", (e) => {
         receiveOutput(e.payload);
@@ -112,6 +121,7 @@ export default function App() {
         const st = useStore.getState();
         st.upsertTransfer({
           taskId: p.task_id,
+          route: takeRoute(p.task_id),
           name: p.name,
           kind: p.kind,
           transferred: p.transferred,

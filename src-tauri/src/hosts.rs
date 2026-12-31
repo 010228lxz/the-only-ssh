@@ -57,6 +57,8 @@ pub struct Host {
     #[serde(default)]
     pub mfa: bool,
     #[serde(default)]
+    pub production: bool,
+    #[serde(default)]
     pub tmux: Option<String>,
 }
 
@@ -371,6 +373,9 @@ impl HostStore {
         match position {
             Some(i) => {
                 let old = &all[i];
+                if host.id.is_empty() {
+                    host.production |= old.production;
+                }
                 if host.id.is_empty() && host.name.trim().is_empty() {
                     host.name = old.name.clone();
                 }
@@ -497,6 +502,7 @@ mod tests {
             jump_ids: vec![],
             auto_reconnect: false,
             mfa: false,
+            production: false,
             tmux: None,
         }
     }
@@ -666,6 +672,19 @@ mod tests {
         );
         assert_eq!(again.group, "Prod");
         assert_eq!(s.load().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn production_survives_duplicate_saves_until_explicitly_edited() {
+        let (_d, s, _) = store();
+        let mut first = host("10.0.0.5", "deploy");
+        first.production = true;
+        s.save(first, None).unwrap();
+        let mut saved = s.save(host("10.0.0.5", "deploy"), None).unwrap();
+        assert!(saved.production);
+        saved.production = false;
+        s.save(saved, None).unwrap();
+        assert!(!s.load().unwrap()[0].production);
     }
 
     #[test]

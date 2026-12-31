@@ -3,6 +3,7 @@ import { baseName, joinRemote } from "../util";
 import { errorMessage } from "../errors";
 import type { ConflictPolicy } from "../types";
 import type { Ask } from "./ConflictDialog";
+import { directTransfer } from "../transferRecovery";
 import * as api from "../api";
 
 /**
@@ -45,8 +46,7 @@ export async function startUploads(sid: string, dir: string, paths: string[], as
     return;
   }
   for (const t of targets) {
-    api
-      .sftpUpload(sid, t.local, t.remote, existing.has(t.remote) ? policy : "fail")
+    directTransfer("upload", sid, t.local, t.remote, existing.has(t.remote) ? policy : "fail")
       .catch((err) => toast(errorMessage(err)));
   }
 }

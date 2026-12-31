@@ -65,7 +65,7 @@ export default function Welcome() {
         return <div className="host-entry" key={h.id}>
           <Favorite host={h}/>
           <button type="button" className="welcome-host" title={address} onClick={e=>connect(h.id,undefined,connectionFrom(e.currentTarget))}>
-            <span className="welcome-host-name">{h.name}</span><small>{h.group}</small>
+            <span className="welcome-host-name">{h.name}</span>{h.production && <strong className="prod-badge">PROD</strong>}<small>{h.group}</small>
             <span className="welcome-host-addr">{address}</span>
           </button>
           <EditConnectionButton plain name={h.name} onClick={()=>openDialog({mode:"edit",host:h})}/>

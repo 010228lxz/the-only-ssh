@@ -120,6 +120,7 @@ export const emptyMonitor = (): MonitorState => ({
 interface Store {
   tabs: Pane[];
   tool: Tool | null;
+  terminalFocus: boolean;
   sidebar: boolean;
   sideMode: "recent" | "monitor";
   imported?: string[];
@@ -228,6 +229,7 @@ function closedText(title: string, reason: CloseReason, message: string | null):
 export const useStore = create<Store>((set, get) => ({
   tabs: [],
   tool: null,
+  terminalFocus: false,
   sidebar: localStorage.getItem("linuxssh.sidebar") !== "0",
   sideMode: "recent",
   libraryPage: "hosts",
@@ -244,6 +246,7 @@ export const useStore = create<Store>((set, get) => ({
     set({ tool, finding: false });
   },
   toggleSidebar() {
+    if (get().terminalFocus) return set({ terminalFocus: false, sidebar: true });
     const sidebar = !get().sidebar;
     localStorage.setItem("linuxssh.sidebar", sidebar ? "1" : "0");
     set({ sidebar });
@@ -673,7 +676,7 @@ export const useStore = create<Store>((set, get) => ({
     if (get().sessions.find(x => x.id === sid)?.local) return;
     set(s => ({
       sessions: s.sessions.map(x => x.id === sid ? { ...x, fileMode: mode } : x),
-      ...(sid === s.activeId ? { view: mode === "tab" ? "sftp" : "terminal", finding: false } : {}),
+      ...(sid === s.activeId ? { terminalFocus: false, view: mode === "tab" ? "sftp" : "terminal", finding: false } : {}),
     }));
   },
   setActive(sid, view = "terminal") {
@@ -758,17 +761,23 @@ export const useStore = create<Store>((set, get) => ({
           const inst = Math.max(0, (t.transferred - old.transferred) / ((now - old.updatedAt) / 1000));
           speed = old.speed > 0 ? old.speed * 0.65 + inst * 0.35 : inst;
         }
-        transfers[idx] = {
+        const updated = {
           ...t,
+          route: t.route ?? old.route,
           transferred: t.done && !t.error ? t.transferred : t.transferred || old.transferred,
           total: t.total || old.total,
           speed: t.done ? 0 : speed,
           updatedAt: now,
         };
+        // Long-running tasks may be older than the retained history.
+        if (t.done && idx < transfers.length - 50) {
+          transfers.splice(idx, 1);
+          transfers.push(updated);
+        } else transfers[idx] = updated;
       } else {
         transfers.push({ ...t, speed: 0, updatedAt: now });
       }
-      return { transfers: transfers.slice(-50) };
+      return { transfers: transfers.filter((t, i) => !t.done || i >= transfers.length - 50) };
     });
   },
 

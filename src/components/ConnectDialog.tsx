@@ -367,6 +367,10 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
                 Use Save and Connect to verify this {secretLabel.toLowerCase()}, or clear it to save the profile alone.
               </p>}
 
+              <div className="glass-ui connection-switch">
+                <Switch label="Production · confirm multi-host actions" checked={!!form.production}
+                  onChange={next => set("production", next)} disabled={busy} color="#c05b24"/>
+              </div>
               <details className="route-options glass-ui" open={!!dialog.host?.jump_ids?.length || undefined} inert={busy}
                 onToggle={event => {
                   const options = event.currentTarget;

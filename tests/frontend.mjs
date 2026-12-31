@@ -1,3 +1,4 @@
+import { versionNineOne } from "./version-nine-one.mjs";
 import { versionNine } from "./version-nine.mjs";
 import { connectionImport } from "./connection-import.mjs";
 import { advancedSftp } from "./advanced-sftp.mjs";
@@ -82,6 +83,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
     await versionNine(page,preview);
+    await versionNineOne(page,preview);
     await liquid(page, preview, capture);
     await home(page, preview);
     await navigation(page, preview);

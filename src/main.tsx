@@ -15,6 +15,7 @@ import "./components/monitor.css";
 import "./components/library.css";
 import "./forms.css";
 import "./welcome.css";
+import "./compact.css";
 
 initTheme();
 

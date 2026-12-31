@@ -1,0 +1,41 @@
+.app .prod-badge, .prod-badge {
+  display: inline-block; flex: none; vertical-align: middle;
+  padding: 2px 5px; border-radius: 5px; letter-spacing: .04em;
+  background: #ffdfba; color: #802b00; font: 700 10px/14px var(--font);
+}
+.prod-confirm {
+  display: flex; align-items: center; gap: 8px; padding: 10px;
+  background: #ee86241f; border-radius: 10px; font-size: 13px;
+}
+.prod-confirm input { flex: none; accent-color: #ad4911; }
+.tx-details, .tx-errmsg {
+  font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text;
+}
+.tx-details { margin-top: 5px; }
+.tx-details summary { cursor: pointer; color: var(--text-2); }
+.tx-details div { margin-block: 4px; }
+.tx-details bdi { font-family: monospace; white-space: pre-wrap; }
+.tx-details button { cursor: pointer; border: 0; padding: 7px 12px; border-radius: 8px; background: var(--accent); color: white; }
+.tx-details .tx-copy { color: var(--text); background: var(--well); margin-right: 8px; }
+.tx-details button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.sb-left .status-address { display: flex; min-width: 0; max-width: 32vw; overflow: hidden; white-space: nowrap; }
+.sb-left:has(+ .sb-mid .sb-transfer) { max-width: 54%; }
+@container (max-width: 1000px) {
+  .sb-left:has(+ .sb-mid .sb-transfer) .status-latency { display: none; }
+}
+@container (max-width: 770px) {
+  .sb-left:has(+ .sb-mid .sb-transfer) .status-connected { display: none; }
+  .sb-left .status-address { padding-inline: 6px; }
+}
+@media (max-height: 740px) {
+  .connection-scroll { -webkit-mask-image: none; mask-image: none; padding-block: 14px 10px; margin-top: -8px; }
+  .connection-switch, .route-options { margin-top: 10px; }
+  .route-options summary { min-height: 40px; }
+  .connection-sheet .secret-hint { font-size: 13px; margin-top: 8px; }
+  .app .statusbar { height: 36px; padding-inline: 14px; font-size: 13px; }
+}
+@media (max-width: 1080px) {
+  .titlebar .monitor-switch span, .titlebar .tb-sftp-caption { display: none; }
+  .titlebar .tb-tab { gap: 5px; }
+}

@@ -336,7 +336,7 @@ export default function Sidebar() {
                   <button type="button" className="recent-host" aria-current={active?.hostId === h.id}
                     title={h.username + "@" + h.host + ":" + h.port} onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
                     {active?.hostId === h.id ? <Globe size={20} /> : <Server size={20} />}
-                    <span>{h.name}<small>{h.username}@{h.host}</small></span>
+                    <span>{h.name} {h.production && <strong className="prod-badge">PROD</strong>}<small>{h.username}@{h.host}</small></span>
                   </button>
                   <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
                 </div>

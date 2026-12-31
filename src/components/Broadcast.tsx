@@ -1,5 +1,5 @@
 import { AppButton } from "./AppButton";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Radio, Square, SquareTerminal, Terminal, X } from "lucide-react";
 import { actionFor, useShortcutLabel } from "../shortcuts";
 import { startBroadcast, stopBroadcast, useBroadcast } from "../broadcast";
@@ -10,7 +10,7 @@ import { useStore } from "../store";
 import { sessionTitle } from "../util";
 import "./broadcast.css";
 
-type Target = { id: string; title: string; address: string; location: string };
+type Target = { production: boolean; id: string; title: string; address: string; location: string };
 type Review = { text: string; targets: Target[] };
 
 // One literal line. In particular, never send a pasted newline, hidden
@@ -23,11 +23,11 @@ function destinations({ sessions, hosts, tabs }: Pick<ReturnType<typeof useStore
     return ids.flatMap((id, j) => {
       const s = sessions.find(s => s.id === id);
       if (!s?.connected || s.local) return [];
-      const host = hosts.find(h => h.id === s.hostId);
+      const host = s.temporary ?? hosts.find(h => h.id === s.hostId);
       if (!host) return [];
       const address = host.host.includes(":") ? "[" + host.host + "]" : host.host;
       return [{
-        id, title: sessionTitle(sessions, s),
+        id, production: !!host.production, title: sessionTitle(sessions, s),
         address: host.username + "@" + address + ":" + host.port,
         location: "Tab " + (i + 1) + (ids.length > 1 ? " · Pane " + (j + 1) : ""),
       }];
@@ -36,7 +36,7 @@ function destinations({ sessions, hosts, tabs }: Pick<ReturnType<typeof useStore
 }
 
 function matches(target: Target, available: Target[]) {
-  return available.some(t => t.id === target.id && t.address === target.address && t.title === target.title);
+  return available.some(t => t.id === target.id && t.production === target.production && t.address === target.address && t.title === target.title);
 }
 
 export default function Broadcast({ initialLive = false }: { initialLive?: boolean }) {
@@ -50,7 +50,7 @@ export default function Broadcast({ initialLive = false }: { initialLive?: boole
   const tabs = useStore(s => s.tabs);
   const close = () => useStore.getState().openTool(null);
   const [command, setCommand] = useState("");
-  const [selection, setSelection] = useState<string[]>(live && active ? [active] : []);
+  const [selection, select] = useState<string[]>(live && active ? [active] : []);
   const [review, setReview] = useState<Review>();
   const [results, setResults] = useState<Map<string, boolean>>();
   const [sending, setSending] = useState(false);
@@ -62,14 +62,26 @@ export default function Broadcast({ initialLive = false }: { initialLive?: boole
   const picking = !review && !group.live;
   const targets = group.live ? available.filter(t => group.ids.includes(t.id)) : review?.targets ?? available;
 
+  const [approval, approve] = useState("");
+  useEffect(() => {
+    function reset() { approve(""); }
+    window.addEventListener("blur", reset);
+    return () => window.removeEventListener("blur", reset);
+  }, []);
+  const setSelection = (ids: string[]) => { approve(""); select(ids); };
+  const scope = review?.targets ?? selected;
+  const production = scope.filter(t => t.production);
+  const key = JSON.stringify([live, scope]);
+  const blocked = production.length > 0 && approval !== key;
+
   const enable = () => {
-    if (!active || !selected.some(t => t.id === active) || selected.length < 2) return;
+    if (blocked || !active || !selected.some(t => t.id === active) || selected.length < 2) return;
     useStore.getState().setActive(active);
-    startBroadcast(selected.map(t => t.id));
+    startBroadcast(selected.map(t => t.id), production.map(t => t.id));
   };
 
   async function confirm() {
-    if (!review || sent.current) return;
+    if (blocked || !review || sent.current) return;
     // Pin the exact reviewed session IDs. A reconnect must never inherit a
     // selection from a disconnected shell, even when the host label matches.
     const current = destinations(useStore.getState());
@@ -99,9 +111,9 @@ export default function Broadcast({ initialLive = false }: { initialLive?: boole
       <AppButton className="icon-btn" title="Close broadcast" onClick={close}><X size={18} /></AppButton>
     </header>
     {picking && <div className="broadcast-modes" role="group" aria-label="Broadcast mode">
-      <button aria-pressed={!live} onClick={() => setLive(false)}><Terminal size={16} /> One command</button>
+      <button aria-pressed={!live} onClick={() => { approve(""); setLive(false); }}><Terminal size={16} /> One command</button>
       <button aria-pressed={live} onClick={() => {
-        setLive(true);
+        approve(""); setLive(true);
         if (active && !selection.includes(active)) setSelection([...selection, active]);
       }}><Radio size={16} /> Live input {shortcut && <kbd>{shortcut}</kbd>}</button>
     </div>}
@@ -126,7 +138,7 @@ export default function Broadcast({ initialLive = false }: { initialLive?: boole
         {picking ? <input type="checkbox" aria-label={t.title + " · " + t.location}
           disabled={live && active === t.id} checked={selection.includes(t.id)} onChange={e => setSelection(e.target.checked ?
             [...selection, t.id] : selection.filter(id => id !== t.id))} /> : <SquareTerminal size={18} />}
-        <span className="broadcast-identity"><strong>{t.title}</strong><small>{t.address}</small></span>
+        <span className="broadcast-identity"><strong>{t.title} {t.production && <span className="prod-badge">PROD</span>}</strong><small>{t.address}</small></span>
         {live && active === t.id && <span className="broadcast-current">Focused</span>}
         <small>{t.location}</small>
         {results ? results.get(t.id) ? <span className="sent"><Check size={16} /> Queued</span> :
@@ -140,6 +152,11 @@ export default function Broadcast({ initialLive = false }: { initialLive?: boole
       changed ? <p role="alert">A terminal changed or disconnected. Go back and review your selection again.</p> :
       <p>{review ? "This sends the command and presses Enter in each listed terminal. Check that every shell is at an empty prompt."
         : "Choose at least two connected SSH terminals. You’ll review the command before sending."}</p>}
+    {!group.live && !results && (live || review) && production.length > 0 &&
+      <label className="prod-confirm"><input type="checkbox" checked={!blocked}
+        onChange={e => approve(e.target.checked ? key : "")}/>
+        I confirm {live ? "live input" : "this command"} on {production.length} production {production.length === 1 ? "terminal" : "terminals"}.
+      </label>}
     <footer>
       {group.live ? <>
         <AppButton autoFocus className="btn-ghost" onClick={close}>Back to terminal</AppButton>
@@ -148,12 +165,12 @@ export default function Broadcast({ initialLive = false }: { initialLive?: boole
         </button>
       </> : live ? <>
         <AppButton className="btn-ghost" onClick={close}>Cancel</AppButton>
-        <AppButton className="btn-primary" autoFocus disabled={selected.length < 2 || !selected.some(t => t.id === active)}
+        <AppButton className="btn-primary" autoFocus disabled={blocked || selected.length < 2 || !selected.some(t => t.id === active)}
           onClick={enable}>Enable for {selected.length} terminals</AppButton>
       </> : results ? <AppButton className="btn-primary" onClick={close}>Done</AppButton> :
         review ? <>
-          <AppButton className="btn-ghost" autoFocus disabled={sending} onClick={() => setReview(undefined)}>Back</AppButton>
-          <AppButton className="btn-primary" disabled={sending || changed || group.live} onClick={e => {
+          <AppButton className="btn-ghost" autoFocus disabled={sending} onClick={() => { approve(""); setReview(undefined); }}>Back</AppButton>
+          <AppButton className="btn-primary" disabled={blocked || sending || changed || group.live} onClick={e => {
             if (e.detail <= 1) void confirm();
           }}>{sending ? "Sending…" : "Send to " + targets.length + " terminals"}</AppButton>
         </> : <>

@@ -28,7 +28,7 @@ export async function sessionSafety(page) {
   assert.equal((await calls("save_host")).length, 1);
   assert.equal((await calls("connect_host")).length, 1);
   await page.locator(".tb-tab").first().click();
-  assert.equal(await page.locator(".status-address").textContent(), "alex@192.0.2.24");
+  assert.equal(await page.locator(".status-address").textContent(), "alex@192.0.2.24 · 22");
 
   await radio("Hosts").click();
   // Stop Waiting dismisses the sheet before the connection actually returns.

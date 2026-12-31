@@ -156,7 +156,7 @@ export default function Hosts() {
             <button type="button" className="host-connect"
               onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
               <span className="host-symbol"><Icon size={21} />{connected.has(h.id) && <i role="img" aria-label="Connected" />}</span>
-              <span><b>{h.name}</b><small>{address}</small></span>
+              <span><b>{h.name}</b>{h.production && <strong className="prod-badge">PROD</strong>}<small>{address}</small></span>
               {layout === "list" && <small>{h.group}</small>}
             </button>
             <Favorite host={h}/>

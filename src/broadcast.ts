@@ -4,8 +4,16 @@ import { away, useDetached } from "./floating";
 import { useStore } from "./store";
 import { terminals } from "./util";
 
-type Group = { ids: string[]; live: boolean };
-export const useBroadcast = create<Group>(() => ({ ids: [], live: false }));
+type Group = { ids: string[]; live: boolean; approved: string[] };
+export const useBroadcast = create<Group>(() => ({ ids: [], live: false, approved: [] }));
+
+function productionIds(ids: string[]) {
+  const { sessions, hosts } = useStore.getState();
+  return ids.filter(id => {
+    const s = sessions.find(s => s.id === id);
+    return (s?.temporary ?? hosts.find(h => h.id === s?.hostId))?.production;
+  });
+}
 
 function valid(ids: string[]) {
   const { sessions, activeId, view } = useStore.getState();
@@ -14,13 +22,13 @@ function valid(ids: string[]) {
 }
 
 export function stopBroadcast(forget = false) {
-  useBroadcast.setState(s => ({ live: false, ids: forget ? [] : s.ids }));
+  useBroadcast.setState(s => ({ live: false, approved: [], ids: forget || s.approved.length ? [] : s.ids }));
 }
 
 // A new session, even on the same host, must never join implicitly.
 function checkGroup() {
-  const { ids, live } = useBroadcast.getState();
-  if (ids.length && !valid(ids)) {
+  const { ids, live, approved } = useBroadcast.getState();
+  if (ids.length && (!valid(ids) || productionIds(ids).some(id => !approved.includes(id)))) {
     stopBroadcast(true);
     if (live) useStore.getState().showToast("Broadcast stopped. The selected terminals changed.");
   }
@@ -28,9 +36,18 @@ function checkGroup() {
 useStore.subscribe(checkGroup);
 useDetached.subscribe(checkGroup);
 
-export function startBroadcast(ids: string[]) {
-  if (!valid(ids)) return;
-  useBroadcast.setState({ ids, live: true });
+export function loseBroadcastFocus() {
+  const { ids, live } = useBroadcast.getState();
+  if (ids.length) stopBroadcast(true);
+  if (live) useStore.getState().showToast("Broadcast stopped when the window lost focus. Review targets to restart.");
+}
+window.addEventListener("blur", loseBroadcastFocus);
+document.addEventListener("visibilitychange", () => { if (document.hidden) loseBroadcastFocus(); });
+
+export function startBroadcast(ids: string[], reviewed: string[] = []) {
+  const approved = productionIds(ids);
+  if (!valid(ids) || approved.some(id => !reviewed.includes(id))) return;
+  useBroadcast.setState({ ids, live: true, approved });
   useStore.getState().openTool(null);
 }
 

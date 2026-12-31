@@ -76,7 +76,7 @@ function HealthRow({ host: h, sid }: { host: Host; sid?: string }) {
   return <tr>
     <th scope="row" title={address(h)}>
       <div><span className={sid ? "dot on" : "dot"} role="img" aria-label={sid ? "Connected" : "Disconnected"} />
-        <span><b>{h.name}</b><small>{h.group}</small>
+        <span><b>{h.name}</b><small>{h.group} {h.production && <strong className="prod-badge">PROD</strong>}</small>
           {sid && monitor[h.id]?.error && <small role="alert">{monitor[h.id].error}</small>}
         </span>
       </div>
@@ -136,6 +136,7 @@ function Runner({
 }) {
   const [text, setText] = useState("");
   const [review, setReview] = useState<Review>();
+  const [confirmed, confirmProduction] = useState(false);
   const [accepted, accept] = useState(false);
   const [results, setResults] = useState<Record<string, Result | string>>();
   const [running, setRunning] = useState(false);
@@ -143,11 +144,13 @@ function Runner({
   useEffect(() => () => controller.current?.abort(), []);
   const selected = targets.filter((t) => chosen.includes(t.id));
   const changed = review?.targets.some(
-    (t) => !targets.some((v) => v.id === t.id && address(v.host) === address(t.host)),
+    (t) => !targets.some((v) => v.id === t.id && v.host.production === t.host.production && address(v.host) === address(t.host)),
   );
   const risky = highRisk.test(text);
+  const production = review?.targets.filter(t => t.host.production).length ?? 0;
+  const blocked = (production > 0 && !confirmed) || (risky && !accepted);
   async function run() {
-    if (!review || changed || controller.current || (risky && !accepted)) return;
+    if (!review || changed || controller.current || blocked) return;
     const c = new AbortController();
     controller.current = c;
     setRunning(true);
@@ -196,7 +199,7 @@ function Runner({
                 checked={chosen.includes(id)}
                 onChange={(e) => choose(e.target.checked ? [...chosen, id] : chosen.filter((x) => x !== id))}
               />
-              {host.name} · {address(host)}
+              {host.name} · {address(host)} {host.production && <strong className="prod-badge">PROD</strong>}
             </label>
           ))}
           <AppButton
@@ -205,6 +208,7 @@ function Runner({
             onClick={() => {
               setBusy(true);
               setReview({ text, targets: selected });
+              confirmProduction(false);
               accept(false);
             }}
           >
@@ -219,10 +223,14 @@ function Runner({
             <>
               {review.targets.map((t) => (
                 <div key={t.id}>
-                  {t.host.name} · {address(t.host)}
+                  {t.host.name} · {address(t.host)} {t.host.production && <strong className="prod-badge">PROD</strong>}
                 </div>
               ))}
               {changed && <p role="alert">Targets changed. Review the current sessions again.</p>}
+              {production > 0 && <label className="prod-confirm">
+                <input type="checkbox" checked={confirmed} onChange={e => confirmProduction(e.target.checked)} />
+                I confirm this command on {production} production {production === 1 ? "host" : "hosts"}.
+              </label>}
               {risky && (
                 <label className="hot">
                   <input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} />I
@@ -292,7 +300,7 @@ function Runner({
                   {results ? "New command" : "Back"}
                 </AppButton>
                 {!results && (
-                  <AppButton className="btn-primary" disabled={changed || (risky && !accepted)} onClick={run}>
+                  <AppButton className="btn-primary" disabled={changed || blocked} onClick={run}>
                     Run on {review.targets.length} {review.targets.length === 1 ? "host" : "hosts"}
                   </AppButton>
                 )}

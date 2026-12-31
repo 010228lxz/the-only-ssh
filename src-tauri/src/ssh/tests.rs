@@ -274,6 +274,7 @@ esac
             jump_ids: vec![],
             auto_reconnect: false,
             mfa: false,
+            production: false,
             tmux: None,
         }
     }
@@ -881,6 +882,7 @@ fn a_server_that_never_answers_times_out_instead_of_hanging() {
         jump_ids: vec![],
         auto_reconnect: false,
         mfa: false,
+        production: false,
         tmux: None,
     };
     let dir = tempfile::tempdir().unwrap();
@@ -1801,6 +1803,7 @@ fn remote_client() -> Option<(tempfile::TempDir, Client)> {
         jump_ids: vec![],
         auto_reconnect: false,
         mfa: false,
+        production: false,
         tmux: None,
     };
     let known_dir = tempfile::tempdir().unwrap();

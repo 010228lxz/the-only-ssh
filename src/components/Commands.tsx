@@ -13,7 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   Activity, ArrowDownUp, CodeXml, Columns2, File, FileCode, Folder, LayoutGrid, Radio,
-  PanelLeft, Pencil, Plus, Rows2, Search, Server, Settings, SquareTerminal, Type, type LucideIcon,
+  Maximize2, Minimize2, PanelLeft, Pencil, Plus, Rows2, Search, Server, Settings, SquareTerminal, Type, type LucideIcon,
 } from "lucide-react";
 import { useStore } from "../store";
 import { isMac, sessionTitle, terminals } from "../util";
@@ -83,7 +83,7 @@ export function useShortcuts() {
       if (action === "broadcast") return toggleBroadcast();
       if (action === "toggleSftp") {
         const current = state.sessions.find(s => s.id === state.activeId);
-        state.setFilesMode(state.view === "sftp" || (current?.fileMode ?? "dock") === "dock" ? "hidden" : "dock");
+        state.setFilesMode(state.view === "sftp" || (!state.terminalFocus && (current?.fileMode ?? "dock") === "dock") ? "hidden" : "dock");
       }
       if (action === "sftpTab") state.setFilesMode("tab");
       if (action === "find") findTerminal();
@@ -96,7 +96,7 @@ export function useShortcuts() {
 }
 
 function Palette({ settings, config, initial }: Actions & { initial?: string }) {
-  const { activeId, hosts, sessions, files, snippets, workspaces, openTool, openDialog,
+  const { activeId, terminalFocus, hosts, sessions, files, snippets, workspaces, openTool, openDialog,
     connect, restore, setActive, view, setView, splitPane, toggleSidebar, tabs, detachPane } = useStore();
   const bindings = useShortcutsStore();
   const items: SearchItem[] = [];
@@ -131,7 +131,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
           Server, () => openTool({kind:"operations",sid:activeId,page}));
       }
     }
-    const dockShown = view === "sftp" || (active.fileMode ?? "dock") === "dock";
+    const dockShown = view === "sftp" || (!terminalFocus && (active.fileMode ?? "dock") === "dock");
     const toggle = shortcutLabel(bindings.toggleSftp);
     add("Dock SFTP Below Terminal", dockShown ? "View" : toggle, Folder, () => useStore.getState().setFilesMode("dock"));
     add("Open in SFTP Tab", shortcutLabel(bindings.sftpTab), Folder, () => useStore.getState().setFilesMode("tab"));
@@ -144,7 +144,9 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     }
     }
     add("Toggle Sidebar", "View", PanelLeft, toggleSidebar);
-    add("Show Monitor", "Sidebar", Activity, () => useStore.setState({ sideMode: "monitor", sidebar: true, view: "terminal" }));
+    if (view === "terminal") add(terminalFocus ? "Restore layout" : "Focus terminal", "View", terminalFocus ? Minimize2 : Maximize2,
+      () => useStore.setState(s => ({ terminalFocus: !s.terminalFocus })));
+    add("Show Monitor", "Sidebar", Activity, () => useStore.setState({ terminalFocus: false, sideMode: "monitor", sidebar: true, view: "terminal" }));
     if (!active.local) add(view === "monitor" ? "Back to Terminal" : "Open Full Monitor", "View", Activity,
       () => setView(view === "monitor" ? "terminal" : "monitor"));
   }

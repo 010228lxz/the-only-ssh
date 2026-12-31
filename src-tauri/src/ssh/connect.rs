@@ -964,6 +964,7 @@ mod unit_tests {
             jump_ids: vec![],
             auto_reconnect: false,
             mfa: false,
+            production: false,
             tmux: None,
         };
         let key = HostKey {

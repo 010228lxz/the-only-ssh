@@ -119,7 +119,7 @@ export async function liquid(page, shot, capture) {
   assert.equal(await saved.count(), 0);
   assert.equal((await calls("save_host")).length, 2);
   await key("Escape");
-  assert.equal(await page.locator(".status-address").textContent(), "alex@192.0.2.24");
+  assert.equal(await page.locator(".status-address").textContent(), "alex@192.0.2.24 · 2222");
   await page.getByTitle("Toggle sidebar").click();
   for (const name of ["New terminal", "SFTP view"]) {
     const trigger = button(name);

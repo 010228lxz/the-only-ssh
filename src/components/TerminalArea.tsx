@@ -366,15 +366,16 @@ function PaneDivider({ branch, box }: { branch: Branch; box: Box }) {
 }
 
 function PaneHeader({ session, broadcasting }: { session: SessionInfo; broadcasting: boolean }) {
-  const { sessions, closeSession, detachPane, splitPane } = useStore();
+  const { sessions, hosts, closeSession, detachPane, splitPane } = useStore();
+  const badge = (session.temporary ?? hosts.find(h => h.id === session.hostId))?.production && <strong className="prod-badge">PROD</strong>;
   if (isDetached) return <div className="pane-title">
-    <span className="dot on" /><span>{sessionTitle(sessions, session)}</span>
+    <span className="dot on" />{badge}<span>{sessionTitle(sessions, session)}</span>
   </div>;
   return <div className="pane-title" onPointerDown={e => startPaneDrag(e, session.id, false)}
     title="Drag to an edge to split, the center to swap, or the tab bar to detach">
     {broadcasting ? <strong className="live-label"><Radio className="pane-broadcast" role="img" aria-label="Receiving live input" />Live input</strong>
       : <span className={`dot ${session.connected ? "on" : ""}`} />}
-    <span>{sessionTitle(sessions, session)}</span>
+    {badge}<span>{sessionTitle(sessions, session)}</span>
     <button type="button" title="Split right" onClick={() => splitPane("right")}><Columns2 /></button>
     <button type="button" title="Split down" onClick={() => splitPane("down")}><Rows2 /></button>
     <button type="button" title="Move pane to new tab" onClick={() => detachPane(session.id)}><UnfoldHorizontal /></button>

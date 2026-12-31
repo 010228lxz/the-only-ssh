@@ -19,13 +19,14 @@ export default function StatusBar() {
         {active ? (
           active.connected ? (
             active.local ? <span>Local shell</span> : <>
-              <span>Connected</span>
-              {active.temporary && !shown && <span className="status-address" title="Temporary session">
+              <span className="status-connected">Connected</span>
+              {(active.temporary ?? host)?.production && <strong className="prod-badge">PROD</strong> }
+              {active.temporary && <span className="status-address" title="Temporary session">
                 {active.temporary.username}@{active.temporary.host} · {active.temporary.port}
               </span>}
-              {host && !shown && <AppButton className="status-address" title="Edit current connection"
+              {host && <AppButton className="status-address" title="Edit current connection"
                 aria-label={`Edit current connection ${host.name}`} onClick={() => openDialog({ mode: "edit", host })}>
-                <span>{host.username}@{host.host}</span><Pencil size={14} />
+                <span title={host.username + "@" + host.host + " · " + host.port}>{host.username}@{host.host} · {host.port}</span><Pencil size={14} />
               </AppButton>}
               <span className="status-latency"><Signal size={17} />{active.latency} ms</span>
             </>

@@ -1,3 +1,4 @@
+import { TransferDetails } from "./TransferDetails";
 import { openSearch } from "./openSearch";
 import { revealConnection } from "./connectionSweep";
 import { AppButton } from "./AppButton";
@@ -27,7 +28,7 @@ import {
   PanelsTopLeft,
   Folder,
   PanelBottom,
-  Maximize2,
+  Minimize2, Maximize2,
   EyeOff,
   ChevronDown,
   ArrowDownUp,
@@ -43,7 +44,7 @@ import {
 import { isMac } from "../util";
 
 const win = getCurrentWindow();
-const TX_W = 320;
+const TX_W = 388;
 
 export default function TitleBar({
   footer,
@@ -56,12 +57,12 @@ export default function TitleBar({
 }) {
   const { sessions, activeId, setActive, closeSession, openDialog, hosts, connect, transfers, clearTransfers } =
     useStore();
-  const { libraryPage, showLibrary, tabs, toggleSidebar, openTool, setFilesMode, view, sideMode, sidebar } = useStore();
+  const { terminalFocus, libraryPage, showLibrary, tabs, toggleSidebar, openTool, setFilesMode, view, sideMode, sidebar } = useStore();
   const palette = useShortcutLabel("palette");
   const detached = useDetached();
   const library = view === "library";
-  const monitoring = sidebar && sideMode === "monitor";
-  const docked = activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
+  const monitoring = !terminalFocus && sidebar && sideMode === "monitor";
+  const docked = !terminalFocus && activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
   const lastFocused = useRef<string[]>([]);
   const tabRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -166,6 +167,7 @@ export default function TitleBar({
               onClick={() => detached[s.id] ? focusWindow(s.id) : setActive(s.id)}
             >
               {detached[s.id] ? <AppWindow size={16} /> : <span className={`dot ${s.connected ? "on" : ""}`} />}
+              {(s.temporary ?? hosts.find(h => h.id === s.hostId))?.production && <strong className="prod-badge">PROD</strong>}
               <span className="tb-tab-name">
                 {sessionTitle(sessions, s)}
                 {ids.some((id) => sessions.find((x) => x.id === id)?.editing) ? " •" : ""}
@@ -195,6 +197,7 @@ export default function TitleBar({
               onClick={() => setActive(s.id, "sftp")}
             >
               <Folder size={15} />
+              {(s.temporary ?? hosts.find(h => h.id === s.hostId))?.production && <strong className="prod-badge">PROD</strong>}
               <span className="tb-tab-name">SFTP · {sessionTitle(sessions, s)}</span>
               <AppButton quiet
                 className="tb-tab-close"
@@ -251,6 +254,11 @@ export default function TitleBar({
 
       <div className="tb-fill" data-tauri-drag-region />
 
+      {active && view === "terminal" && <AppButton className="tb-switch-btn" aria-pressed={terminalFocus}
+        title={terminalFocus ? "Restore layout" : "Focus terminal"}
+        onClick={() => useStore.setState({ terminalFocus: !terminalFocus })}>
+        {terminalFocus ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}
+      </AppButton>}
       {!library && active && !active.local && (
         <>
           <div className="tb-files-tools glass-ui">
@@ -281,7 +289,7 @@ export default function TitleBar({
             </GlassDropdownMenu>
           </div>
           {view !== "sftp" && <AppButton className="tb-switch-btn monitor-switch" aria-pressed={monitoring}
-            title="Monitor" onClick={() => useStore.setState({ sidebar: true, sideMode: monitoring ? "recent" : "monitor", view: "terminal" })}>
+            title="Monitor" onClick={() => useStore.setState({ terminalFocus: false, sidebar: true, sideMode: monitoring ? "recent" : "monitor", view: "terminal" })}>
             <Activity size={19} /><span>Monitor</span>
           </AppButton>}
         </>
@@ -375,6 +383,7 @@ export default function TitleBar({
                       {t.done && t.error && t.errorKind !== "cancelled" && (
                         <div className="tx-errmsg">{t.error}</div>
                       )}
+                      <TransferDetails transfer={t} close={() => setTxOpen(false)} />
                     </div>
                     {!t.done && (
                       <AppButton quiet

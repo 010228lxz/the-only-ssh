@@ -9,6 +9,7 @@ export interface Host {
   username: string;
   auth: "password" | "key" | "agent" | "interactive";
   mfa?: boolean;
+  production?: boolean;
   agent_socket?: string | null;
   key_path?: string | null;
   save_password: boolean;
@@ -76,7 +77,19 @@ export interface AcceptedKey {
   replace: boolean;
 }
 
+export interface TransferRoute {
+  sid: string;
+  hostId: string;
+  temporary: boolean;
+  production: boolean;
+  signature: string;
+  address: string;
+  local: string;
+  remote: string;
+}
+
 export interface Transfer {
+  route?: TransferRoute;
   taskId: string;
   name: string;
   kind: "download" | "upload";

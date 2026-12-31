@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useStore } from "../store";
+import { directTransfer } from "../transferRecovery";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { fmtPerm, fmtSize, fmtTime, joinRemote, parentDir } from "../util";
@@ -87,7 +88,7 @@ const FolderIcon = () => (
 const FileIcon = () => <File size={16} />;
 
 export default function FilePanel({ ask, session: active }: { ask: Ask; session: SessionInfo }) {
-  const { sessions, activeId, files, listFiles, showToast, view, setFilesMode, patchSession } = useStore();
+  const { sessions, activeId, files, listFiles, showToast, terminalFocus, view, setFilesMode, patchSession } = useStore();
   const sid = active.id;
   const previewLabel = useShortcutLabel("preview");
   const [scope] = useState(() => {
@@ -99,7 +100,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const [archive,browse]=useState<Archive>();
   const [folders,compareFolders]=useState<Pair<Location>>();
   const [dual, setDual] = useState(false);
-  const shown = activeId === sid && (full || (view === "terminal" && (active.fileMode ?? "dock") === "dock"));
+  const shown = activeId === sid && (full || (!terminalFocus && view === "terminal" && (active.fileMode ?? "dock") === "dock"));
   const visible = shown && !dual;
   const fs = files[sid];
   const reveal = useStore((s) => (s.activeId === sid ? s.reveal : null));
@@ -313,7 +314,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           if (choice === "cancel") return;
           policy = choice;
         }
-        await api.sftpDownload(sid, f.path, info.path, policy);
+        await directTransfer("download", sid, info.path, f.path, policy);
       } catch (e) {
         showToast(errorMessage(e));
       }
@@ -323,7 +324,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     const dest = await saveDialog({ defaultPath: f.name, title: "Save as" });
     if (!dest) return;
     try {
-      await api.sftpDownload(sid, f.path, dest, "fail");
+      await directTransfer("download", sid, dest, f.path, "fail");
     } catch (e) {
       showToast(errorMessage(e));
     }
