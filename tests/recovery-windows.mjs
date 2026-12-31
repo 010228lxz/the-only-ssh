@@ -67,7 +67,6 @@ export async function recoveryWindows(page, preview) {
   await tabs.first().click();
   const original = await page.locator(".terminal-pane.focused").getAttribute("data-pane-id");
   const child = await page.context().newPage();
-  child.setDefaultTimeout(5000);
   const errors = [];
   child.on("pageerror", e => errors.push(e.message));
   try {

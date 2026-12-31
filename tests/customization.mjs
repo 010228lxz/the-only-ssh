@@ -120,7 +120,6 @@ export async function customization(page, preview) {
   await button("Done").click();
 
   const child = await page.context().newPage();
-  child.setDefaultTimeout(5000);
   const errors = [];
   child.on("pageerror", e => errors.push(e.message));
   try {
@@ -130,10 +129,12 @@ export async function customization(page, preview) {
     await child.goto("http://localhost/?window=" + name);
     await child.locator(".xterm-rows").getByText("alex@web-01", { exact: false }).first().waitFor();
     assert.equal(await background(child), color);
+    await page.bringToFront();
     await settings();
+    assert.equal(await scheme.innerText(), "Deep ocean");
     await family.fill("Menlo");
     await child.waitForFunction(() => getComputedStyle(document.querySelector(".xterm-rows")).fontFamily.startsWith("Menlo"));
-    await page.getByTitle("Remove color scheme").click();
+    await button("Remove color scheme").click();
     await checkDestructiveButton(button("Delete scheme"));
     await button("Delete scheme").click();
     await button("Reset terminal options").click();
@@ -145,6 +146,7 @@ export async function customization(page, preview) {
     assert.equal(await opacity.inputValue(), "100");
     assert.equal((await saved()).schemes.length, 0);
     await button("Done").click();
+    await child.bringToFront();
     await child.getByRole("button", { name: "Return to main window" }).click();
     await rows.getByText("alex@web-01", { exact: false }).first().waitFor();
     assert.deepEqual(errors, []);

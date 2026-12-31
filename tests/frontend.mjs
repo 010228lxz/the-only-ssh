@@ -44,8 +44,10 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15",
       reducedMotion: "reduce", deviceScaleFactor: 2,
     });
+    // Software rendering on hosted Macs can stall either window while
+    // compiling glass shaders. Use one action budget for all pages.
+    context.setDefaultTimeout(process.env.CI ? 20000 : 5000);
     const page = await context.newPage();
-    page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", (e) => { errors.push(e.message); console.error(e.message); });
     await page.addInitScript((version) => {
@@ -70,9 +72,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "list_hosts")), false);
       if (!copy) await setup.getByText("Start fresh…").click();
       await page.getByRole("button", {name: copy ? "Import a copy" : "Start fresh", exact:true}).click();
-      // The first glass render after setup can compile shaders on a software
-      // renderer in CI. Keep the normal timeout for subsequent interactions.
-      await page.locator(".welcome-host").first().waitFor({ timeout: process.env.CI ? 20000 : 5000 });
+      await page.locator(".welcome-host").first().waitFor();
       assert.deepEqual(await page.evaluate(() => window.calls.filter(c => c.cmd === "prepare_storage").map(c => c.copy)), [null, copy]);
     }
     await page.goto("http://localhost/");
@@ -99,6 +99,7 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
     await page.locator(".recent-hosts").waitFor();
     await appearance(page, preview);
     await customization(page, preview);
+    console.log(engine.name() + " appearance and detached window settings passed");
     await shortcuts(page);
     if (preview && !capture) {
       await page.getByTitle("Settings", {exact:true}).click();
