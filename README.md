@@ -203,7 +203,7 @@ Click the CPU graph in **Monitor** to inspect processes. Select a directory in *
 
 ## Optional folder sync
 
-Sync is off by default. In **Settings → Folder Sync**, choose a folder in iCloud Drive or another shared location. **Publish to Folder** writes `the-only-ssh.sync.json`. On another device, select the same folder, review the preview and choose **Apply to This Computer**. Use **Refresh** to read subsequent changes. Publishing again replaces the shared snapshot after confirmation.
+Sync is off by default. In **Settings → Connections → Folder Sync**, choose a folder in iCloud Drive or another shared location. **Publish to Folder** writes `the-only-ssh.sync.json`. On another device, select the same folder, review the preview and choose **Apply to This Computer**. Use **Refresh** to read subsequent changes. Publishing again replaces the shared snapshot after confirmation.
 
 The file contains the app theme, sidebar width, editor preference and a list of direct hosts with names, groups, addresses, ports and usernames in plain text. Choose a trusted folder. Terminal theme and linking preferences, font size and shortcuts stay on each device. Passwords, private keys, key paths, trust decisions, routed hosts, snippets and automatic commands stay local. Applying adds missing profiles as password-prompt connections, preserves existing hosts and never connects automatically. Configure private keys locally if needed. **Disconnect** forgets the folder and leaves the shared file in place.
 
@@ -304,15 +304,20 @@ Search runs at reduced priority using `find` for names and `rg` or `grep` for co
 
 | Data | Location |
 | --- | --- |
-| Saved connections | `hosts.json` in `%APPDATA%\LinuxSSH` on Windows or `~/Library/Application Support/LinuxSSH` on macOS |
+| Saved connections | `hosts.json` in `%APPDATA%\The Only SSH` on Windows or `~/Library/Application Support/The Only SSH` on macOS |
+| Managed OpenSSH key pairs | `keys` beside `hosts.json`, with passphrase-encrypted private keys |
 | Trusted server fingerprints | `known_hosts.json` beside `hosts.json` |
-| Remembered passwords | Windows Credential Manager or macOS Keychain under the service name `LinuxSSH` |
-| Themes, font size, shortcuts, recent host IDs, layout, plain-text snippets, bookmarks, alert thresholds, workspace paths, sync and update folders | Local storage in the app’s WebView |
+| Remembered passwords | Windows Credential Manager or macOS Keychain under the service name `The Only SSH` |
+| Themes, font size, shortcuts, recent and favorite host IDs, layout, plain-text snippets, bookmarks, alert thresholds, workspace paths, sync and update folders | Local storage in the app’s WebView |
 | Font and spacing preferences, imported color schemes, notification choices and saved tunnel profiles with routes and port numbers | Local storage in the app’s WebView, excluded from folder sync |
 | Previous session layout with connection addresses, usernames and folder paths, plus any plain-text file drafts you enable | Local storage in the app’s WebView |
 | SSH config backups | The ten most recent `config.bak-*` files beside `~/.ssh/config` |
 
-For compatibility, The Only SSH uses the original LinuxSSH connection files and credential service. Both apps can change the same saved connections. The new bundle identifier gives the app its own identity, so WebView preferences may start fresh.
+### Upgrading from the shared LinuxSSH folder
+
+Starting with 0.8.2, The Only SSH uses a separate folder and credential service. Close LinuxSSH and older versions before first launch. If shared data exists, review the counts and choose **Import a copy** to retain saved profiles, jump routes, trusted server fingerprints and managed key pairs. Only import fingerprints from a trusted installation. External key files and the system SSH config stay in their original locations. Remembered passwords and passphrases stay in the original credential store. Enter them again and turn on **Remember** if desired.
+
+**Start fresh** skips this one-time import after confirmation. This choice creates an empty connection list. Existing WebView preferences, drafts and workspaces are separate and are not erased. If import fails, repair the indicated source file and retry. No existing destination is merged or replaced. See the [0.8.2 release notes](docs/release-0.8.2.md) for recovery and packaging checks.
 
 The Only SSH saves a remembered password or key passphrase after successful authentication. If saving the credential fails, the connection stays open and you’ll see a warning. If an old credential cannot be removed, the app reports the error and leaves the saved profile unchanged. Removing a saved connection also removes its stored credential and closes its sessions. If the connection list cannot be parsed, the app reports the error and backs up the damaged file before a later save.
 

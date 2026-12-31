@@ -10,6 +10,7 @@ mod knownhosts;
 mod local;
 #[cfg(target_os = "macos")]
 mod mac_menu;
+mod migration;
 mod monitor;
 mod panes;
 mod ssh;
@@ -620,6 +621,7 @@ fn main() {
             terminal_window::terminal_window,
             local::open_local,
             sync::sync_file,
+            migration::prepare_storage,
             list_hosts,
             keys::managed_keys,
             read_ssh_config,

@@ -23,16 +23,20 @@ The release maintainer controls an Ed25519 key pair. Only the public key belongs
 
 3. Set `THE_ONLY_SSH_UPDATE_PUBLIC_KEY` to the printed base64 value before building the app. For GitHub Actions, set a repository **variable** with that name. Both package workflows pass it to Rust at compile time. Set the same public value in the signing shell so the script can check the selected private key.
 
+## Check the candidate
+
+Run `node scripts/check-release.mjs` from the repository root. The check compares the npm and Cargo manifests, their lockfiles and the Tauri version. Both packaging workflows require a matching tag and a valid base64 Ed25519 SPKI public key for tag builds. Manual branch builds without a key remain available for development. A valid public key alone does not establish that the matching private key is available. Verify a signed update end to end before distribution.
+
 ## Sign a release
 
 Build the packages with the same version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`. Use filenames without spaces for release assets. The packaging workflows remove spaces from the generated installer names. Finish platform signing and notarization first. Verify the artifacts and transfer the final unchanged bytes to the signing machine.
 
-For example, to prepare release `v0.5.0`, run the following from the project root with the verified files in the current directory.
+For example, to prepare release `v0.8.2`, run the following from the project root with the verified files in the current directory.
 
 ```bash
 export THE_ONLY_SSH_UPDATE_PUBLIC_KEY='paste-the-public-value-from-the-build-here'
-node scripts/sign-update.mjs "$key" v0.5.0 \
-  TheOnlySSH_0.5.0_x64-setup.exe TheOnlySSH_0.5.0_aarch64.dmg TheOnlySSH_0.5.0_x64.dmg
+node scripts/sign-update.mjs "$key" v0.8.2 \
+  TheOnlySSH_0.8.2_x64-setup.exe TheOnlySSH_0.8.2_aarch64.dmg TheOnlySSH_0.8.2_x64.dmg
 unset THE_ONLY_SSH_KEY_PASSPHRASE
 ```
 

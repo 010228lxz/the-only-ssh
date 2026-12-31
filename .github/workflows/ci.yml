@@ -30,6 +30,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/check-release.mjs
+        env:
+          THE_ONLY_SSH_UPDATE_PUBLIC_KEY: ${{ vars.THE_ONLY_SSH_UPDATE_PUBLIC_KEY }}
       - run: npm ci
       # Type-checks the frontend and produces dist/, which the Tauri build script embeds
       - name: Build frontend
@@ -50,10 +53,18 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Test
         working-directory: src-tauri
-        run: cargo test
+        run: cargo test --locked
+      - name: Exercise keyboard-interactive authentication on loopback
+        if: runner.os == 'macOS'
+        working-directory: src-tauri
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ssh-fixture"
+          export THE_ONLY_SSH_TEST_PYTHON="$RUNNER_TEMP/ssh-fixture/bin/python"
+          "$THE_ONLY_SSH_TEST_PYTHON" -m pip install paramiko==5.1.0
+          cargo test --locked interactive_loopback -- --ignored
 
   audit:
     runs-on: ubuntu-latest

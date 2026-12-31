@@ -126,7 +126,7 @@ fn normalize_legacy_key(raw: &str) -> String {
     }
 }
 
-fn parse(text: &str) -> Result<BTreeMap<String, KnownKey>, String> {
+pub(crate) fn parse(text: &str) -> Result<BTreeMap<String, KnownKey>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let value: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let Value::Object(map) = &value else {

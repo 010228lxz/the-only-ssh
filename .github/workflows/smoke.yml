@@ -28,28 +28,24 @@ jobs:
           VER="${TAG#v}"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern "TheOnlySSH_${VER}_aarch64.dmg" --output /tmp/the-only-ssh.dmg
-      - name: Mount dmg, copy app, strip quarantine
+      - name: Mount disk image and verify distribution signing
         run: |
           hdiutil attach -nobrowse -quiet -mountpoint /tmp/dmgmnt /tmp/the-only-ssh.dmg
           cp -R "/tmp/dmgmnt/The Only SSH.app" /tmp/TheOnlySSH.app
           hdiutil detach -quiet /tmp/dmgmnt
-          xattr -cr /tmp/TheOnlySSH.app
-          codesign -dv /tmp/TheOnlySSH.app 2>&1 | head -5
-      - name: Launch binary and probe
+          codesign --verify --deep --strict --verbose=2 /tmp/TheOnlySSH.app
+          spctl --assess --type execute --verbose=4 /tmp/TheOnlySSH.app
+      - name: Launch application through Launch Services
         run: |
-          /tmp/TheOnlySSH.app/Contents/MacOS/the-only-ssh >/tmp/the-only-ssh.log 2>&1 &
+          open -n /tmp/TheOnlySSH.app
           sleep 10
           if pgrep -x the-only-ssh >/dev/null; then echo "PROCESS_ALIVE"; else echo "PROCESS_DEAD"; fi
           screencapture -x /tmp/shot.png || echo "screencapture unavailable"
-          echo "--- app log ---"
-          tail -40 /tmp/the-only-ssh.log || true
       - name: Assert process alive
         run: pgrep -x the-only-ssh
-      - name: Upload screenshot and log
+      - name: Upload screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mac-smoke
-          path: |
-            /tmp/shot.png
-            /tmp/the-only-ssh.log
+          path: /tmp/shot.png

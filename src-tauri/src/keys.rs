@@ -1,7 +1,9 @@
 //! Managed OpenSSH keys. Neither private bytes nor decrypted material leave Rust.
 use crate::error::AppResult;
 use serde::{Deserialize, Serialize};
-use ssh_key::{rand_core::OsRng, Algorithm, HashAlg, LineEnding, PrivateKey, PublicKey};
+use ssh_key::{
+    getrandom::SysRng, rand_core::UnwrapErr, Algorithm, HashAlg, LineEnding, PrivateKey, PublicKey,
+};
 use std::{
     fs,
     io::{Read, Write},
@@ -73,6 +75,24 @@ fn describe(dir: &Path, name: &str) -> AppResult<KeyInfo> {
     })
 }
 
+pub(crate) fn copy_pair(source: &Path, dest: &Path, name: &str) -> AppResult<()> {
+    let original = describe(source, name)?;
+    let path = path_in(dest, name)?;
+    for (from, to) in [
+        (&original.path, &path),
+        (
+            &original.path.with_extension("pub"),
+            &path.with_extension("pub"),
+        ),
+    ] {
+        crate::fsutil::atomic_write(to, &fs::read(from)?, Some(0o600))?;
+    }
+    if describe(dest, name)?.fingerprint != original.fingerprint {
+        return Err("Managed key changed during import".into());
+    }
+    Ok(())
+}
+
 pub fn install_key(name: &str, fingerprint: &str) -> AppResult<String> {
     let key = describe(&crate::hosts::config_dir().join("keys"), name)?;
     if key.fingerprint != fingerprint {
@@ -88,12 +108,14 @@ pub fn install_key(name: &str, fingerprint: &str) -> AppResult<String> {
 }
 
 pub(crate) fn run(dir: &Path, action: KeyAction) -> AppResult<Vec<KeyInfo>> {
-    let mut builder = fs::DirBuilder::new();
+    let builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let builder = {
         use std::os::unix::fs::DirBuilderExt;
+        let mut builder = builder;
         builder.mode(0o700);
-    }
+        builder
+    };
     if let Err(e) = builder.create(dir) {
         if !fs::symlink_metadata(dir)?.is_dir() {
             return Err(e.into());
@@ -133,7 +155,8 @@ pub(crate) fn run(dir: &Path, action: KeyAction) -> AppResult<Vec<KeyInfo>> {
                 "rsa" => Algorithm::Rsa { hash: None },
                 _ => return Err("Unsupported key type".into()),
             };
-            PrivateKey::random(&mut OsRng, alg).map_err(|_| "Could not generate an SSH key")?
+            PrivateKey::random(&mut UnwrapErr(SysRng), alg)
+                .map_err(|_| "Could not generate an SSH key")?
         };
         if !matches!(key.algorithm(), Algorithm::Ed25519 | Algorithm::Rsa { .. }) {
             return Err("Choose an Ed25519 or RSA key".into());
@@ -144,7 +167,7 @@ pub(crate) fn run(dir: &Path, action: KeyAction) -> AppResult<Vec<KeyInfo>> {
             .to_openssh()
             .map_err(|_| "Cannot encode public key")?;
         let private = key
-            .encrypt(&mut OsRng, password.as_bytes())
+            .encrypt(&mut SysRng, password.as_bytes())
             .and_then(|k| k.to_openssh(LineEnding::LF))
             .map_err(|_| "Cannot encrypt private key")?;
         let mut secret = tempfile::NamedTempFile::new_in(dir)?;
@@ -188,6 +211,22 @@ pub async fn managed_keys(window: tauri::Window, action: KeyAction) -> AppResult
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rsa_generation_and_encrypted_import() {
+        let tmp = tempfile::tempdir().unwrap();
+        let create = |name: &str, import| KeyAction::Create {
+            name: name.into(),
+            algorithm: "rsa".into(),
+            comment: "test".into(),
+            import,
+            passphrase: "test passphrase".into(),
+        };
+        let first = run(tmp.path(), create("a", None)).unwrap();
+        assert!(first[0].public.starts_with("ssh-rsa "));
+        let both = run(tmp.path(), create("b", Some(first[0].path.clone()))).unwrap();
+        assert_eq!(both[0].fingerprint, both[1].fingerprint);
+    }
+
     #[test]
     fn encrypted_roundtrip_and_no_overwrite() {
         let tmp = tempfile::tempdir().unwrap();

@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./glass-ui.css";
+import StorageSetup from "./components/StorageSetup";
 import App from "./App";
 import FloatingTerminal from "./components/FloatingTerminal";
 import { isDetached } from "./floating";
@@ -16,7 +17,7 @@ import "./components/library.css";
 initTheme();
 
 createRoot(document.getElementById("root")!).render(
-  isDetached ? <FloatingTerminal /> : <React.StrictMode>
+  isDetached ? <FloatingTerminal /> : <StorageSetup><React.StrictMode>
     <App />
-  </React.StrictMode>
+  </React.StrictMode></StorageSetup>
 );

@@ -35,7 +35,7 @@ $initial = Wait-TheOnlySSHWindow $first
 $initial.CloseMainWindow() | Out-Null
 if (-not $initial.WaitForExit(15000)) { throw 'Initial app did not close' }
 
-$data = Join-Path $env:APPDATA 'LinuxSSH'
+$data = Join-Path $env:APPDATA 'The Only SSH'
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 $hostsFile = Join-Path $data 'hosts.json'
 Set-Content -Path $hostsFile -Value '[]' -Encoding utf8NoBOM

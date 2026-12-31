@@ -20,10 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node scripts/check-release.mjs
       - run: npm ci
       - uses: dtolnay/rust-toolchain@stable
       # Compiles the vendored OpenSSL (Perl + NMake) and builds the NSIS installer,
       # which also exercises the installer hook src-tauri/windows/hooks.nsh
+      - run: cargo fetch --manifest-path src-tauri/Cargo.toml --locked --target x86_64-pc-windows-msvc
       - name: Build Tauri (NSIS installer)
         run: npm run tauri build -- --bundles nsis
       - name: Normalize installer name for signed release URLs

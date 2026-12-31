@@ -60,6 +60,16 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       if (path.startsWith("/assets/")) return route.fulfill({ path: "dist" + path });
       return route.abort();
     });
+    for (const copy of [true, false]) {
+      await page.goto("http://localhost/?migration");
+      const setup = page.getByRole("dialog", { name: "Set up separate storage" });
+      await setup.getByText("Profiles (3) · Trusted fingerprints (2) · Managed keys (1)").waitFor();
+      assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "list_hosts")), false);
+      if (!copy) await setup.getByText("Start fresh…").click();
+      await page.getByRole("button", {name: copy ? "Import a copy" : "Start fresh", exact:true}).click();
+      await page.locator(".welcome-host").first().waitFor();
+      assert.deepEqual(await page.evaluate(() => window.calls.filter(c => c.cmd === "prepare_storage").map(c => c.copy)), [null, copy]);
+    }
     await page.goto("http://localhost/");
     const preview = process.env.TESTROOT ? async (name, dragging = false) => {
       if (!dragging) await page.mouse.move(0,0);

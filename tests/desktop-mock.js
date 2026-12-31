@@ -29,6 +29,10 @@ window.emit = (event, payload) => window.__TAURI_INTERNALS__.invoke("plugin:even
 mockIPC((cmd, args) => {
   window.calls.push({ cmd, ...args });
   switch (cmd) {
+    case "prepare_storage":
+      if (location.search === "?migration" && args.copy === null) return { hosts:3, fingerprints:2, keys:1 };
+      return null;
+    case "answer_challenge": return null;
     case "list_hosts": return hosts;
     case "managed_keys": return [];
     case "plugin:clipboard-manager|write_text":
