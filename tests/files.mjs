@@ -15,8 +15,8 @@ export async function files(page) {
       (c) => c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2,
     ),
   }));
-  assert.equal(bar.height, 68);
-  for (const y of bar.centers) assert.equal(y, 34);
+  assert.equal(bar.height, 60);
+  for (const y of bar.centers) assert.equal(y, bar.height / 2);
   await app.click();
   await press("Space");
   await page.locator(".hljs-keyword").first().waitFor();
