@@ -1,0 +1,59 @@
+:root{color-scheme:dark;--muted:#bebfd2;--line:#ffffff24;--purple:#c7baff}
+*{box-sizing:border-box}
+body{margin:0;background:#090a14;color:#faf9ff;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center}
+a{color:inherit;text-decoration:none}
+a:hover,button:hover{color:var(--purple)}
+header,footer,.brand,nav,.actions,.actions a,.switcher,.packages{display:flex;align-items:center;justify-content:center}
+header,footer{margin:auto;width:min(91%,1180px);height:86px;gap:30px;font-size:14px;color:#d0cfe1}
+header{justify-content:space-between;position:relative;z-index:1}
+.brand{gap:9px;font-weight:670;font-size:19px;letter-spacing:-.7px;color:white}
+nav{gap:36px}
+.small,.play,.badge,.switcher{border:1px solid var(--line);background:#ffffff08;border-radius:50px}
+.small{padding:8px 18px;color:white}
+.hero{padding:55px 0 0;position:relative;isolation:isolate}
+canvas{pointer-events:none;position:absolute;top:-86px;left:0;width:100%;height:clamp(800px,68vw,1110px);z-index:-1;background:radial-gradient(ellipse 74% 58% at 50% 64%,#ffc2ab 0%,#ac83eb 36%,#493789 62%,transparent 98%),linear-gradient(#090a14,#181734 43%,#514392 60%,#090a14 85%)}
+.badge{display:inline-flex;align-items:center;gap:9px;padding:5px 14px;font-size:13px;color:#dcd5ff}
+i{background:#b39aff;width:7px;height:7px;border-radius:50%;box-shadow:0 0 12px #b39aff}
+h1,h2{font-weight:610;letter-spacing:-.043em;line-height:1.08;margin:24px auto}
+h1{font-size:clamp(56px,6vw,104px)}
+em{font-family:Georgia,"Times New Roman",serif;font-weight:400;color:#d7caff;letter-spacing:-.045em}
+p{color:var(--muted);margin:18px auto}
+.hero p{font-size:clamp(17px,1.42vw,21px);color:#dfddef;letter-spacing:-.02em}
+.actions{gap:14px;margin:30px auto 56px}
+.actions a{height:50px;padding:0 24px;gap:10px;border-radius:30px;font-weight:590;font-size:15px}
+.primary{background:white;color:#17132b;box-shadow:0 5px 30px #46258d50}
+.primary:hover{background:#e9e3ff;color:#17132b}
+.play{background:#14102a70;border-color:#ffffff59}
+.play span{font-size:12px}
+.screen{display:block;width:min(82%,1120px);margin:auto;box-shadow:0 0 0 7px #ffffff1a,0 0 0 8px #ffffff40,0 35px 90px #06061599;border-radius:15px;background:#13151d;overflow:hidden}
+.screen img{display:block;width:100%;height:auto}
+#tour{position:relative;padding:40px 12px 70px;scroll-margin-top:65vh}
+.switcher{width:fit-content;padding:5px;margin:auto}
+button{font:inherit;cursor:pointer;border:0;color:var(--muted);background:none}
+.switcher button{font-size:14px;border-radius:40px;padding:9px 20px}
+[aria-pressed=true]{background:#383449;color:white}
+#download{padding:75px 20px;border-block:1px solid var(--line);background:radial-gradient(ellipse at bottom,#29204d,transparent 75%)}
+.eyebrow{color:var(--purple);font:13px monospace;letter-spacing:.1em}
+h2{font-size:clamp(36px,4vw,60px)}
+.packages{margin:32px auto;gap:16px}
+.packages div{border:1px solid var(--line);border-radius:16px;background:#ffffff05;padding:24px;width:230px;color:var(--muted);font-size:14px}
+b{display:block;font-size:20px;color:white}
+.packages a{display:block;margin:12px auto 0;color:var(--purple)}
+dialog{background:#121323;border:1px solid var(--line);border-radius:16px;width:min(96%,1150px);padding:12px}
+dialog::backdrop{background:#070715ed}
+dialog button{display:block;margin-left:auto;font-size:26px}
+video{width:100%;max-height:72vh}
+dialog p{font-size:14px}
+article{margin:60px auto;width:min(90%,720px);text-align:left;color:var(--muted);padding-bottom:80px}
+article h1{font-size:56px;color:white}
+article h2{font-size:25px;letter-spacing:-.03em;margin:40px auto 12px;color:white}
+article a{color:var(--purple);text-decoration:underline}
+@media(max-width:760px){
+nav{display:none}header{gap:8px}.small{padding:7px 12px}.hero{padding-top:32px}
+h1{font-size:clamp(44px,12.8vw,75px)}em{display:block}
+.hero p{width:89%;max-width:440px}.hero br{display:none}
+.actions{gap:9px;margin:25px auto 48px}.actions a{font-size:14px;padding:0 15px}
+.screen{width:92%;border-radius:8px}.switcher button{padding:8px;font-size:12px}
+.packages{flex-direction:column}.packages div{width:min(100%,340px)}
+footer{gap:15px;font-size:13px}#tour{padding-bottom:28px;scroll-margin-top:42vh}
+}
