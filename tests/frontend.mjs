@@ -70,7 +70,9 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       assert.equal(await page.evaluate(() => window.calls.some(c => c.cmd === "list_hosts")), false);
       if (!copy) await setup.getByText("Start fresh…").click();
       await page.getByRole("button", {name: copy ? "Import a copy" : "Start fresh", exact:true}).click();
-      await page.locator(".welcome-host").first().waitFor();
+      // The first glass render after setup can compile shaders on a software
+      // renderer in CI. Keep the normal timeout for subsequent interactions.
+      await page.locator(".welcome-host").first().waitFor({ timeout: process.env.CI ? 20000 : 5000 });
       assert.deepEqual(await page.evaluate(() => window.calls.filter(c => c.cmd === "prepare_storage").map(c => c.copy)), [null, copy]);
     }
     await page.goto("http://localhost/");
@@ -82,7 +84,9 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
         requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
+    console.log(engine.name() + " storage setup passed");
     await versionNine(page,preview);
+    console.log(engine.name() + " Favorites and Quick Connect passed");
     await versionNineOne(page,preview);
     await liquid(page, preview, capture);
     await home(page, preview);
