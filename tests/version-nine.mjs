@@ -18,9 +18,25 @@ export async function versionNine(page,preview) {
   const tile = page.locator(".host-tile");
   assert.equal(await tile.count(),1);
   const star = tile.getByRole("button", {name:"Unfavorite Analytics", exact:true});
-  assert(await star.evaluate(el => el.getBoundingClientRect().left >=
-    document.querySelector(".side-resizer").getBoundingClientRect().right));
-  await star.click();
+  const unfavorite = async () => {
+    const bounds = await star.evaluate(el => {
+      const box = node => {
+        const {x, y, width, height} = node.getBoundingClientRect();
+        return {x, y, width, height, scrollLeft: node.scrollLeft};
+      };
+      return {
+        star: box(el), tile: box(el.closest(".host-tile")),
+        grid: box(el.closest(".host-tiles")), library: box(el.closest(".library-view")),
+        drawer: box(document.querySelector(".side-drawer")),
+        divider: box(document.querySelector(".side-resizer")),
+        viewport: [innerWidth, innerHeight],
+      };
+    });
+    assert(bounds.star.x >= bounds.divider.x + bounds.divider.width,
+      "Favorite overlaps the sidebar: " + JSON.stringify(bounds));
+    await star.click();
+  };
+  await unfavorite();
   await tile.waitFor({state:"detached"});
   const divider = page.locator(".side-resizer");
   await divider.hover();
@@ -32,7 +48,7 @@ export async function versionNine(page,preview) {
   await radio("All").click();
   await button("Favorite Analytics").click();
   await radio("Favorites").click();
-  await star.click();
+  await unfavorite();
   await tile.waitFor({state:"detached"});
   await divider.dblclick();
   await page.waitForFunction(() => document.querySelector(".side-drawer").clientWidth === 272);
