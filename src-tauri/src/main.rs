@@ -5,6 +5,7 @@ mod error;
 mod events;
 mod fsutil;
 mod hosts;
+mod interactive;
 mod keys;
 mod knownhosts;
 mod local;
@@ -41,7 +42,7 @@ use tokio::sync::oneshot;
 impl events::EventSink for AppHandle {
     fn emit_json(&self, event: &str, payload: Value) {
         use tauri::Emitter;
-        if event == "exec:stream" {
+        if matches!(event, "exec:stream" | "auth:prompt") {
             let _ = self.emit_to("main", event, payload);
         } else {
             let _ = self.emit(event, payload);
@@ -174,6 +175,9 @@ async fn delete_host(state: State<'_, AppState>, id: String) -> AppResult<()> {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn connect_host(
+    window: tauri::Window,
+    temporary: Option<Host>,
+    attempt: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
     host_id: String,
@@ -184,17 +188,46 @@ async fn connect_host(
     accept_for: Option<String>,
     hop_passwords: Option<HashMap<String, String>>,
 ) -> AppResult<Value> {
-    let host = state
-        .hosts
-        .get(&host_id)?
-        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "This host no longer exists"))?;
+    if window.label() != "main" {
+        return Err("Connect from the main window".into());
+    }
+    let host = if let Some(mut h) = temporary {
+        if !host_id.starts_with("@quick-")
+            || h.id != host_id
+            || h.host.trim().is_empty()
+            || h.username.trim().is_empty()
+            || h.port == 0
+        {
+            return Err("Invalid temporary connection".into());
+        }
+        h.save_password = false;
+        h.auto_reconnect = false;
+        h
+    } else {
+        state
+            .hosts
+            .get(&host_id)?
+            .ok_or_else(|| AppError::new(ErrorKind::NotFound, "This host no longer exists"))?
+    };
     host.validate_route()?;
+    if attempt.is_none() && (host.auth == "interactive" || host.mfa) {
+        return Err(AppError::new(
+            ErrorKind::AuthFailed,
+            "Reconnect manually for interactive verification",
+        ));
+    }
     let mut hops = Vec::new();
     let mut remember = Vec::new();
     for id in &host.jump_ids {
         let hop = state.hosts.get(id)?.ok_or_else(|| {
             AppError::other("A jump host was removed. Edit the connection route.")
         })?;
+        if attempt.is_none() && (hop.auth == "interactive" || hop.mfa) {
+            return Err(AppError::new(
+                ErrorKind::AuthFailed,
+                "Reconnect manually for jump host verification",
+            ));
+        }
         let supplied = hop_passwords
             .as_ref()
             .and_then(|values| values.get(id))
@@ -222,6 +255,10 @@ async fn connect_host(
     let events: Events = Arc::new(app);
     let known = state.known.clone();
     let params = ConnectParams {
+        exchange: attempt.map(|attempt| interactive::Exchange {
+            events: events.clone(),
+            attempt,
+        }),
         host: host.clone(),
         secret,
         cols,
@@ -631,6 +668,7 @@ fn main() {
             save_host,
             delete_host,
             connect_host,
+            interactive::answer_challenge,
             term_write,
             term_resize,
             disconnect,

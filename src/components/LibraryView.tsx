@@ -13,9 +13,10 @@ import KeyManager from "./KeyManager";
 export default function LibraryView() {
   const page = useStore(s => s.libraryPage);
   const active = useStore(s => s.activeId);
+  const imported = useStore(s=>s.imported);
   return <div key={page} className="library-view panel-scroll" role="region" aria-label={libraryLabels[page]}>
     <div className="library-body">
-      {page === "hosts" && <Hosts />}
+      {page === "hosts" && <Hosts key={imported?.join(",") ?? "all"} />}
       {page === "workspaces" && <Workspaces />}
       {page === "snippets" && <Snippets />}
       {page === "keys" && <>
@@ -65,7 +66,9 @@ function Workspaces() {
         <Plus size={17} />New workspace
       </AppButton>
     </header>
-    {!activeId && <p className="library-empty">Open a terminal to save a new workspace.</p>}
+    {!activeId && <div className="library-prompt">Open a terminal to save a new workspace.
+      <AppButton className="btn-ghost" onClick={() => useStore.getState().showLibrary("hosts")}>Choose host</AppButton>
+    </div>}
     <section>
       <div className="library-line"><h2>Saved layouts <small>{workspaces.length}</small></h2></div>
       <div className="workspace-tiles">
@@ -100,9 +103,9 @@ function Snippets() {
       <h1>Snippets</h1>
       <AppButton className="btn-primary" onClick={() => openTool({ kind: "snippet" })}><Plus size={17} />New snippet</AppButton>
     </header>
-    <label className="library-search"><Search size={17} />
+    {!!snippets.length && <label className="library-search"><Search size={17} />
       <input type="search" placeholder="Filter snippets" value={filter} onChange={e => setFilter(e.target.value)} />
-    </label>
+    </label>}
     <div className="library">
       {!visible.length && <p className="library-empty">{filter ? "No matching snippets." : "Save commands to insert into your terminal."}</p>}
       {[...new Set(visible.map(s => s.folder))].sort().map(folder => <section key={folder}>

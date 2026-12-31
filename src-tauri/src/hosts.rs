@@ -41,7 +41,7 @@ pub struct Host {
     #[serde(default = "default_port")]
     pub port: u16,
     pub username: String,
-    /// "password" | "key" | "agent"
+    /// "password" | "key" | "agent" | "interactive"
     #[serde(default = "default_auth")]
     pub auth: String,
     #[serde(default)]
@@ -54,6 +54,8 @@ pub struct Host {
     pub jump_ids: Vec<String>,
     #[serde(default)]
     pub auto_reconnect: bool,
+    #[serde(default)]
+    pub mfa: bool,
     #[serde(default)]
     pub tmux: Option<String>,
 }
@@ -337,7 +339,15 @@ impl HostStore {
             ));
         }
         host.group = normalize_group(&host.group);
-        if host.auth == "agent" {
+        if host.mfa {
+            host.save_password = false;
+        }
+        if host.auth == "interactive" {
+            host.mfa = false;
+            host.save_password = false;
+            host.key_path = None;
+            host.agent_socket = None;
+        } else if host.auth == "agent" {
             host.save_password = false;
             host.key_path = None;
             host.agent_socket = host
@@ -486,6 +496,7 @@ mod tests {
             save_password: true,
             jump_ids: vec![],
             auto_reconnect: false,
+            mfa: false,
             tmux: None,
         }
     }
@@ -679,6 +690,30 @@ mod tests {
         s.save(key_host("10.0.0.5", "deploy", "/k/a"), None)
             .unwrap();
         assert_eq!(s.load().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn interactive_and_mfa_profiles_do_not_retain_credentials() {
+        let (_dir, store, secrets) = store();
+        for method in ["interactive", "password", "key", "agent"] {
+            let saved = store
+                .save(host(method, "user"), Some("old".into()))
+                .unwrap();
+            let updated = store
+                .save(
+                    Host {
+                        auth: method.into(),
+                        mfa: true,
+                        ..saved
+                    },
+                    Some("temporary".into()),
+                )
+                .unwrap();
+            assert!(!updated.save_password);
+            assert_eq!(secrets.get(&updated.id), None);
+            assert!(store.remember_secret(&updated, "new").is_err());
+            assert_eq!(store.get(&updated.id).unwrap().unwrap(), updated);
+        }
     }
 
     #[test]

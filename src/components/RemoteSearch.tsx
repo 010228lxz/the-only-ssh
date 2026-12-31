@@ -1,3 +1,4 @@
+import { FormSelect } from "./FormSelect";
 import { useEffect, useRef, useState } from "react";
 import { Search, X, Folder, FileText, Square } from "lucide-react";
 import { useStore } from "../store";
@@ -73,23 +74,22 @@ export default function RemoteSearch({sid, query = ""}: {sid:string; query?:stri
     </header>
     <form onSubmit={e => { e.preventDefault(); search(); }}>
       <div className="remote-query">
-        <select aria-label="Search by" value={content ? "content" : "name"} onChange={e => setContent(e.target.value === "content")}>
-          <option value="name">Name</option><option value="content">Content</option>
-        </select>
+        <FormSelect label="Search by" hideLabel className="search-by" value={content ? "content" : "name"}
+          options={[{value:"name",label:"Name"},{value:"content",label:"Content"}]}
+          onChange={value => setContent(value === "content")}/>
         <input autoFocus aria-label="Remote pattern" placeholder={regex ? "Regular expression" : content ? "Text to find" : "Filename or glob, e.g. *.log"}
           value={pattern} onChange={e => setPattern(e.target.value)} maxLength={1024} />
         {running ? <AppButton key="stop" className="btn-ghost" type="button" onClick={() => { cancel.current?.(); setStatus("Stopped"); }}>
           <Square size={12}/> Stop</AppButton> :
           <AppButton key="search" type="submit" className="btn-primary" disabled={!pattern || !session?.connected}>Search</AppButton>}
       </div>
-      <label className="remote-query"><Folder size={15}/> In
-        <select aria-label="Search folder" value={path} onChange={e => setPath(e.target.value)}>
-          {[...new Set([root,...favorites ?? []])].map(dir => <option key={dir} value={dir}>{dir}</option>)}
-        </select>
-      </label>
+      <div className="remote-query"><Folder size={15}/> In
+        <FormSelect label="Search folder" hideLabel value={path} onChange={setPath}
+          options={[...new Set([root,...favorites ?? []])].map(dir => ({value:dir,label:dir}))}/>
+      </div>
       <div className="remote-query filters">
-        <input aria-label="Include glob" placeholder="Include *.log" value={include} onChange={e => setInclude(e.target.value)}/>
-        <input aria-label="Exclude glob" placeholder="Exclude node_modules" value={exclude} onChange={e => setExclude(e.target.value)}/>
+        <label className="tool-field">Include<input aria-label="Include glob" placeholder="Include *.log" value={include} onChange={e => setInclude(e.target.value)}/></label>
+        <label className="tool-field">Exclude<input aria-label="Exclude glob" placeholder="Exclude node_modules" value={exclude} onChange={e => setExclude(e.target.value)}/></label>
         <label><input type="checkbox" checked={regex} onChange={e => setRegex(e.target.checked)}/> Regex</label>
         <label><input type="checkbox" checked={sensitive} onChange={e => setSensitive(e.target.checked)}/> Match case</label>
       </div>

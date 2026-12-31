@@ -103,14 +103,14 @@
   mask-image: linear-gradient(transparent, black 14px, black calc(100% - 16px), transparent);
 }
 .connection-scroll fieldset { min-width: 0; border: none; margin: 0; padding: 0; }
-/* Keep the translucent fill off background-color so the glass samples
-   the sheet beneath it instead of the white tint in dark mode. */
-.connection-sheet .cfg-import { margin: 0 0 22px; padding: 7px 10px; border-radius: 18px; background: linear-gradient(var(--well), var(--well)); border: 0; }
-.connection-sheet .cfg-list { background: linear-gradient(var(--glass), var(--glass)); }
-.connection-sheet .cfg-head { gap: 12px; }
-.connection-sheet .cfg-toggle { min-height: 34px; padding: 0 10px; border-radius: 999px; font-size: 14px; }
-.connection-sheet .cfg-head .btn-mini { min-height: 34px; padding: 0 16px; flex-shrink: 0; }
-.connection-sheet .cfg-item { padding: 10px 12px; }
+.connection-sheet .cfg-toggle {
+  width: 100%; display: flex; align-items: center; gap: 10px; border: 0; padding: 0 14px;
+  color: var(--text); font: 500 14px var(--font); height: 40px; margin-bottom: 16px;
+  border-radius: 12px; background: var(--well);
+}
+.cfg-toggle span { margin-left: auto; color: var(--text-2); font-size: 13px; }
+.connection-sheet #field-error { color: var(--red); font-size: 13px; }
+.connection-sheet .field input[aria-invalid=true] { border-color: var(--red); }
 .connection-fields, .connection-credentials { display: grid; gap: 20px; }
 .connection-fields { grid-template-columns: minmax(0, 1fr) 110px minmax(0, .84fr); }
 .profile-name { grid-column: span 2; }
@@ -168,8 +168,12 @@
   .modal.connection-sheet { max-height: calc(100vh - 32px); }
   .connection-heading { padding-block: 21px 15px; }
   .connection-footer { padding-block: 12px 18px; }
-  .connection-fields { row-gap: 16px; }
-  .auth-heading { margin: 20px 0 14px; padding-top: 16px; }
+  .connection-fields { row-gap: 12px; }
+  .connection-sheet .field { gap: 6px; }
+  .connection-sheet .field input { height: 40px; }
+  .connection-switch { margin-top: 12px; }
+  .connection-sheet .cfg-toggle { margin-bottom: 12px; }
+  .auth-heading { margin: 12px 0; padding-top: 10px; }
   .route-options { margin-top: 18px; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {

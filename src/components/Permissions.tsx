@@ -1,3 +1,4 @@
+import { FormSelect } from "./FormSelect";
 import { useEffect, useRef, useState } from "react";
 import { sftpList } from "../api";
 import { fileAction } from "../fileTools";
@@ -124,7 +125,7 @@ export default function Permissions({files,sid,ask,close,refresh,saving,setSavin
       </div>
       <table><thead><tr><th>Access</th>{bits.map(b=><th key={b}>{b}</th>)}</tr></thead>
         <tbody>{["Owner","Group","Other"].map((name,i)=><tr key={name}><th>{name}</th>
-          {bits.map((b,j)=><td key={b}>{bit(1 << (8-i*3-j),name+" "+b.toLowerCase())}</td>)}</tr>)}</tbody>
+          {bits.map((b,j)=><td key={b}><label>{bit(1 << (8-i*3-j),name+" "+b.toLowerCase())}</label></td>)}</tr>)}</tbody>
       </table>
       <div className="perm-special">{special.map((name,i)=><label key={name}>{bit(1 << (11-i),name)}{name}</label>)}</div>
       {(["uid","gid"] as const).map(field=>{
@@ -135,17 +136,16 @@ export default function Permissions({files,sid,ask,close,refresh,saving,setSavin
         return <div className="perm-id" key={field}>
           <label>{field.toUpperCase()}<input pattern="[0-9]+" inputMode="numeric" placeholder="Mixed" value={current}
             onChange={e=>change(e.target.value)}/></label>
-          {!!options?.length && <label>{isUser?"Owner":"Group"}<select value={current} onChange={e=>change(e.target.value)}>
-            <option value="">Keep existing</option>
-            {!options.some(([,id])=>String(id)===current) && current && <option value={current}>{current}</option>}
-            {options.map(([name,id])=><option key={name+":"+id} value={id}>{name} ({id})</option>)}
-          </select></label>}
+          {!!options?.length && <FormSelect label={isUser?"Owner":"Group"} value={current || "keep"}
+            disabled={saving} onChange={v => change(v === "keep" ? "" : v)}
+            options={[{value:"keep",label:"Keep existing"},
+              ...(!options.some(([,id])=>String(id)===current) && current ? [{value:current,label:current}] : []),
+              ...Array.from(new Map(options.map(([name,id])=>[id,{value:String(id),label:name+" ("+id+")"}])).values())]}/>}
         </div>;
       })}
-      {files.some(f=>f.is_dir) && <label>Apply to<select value={scope} onChange={e=>setScope(e.target.value)}>
-        <option value="selection">Selected items only</option><option value="files">Files only · recursive</option>
-        <option value="dirs">Folders only · recursive</option><option value="both">Files and folders · recursive</option>
-      </select></label>}
+      {files.some(f=>f.is_dir) && <FormSelect label="Apply to" value={scope} onChange={setScope} disabled={saving}
+        options={[{value:"selection",label:"Selected items only"},{value:"files",label:"Files only · recursive"},
+          {value:"dirs",label:"Folders only · recursive"},{value:"both",label:"Files and folders · recursive"}]}/>}
       {(recursive || files.length>1) && <small>Checkboxes change only the bits you touch. Enter an octal mode to replace all bits. Links are skipped.</small>}
       <AppButton type="submit" className="btn-mini">{recursive ? "Preview changes" : "Apply"}</AppButton>
     </fieldset>}

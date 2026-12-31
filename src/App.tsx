@@ -1,22 +1,18 @@
-import { connectionFrom } from "./components/connectionSweep";
+import Welcome from "./components/Welcome";
+import { useChallenge } from "./challenge";
+import ChallengeDialog from "./components/ChallengeDialog";
 import { ConnectionProgress } from "./components/ConnectionProgress";
-import { openSearch } from "./components/openSearch";
 import { warmSweep } from "./components/liquid-glass/glass-sweep";
-import { AppButton } from "./components/AppButton";
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Commands, useShortcuts } from "./components/Commands";
 import { RetryConnection } from "./components/ConnectionError";
-import { LayoutGrid, Plus, Search, SquareTerminal } from "lucide-react";
-import { GlassButton } from "./components/liquid-glass/glass-button";
 import TitleBar from "./components/TitleBar";
-import { SessionRecovery } from "./components/Recovery";
 import { watchSession } from "./recovery";
 import { watchDetached, receiveOutput } from "./floating";
 import LibraryView from "./components/LibraryView";
 import Sidebar from "./components/Sidebar";
-import { EditConnectionButton } from "./components/Library";
 import TerminalArea from "./components/TerminalArea";
 import ConflictDialog, { useConflictQueue, type Ask } from "./components/ConflictDialog";
 import FilePanel from "./components/FilePanel";
@@ -26,7 +22,6 @@ import ConnectDialog from "./components/ConnectDialog";
 import HostKeyDialog from "./components/HostKeyDialog";
 import SshConfigEditor from "./components/SshConfigEditor";
 import Settings from "./components/Settings";
-import { useShortcutLabel } from "./shortcuts";
 import { useStore } from "./store";
 import { monitorSessions } from "./monitoring";
 import { watchNotifications } from "./notifications";
@@ -34,8 +29,7 @@ import { watchTunnelProfiles } from "./tunnelProfiles";
 import { uploadRefreshQueue } from "./uploadRefresh";
 import * as api from "./api";
 import { errorMessage } from "./errors";
-import { DEFAULT_GROUP, isMac, terminals } from "./util";
-import logo from "./assets/logo.png";
+import { isMac, terminals } from "./util";
 import type {
   MonitorErrorPayload,
   MonitorStatsPayload,
@@ -71,26 +65,24 @@ async function retryConflict(p: ProgressPayload, ask: Ask) {
 
 export default function App() {
   useShortcuts();
+  const challenge = useChallenge(s=>s.current);
   useEffect(watchSession, []);
   // Prepare the wave shaders during idle time, without capturing a form.
   useEffect(() => warmSweep(), []);
   useEffect(watchNotifications, []);
   useEffect(watchTunnelProfiles, []);
   useEffect(watchDetached, []);
-  const paletteLabel = useShortcutLabel("palette");
+
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const { ask, prompt } = useConflictQueue();
-  const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, openDialog, view, sidebarWidth, setSidebarWidth, hosts, hostsError, connect } = useStore();
-  const { sidebar, activeId, connectionError, tool, workspaces, restore, connecting } = useStore();
+  const { sessions, dialog, hostKey, toast, split, setSplit, loadHosts, view, sidebarWidth, setSidebarWidth } = useStore();
+  const { sidebar, activeId, connectionError, tool, connecting } = useStore();
   const active = sessions.find(s => s.id === activeId);
   const dock = !active?.local && (active?.fileMode ?? "dock") === "dock";
   const filesVisible = view === "sftp" || (view === "terminal" && dock);
   const mainRef = useRef<HTMLDivElement>(null);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [setOpen, setSetOpen] = useState(false);
-  const defaultHosts = hosts.filter((h) => h.group === DEFAULT_GROUP);
-  const welcomeHosts = defaultHosts.length > 0 ? defaultHosts : hosts;
-
   useEffect(() => {
     loadHosts();
     const monitors = monitorSessions();
@@ -235,20 +227,29 @@ export default function App() {
     return () => window.removeEventListener("keydown", back);
   }, [library, blocked]);
   const formOpen = setOpen || !!dialog;
+  const opener = useRef<HTMLElement | null>(null);
+  const restoreLibrary = useRef(false);
   const formWasOpen = useRef(false);
   useEffect(() => {
     desktop.current?.toggleAttribute("inert", blocked);
+    if (blocked && library && (dialog || tool?.kind === "group")) restoreLibrary.current = true;
+    if (!blocked && restoreLibrary.current) {
+      restoreLibrary.current = false;
+      if (library && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+    }
     if (formWasOpen.current && !blocked && activeId && view === "terminal") {
       const search = desktop.current?.querySelector<HTMLInputElement>(".term-find input");
       if (search) search.focus();
       else terminals.get(activeId)?.term.focus();
     }
     formWasOpen.current = formOpen;
-  }, [blocked, formOpen, activeId, view]);
+  }, [blocked, formOpen, activeId, view, library, dialog, tool]);
 
   return (
     <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && hasDrawer ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
-      <div ref={desktop} className="window-content">
+      <div ref={desktop} className="window-content" onClickCapture={event => {
+        if (library && event.target instanceof Element) opener.current = event.target.closest("button");
+      }}>
       <TitleBar footer={sidebar ? footer : null} onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />
       <div className="body">
         {hasDrawer && (
@@ -285,59 +286,17 @@ export default function App() {
               {view === "monitor" && <MonitorPanel />}
             </>
           ) : !library && (
-            <div className="welcome">
-              <header className="welcome-brand">
-                <img className="welcome-logo-img" src={logo} alt="" />
-                <div className="welcome-title">The Only SSH</div>
-                <div className="welcome-sub">SSH terminal and remote files</div>
-              </header>
-              <SessionRecovery />
-              <div className="welcome-group">
-                <div className="welcome-group-title">{defaultHosts.length ? DEFAULT_GROUP : "Connections"}</div>
-                {welcomeHosts.map((h) => (
-                  <div className="host-entry" key={h.id}>
-                    <button type="button" className="welcome-host" onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))} title={`${h.username}@${h.host}:${h.port}`}>
-                      <span className="dot" />
-                      <span className="welcome-host-name">{h.name}</span>
-                      <span className="welcome-host-addr">{h.username}@{h.host}</span>
-                    </button>
-                    <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
-                  </div>
-                ))}
-                {welcomeHosts.length === 0 && !hostsError && (
-                  <div className="welcome-empty">No hosts yet. Use the button below to create a connection</div>
-                )}
-                {hostsError && <div className="welcome-error">{hostsError}</div>}
-              </div>
-              {workspaces.length > 0 && <div className="welcome-group">
-                <div className="welcome-group-title">Workspaces</div>
-                {workspaces.map(w => <button type="button" key={w.id} className="welcome-host" onClick={() => restore(w)}>
-                  <LayoutGrid size={15} /><span className="welcome-host-name">{w.name}</span>
-                </button>)}
-              </div>}
-              <div className="start-actions glass-ui">
-                <GlassButton size="lg" icon={<SquareTerminal />} iconPosition="start"
-                  onClick={() => connect("@local", undefined, { reuse: false })}>
-                  Local Terminal
-                </GlassButton>
-                <GlassButton size="lg" material="tinted" className="glass-primary"
-                  icon={<Plus />} iconPosition="start" onClick={() => openDialog({ mode: "new", host: null })}>
-                  New Connection
-                </GlassButton>
-              </div>
-              <AppButton className="welcome-tip" onClick={event => openSearch(event.currentTarget)}>
-                <Search size={14} /> Search hosts and commands {paletteLabel && <kbd>{paletteLabel}</kbd>}
-              </AppButton>
-            </div>
+            <Welcome />
           )}
           {!library && <StatusBar />}
         </div>
       </div>
       </div>
-      {connecting && !dialog && <ConnectionProgress />}
+      {challenge && <ChallengeDialog key={challenge.id} request={challenge}/>}
+      {connecting && !dialog && !challenge && <ConnectionProgress />}
       <Commands settings={() => setSetOpen(true)} config={() => setCfgOpen(true)} />
       {connectionError && !dialog && <RetryConnection />}
-      {dialog && <ConnectDialog />}
+      {dialog && <ConnectDialog covered={!!challenge}/>}
       <HostKeyDialog />
       {cfgOpen && <SshConfigEditor onClose={() => setCfgOpen(false)} />}
       {setOpen && <Settings onClose={() => setSetOpen(false)} />}

@@ -1,3 +1,5 @@
+import { Favorite } from "./Welcome";
+import { useFavorites } from "../favorites";
 import { useState } from "react";
 import { Box, Braces, Database, FolderPlus, Globe, HardDrive, LayoutGrid, List, Plus, Search, Server, X } from "lucide-react";
 import { useStore } from "../store";
@@ -14,7 +16,7 @@ const layouts = [
   { value: "list", label: "", "aria-label": "List view", icon: <List /> },
 ] as const;
 const filters = [
-  { value: "all", label: "All" }, { value: "recent", label: "Recent" }, { value: "connected", label: "Connected" },
+  { value: "all", label: "All" }, { value:"favorites", label:"Favorites" }, { value: "recent", label: "Recent" }, { value: "connected", label: "Connected" },
 ] as const;
 
 function hostIcon(name: string) {
@@ -26,22 +28,28 @@ function hostIcon(name: string) {
   return Server;
 }
 
-// Groups are stored on the profiles. Assign the first member in one existing host save.
+// Groups are stored on the profiles. Keep failed moves selected if an earlier profile was already saved.
 export function NewGroup() {
   const { hosts, saveHost, openTool } = useStore();
   const [name, setName] = useState("");
-  const [id, setId] = useState<string | null>(null);
+  const [ids, setIds] = useState<string[]>([]);
+  const [moved, setMoved] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const group = name.trim();
-  const duplicate = hosts.some(h => h.group.toLowerCase() === group.toLowerCase());
-  const host = hosts.find(h => h.id === id);
-  return <form className="modal editor" role="dialog" aria-label="New group" onSubmit={async e => {
+  const duplicate = hosts.some(h => !moved.includes(h.id) && h.group.toLowerCase() === group.toLowerCase());
+  const members = hosts.filter(h => ids.includes(h.id));
+  const available = hosts.filter(h => !ids.includes(h.id) && !moved.includes(h.id));
+  return <form className="modal editor group-editor" role="dialog" aria-modal="true" aria-label="New group" onSubmit={async e => {
     e.preventDefault();
-    if (!host || !group || duplicate || busy) return;
+    if (!members.length || !group || duplicate || busy) return;
     setBusy(true);
     try {
-      await saveHost({ ...host, group });
+      for (const host of members) {
+        await saveHost({ ...host, group });
+        setMoved(previous => [...previous, host.id]);
+        setIds(previous => previous.filter(id => id !== host.id));
+      }
       if (useStore.getState().tool?.kind === "group") openTool(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -50,20 +58,32 @@ export function NewGroup() {
   }}>
     <div className="modal-title">New group</div>
     <label className="field"><span>Group name</span>
-      <input autoFocus required value={name} disabled={busy} onChange={e => setName(e.target.value)} />
+      <input autoFocus required value={name} disabled={busy || !!moved.length} onChange={e => setName(e.target.value)} />
     </label>
     <div className="glass-ui">
-      <GlassSelect label="First host" placeholder="Choose a host to move" disabled={busy} value={id}
+      <GlassSelect label={members.length ? "Add another host" : "First host"}
+        placeholder={available.length ? "Choose a host to move" : "All hosts selected"}
+        disabled={busy || !available.length} value={null}
         search={hosts.length > 6 ? "Search hosts" : undefined}
-        options={hosts.map(h => ({ value: h.id, label: h.name + " · " + h.group }))}
-        onValueChange={setId} />
+        options={available.map(h => ({ value: h.id, label: h.name + " · " + h.group }))}
+        onValueChange={id => { if (id) setIds(previous => [...previous, id]); }} />
     </div>
-    <div className="modal-sub">{host ? `Move ${host.name} from ${host.group} to this group.` :
-      "Each host belongs to one group. You can move more hosts by editing their Group field."}</div>
+    <div className="modal-sub" role="status">
+      {!!moved.length && <span>{moved.length} moved. </span>}
+      {members.length ? `Move ${members.length} ${members.length === 1 ? "host" : "hosts"} to ${group || "the new group"}` :
+        "Each host belongs to one group. Choose one or more hosts to move."}
+    </div>
+    {!!members.length && <div className="group-members">
+      {members.map(host => <div key={host.id}>
+        <span>{host.name} · {host.group}</span>
+        <button type="button" disabled={busy} className="icon-btn" aria-label={"Remove " + host.name}
+          onClick={() => setIds(ids.filter(id => id !== host.id))}><X size={15}/></button>
+      </div>)}
+    </div>}
     {(duplicate || error) && <div className="form-error">{duplicate ? "This group already exists." : error}</div>}
     <div className="modal-btns">
-      <AppButton type="button" className="btn-ghost" onClick={() => openTool(null)}>Cancel</AppButton>
-      <AppButton className="btn-primary" disabled={!host || !group || duplicate || busy}>Create group</AppButton>
+      <AppButton type="button" className="btn-ghost" disabled={busy} onClick={() => openTool(null)}>{moved.length ? "Done" : "Cancel"}</AppButton>
+      <AppButton className="btn-primary" disabled={!members.length || !group || duplicate || busy}>{busy ? "Moving…" : moved.length ? "Move remaining" : "Create group"}</AppButton>
     </div>
   </form>;
 }
@@ -71,10 +91,12 @@ export function NewGroup() {
 export default function Hosts() {
   const { hosts, hostsError, sessions, openDialog, openTool, connect } = useStore();
   const [layout, setLayout] = useState<"grid" | "list">(() => localStorage.getItem("linuxssh.hostLayout") === "list" ? "list" : "grid");
-  const [filter, setFilter] = useState<"all" | "recent" | "connected">("all");
+  const [filter, setFilter] = useState<"favorites" | "all" | "recent" | "connected">("all");
   const [query, setQuery] = useState("");
   const [selected, select] = useState("");
   const [recent] = useState(readRecent);
+  const favorites=useFavorites(s=>s.ids);
+  const imported=useStore(s=>s.imported);
   const connected = new Set(sessions.filter(s => s.connected && !s.local).map(s => s.hostId));
   const groups = new Map<string, number>();
   const colors = new Map<string, number>();
@@ -85,15 +107,16 @@ export default function Hosts() {
   const group = groups.has(selected) ? selected : "";
   const term = query.trim().toLowerCase();
   const source = filter === "recent" ? recent.flatMap(id => hosts.filter(h => h.id === id)) : hosts;
-  const visible = source.filter(h => (!group || h.group === group) && (filter !== "connected" || connected.has(h.id))
+  const visible = source.filter(h => (!imported || imported.includes(h.id)) && (filter!=="favorites" || favorites.includes(h.id)) && (!group || h.group === group) && (filter !== "connected" || connected.has(h.id))
     && `${h.name} ${h.group} ${h.username}@${h.host}:${h.port}`.toLowerCase().includes(term));
   const folders = [...groups.keys()].sort((a,b) => a.localeCompare(b))
     .map((name, i) => ({ name, color: i % 6 })).filter(g => !term || g.name.toLowerCase().includes(term));
   return <>
     <header className="library-heading">
       <h1>Hosts</h1>
+      <AppButton className="btn-ghost" onClick={()=>openDialog({mode:"new",host:null,importConfig:true})}>Import SSH Config</AppButton>
       {!!hosts.length && <AppButton className="btn-ghost" onClick={() => openTool({ kind: "group" })}><FolderPlus size={17} />New group</AppButton>}
-      <AppButton className="btn-primary" onClick={() => openDialog({ mode: "new", host: null })}><Plus size={17} />New host</AppButton>
+      <AppButton className="btn-primary" onClick={() => openDialog({ mode: "new", host: null })}><Plus size={17} />New Connection</AppButton>
     </header>
     <div className="library-line glass-ui">
       <label className="library-search">
@@ -104,7 +127,8 @@ export default function Hosts() {
         onValueChange={value => { setLayout(value); localStorage.setItem("linuxssh.hostLayout",value); }} />
     </div>
     {hostsError && <p role="alert">{hostsError}</p>}
-    {!!folders.length && <section>
+    {imported && <div className="library-line">Imported hosts ({imported.length})<AppButton className="btn-mini" onClick={()=>useStore.setState({imported:undefined})}>Show all hosts</AppButton></div>}
+    {!imported && !!folders.length && <section>
       <div className="library-line"><h2>Groups <small>{folders.length}</small></h2></div>
       <div className="host-tiles">
         {folders.map(({name: g, color}) => <button key={g} data-color={color} type="button" className="host-folder" aria-pressed={g === group}
@@ -135,12 +159,13 @@ export default function Hosts() {
               <span><b>{h.name}</b><small>{address}</small></span>
               {layout === "list" && <small>{h.group}</small>}
             </button>
+            <Favorite host={h}/>
             <EditConnectionButton plain name={h.name} onClick={() => openDialog({ mode: "edit", host: h })} />
           </article>;
         })}
       </div>
       {!visible.length && !hostsError && <p className="library-empty">{!hosts.length ? "Create your first host to get started." :
-        !term && !group && filter === "connected" ? "No connected hosts." : !term && !group && filter === "recent" ? "No recent hosts." : "No matching hosts."}</p>}
+        !term && !group && filter === "connected" ? "No connected hosts." : !term && !group && filter==="favorites" ? "Star a host to keep it at the top of Welcome." : !term && !group && filter === "recent" ? "No recent hosts." : "No matching hosts."}</p>}
     </section>
   </>;
 }

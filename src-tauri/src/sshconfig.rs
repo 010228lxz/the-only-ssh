@@ -605,7 +605,17 @@ fn read_ssh_config_at(home: &Path) -> SshConfigResult {
 /// empty result; every other problem (unreadable or undecodable files, unterminated quotes,
 /// include problems) is reported in `warnings`.
 pub fn read_ssh_config() -> SshConfigResult {
-    read_ssh_config_at(&home_dir())
+    let mut result = read_ssh_config_at(&home_dir());
+    // Match the local account default for aliases without an explicit User.
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" })
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    for entry in &mut result.entries {
+        if entry.user.is_none() {
+            entry.user.clone_from(&user);
+        }
+    }
+    result
 }
 
 fn io_error(what: impl std::fmt::Display, e: io::Error) -> AppError {

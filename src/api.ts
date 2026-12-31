@@ -35,8 +35,8 @@ export const connectHost = (
   rows: number,
   accept?: AcceptedKey,
   acceptFor?: string,
-  hopPasswords?: Record<string, string>
-) => invoke<ConnectResult>("connect_host", { hostId, password: password ?? null, cols, rows, accept: accept ?? null, acceptFor, hopPasswords });
+  hopPasswords?: Record<string, string>, temporary?: Host, attempt?: string
+) => invoke<ConnectResult>("connect_host", { hostId, password: password ?? null, cols, rows, accept: accept ?? null, acceptFor, hopPasswords, temporary, attempt });
 
 export async function openLocal(): Promise<ConnectResult> {
   const session_id = await invoke<string>("open_local", { cols: 80, rows: 24 });

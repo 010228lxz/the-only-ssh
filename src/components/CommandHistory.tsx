@@ -1,3 +1,4 @@
+import { FormSelect } from "./FormSelect";
 import { useState } from "react";
 import { useHistory, updateHistory, safeLine } from "../history";
 import { terminals } from "../util";
@@ -43,12 +44,10 @@ export default function CommandHistory({ session }: { session?: SessionInfo }) {
         Stores up to 1,000 echoed command lines locally in plain text. Leading spaces and common secret patterns
         are skipped. Filters may miss sensitive data.
       </p>
-      <input
-        value={ignore}
-        aria-label="Ignore phrases"
-        placeholder="Additional phrases to ignore, separated by commas"
-        onChange={(e) => save({ ignore: e.target.value })}
-      />
+      <label className="tool-field">Ignore phrases
+        <input value={ignore} placeholder="Separate phrases with commas"
+          onChange={e => save({ ignore: e.target.value })} />
+      </label>
       <div className="work-line">
         <input
           autoFocus
@@ -57,18 +56,10 @@ export default function CommandHistory({ session }: { session?: SessionInfo }) {
           placeholder="Search command history"
           aria-label="Search command history"
         />
-        <select
-          value={scope}
-          aria-label="History scope"
-          onChange={(e) => {
-            setScope(e.target.value);
-            setConfirm(false);
-          }}
-        >
-          {session && <option value="host">This host</option>}
-          {cwd && <option value="folder">Current folder</option>}
-          <option value="all">All hosts</option>
-        </select>
+        <FormSelect label="History scope" hideLabel value={scope}
+          options={[...(session ? [{value:"host", label:"This host"}] : []),
+            ...(cwd ? [{value:"folder", label:"Current folder"}] : []), {value:"all", label:"All hosts"}]}
+          onChange={next => { setScope(next); setConfirm(false); }} />
       </div>
       {live && <p role="alert">Turn off live broadcast to insert a command.</p>}
       {!rows.length && <small>No matching commands</small>}

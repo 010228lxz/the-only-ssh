@@ -49,7 +49,7 @@ function SideMonitorPanel() {
   const expand = full ? "Return to terminal" : "Open full monitor view";
   const fold = monCollapsed ? "Expand" : "Collapse";
   const active = sessions.find((s) => s.id === activeId);
-  const host = hosts.find((h) => h.id === active?.hostId);
+  const host = active?.temporary ?? hosts.find((h) => h.id === active?.hostId);
   const m = active ? monitor[active.hostId] : undefined;
   if (!active?.connected) return null;
   if (active.local) return <div className="local-note">Local Terminal<br /><small>Running on this computer</small></div>;
@@ -266,7 +266,7 @@ function SidebarSearch() {
   const palette = useShortcutLabel("palette");
   return <AppButton className="sidebar-search" title="Search hosts and commands"
     onClick={event => openSearch(event.currentTarget)}>
-    <Search size={19} />Search{palette && <kbd>{palette}</kbd>}
+    <Search size={19} /><span>Commands and hosts</span>{palette && <kbd>{palette}</kbd>}
   </AppButton>;
 }
 
@@ -276,7 +276,7 @@ export default function Sidebar() {
   const favorites = useFileLibrary((s) => s.favorites);
   const active = sessions.find((s) => s.id === activeId);
   const [recent, setRecent] = useState(readRecent);
-  const currentHost = active?.connected && !active.local ? active.hostId : null;
+  const currentHost = active?.connected && !active.local && !active.temporary ? active.hostId : null;
   useEffect(() => {
     if (!currentHost || recent[0] === currentHost) return;
     const next = [currentHost, ...recent.filter(id => id !== currentHost)].slice(0, 6);
@@ -329,7 +329,7 @@ export default function Sidebar() {
           {sideMode === "monitor" ? <SideMonitorPanel /> : (
             <section className="recent-hosts">
               <div className="side-heading">{recentHosts.length ? "Recent hosts" : "Saved hosts"}
-                <button type="button" className="icon-btn" title="Add host" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
+                <button type="button" className="icon-btn" title="New Connection" onClick={() => openDialog({mode:"new", host:null})}><Plus size={18} /></button>
               </div>
               {(recentHosts.length ? recentHosts : hosts).map(h => (
                 <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>

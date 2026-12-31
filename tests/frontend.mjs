@@ -1,3 +1,5 @@
+import { versionNine } from "./version-nine.mjs";
+import { connectionImport } from "./connection-import.mjs";
 import { advancedSftp } from "./advanced-sftp.mjs";
 import { library } from "./library.mjs";
 import { versionEight } from "./version-eight.mjs";
@@ -79,10 +81,12 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
         requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
+    await versionNine(page,preview);
     await liquid(page, preview, capture);
     await home(page, preview);
     await navigation(page, preview);
     await library(page);
+    await connectionImport(page, preview);
     await page.reload();
     await page.getByText("Web server", { exact: true }).click();
     await page.locator(".shell-only").waitFor();

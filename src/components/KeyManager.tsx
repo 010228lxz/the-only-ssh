@@ -1,3 +1,4 @@
+import { FormSelect } from "./FormSelect";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState, useEffect, useRef } from "react";
@@ -18,16 +19,8 @@ export function ManagedKeyPicker({ choose }: { choose: (path: string) => void })
   }, []);
   if (!items.length) return null;
   return (
-    <select aria-label="Managed SSH key" value="" onChange={(e) => choose(e.target.value)}>
-      <option value="" disabled>
-        Use a managed key…
-      </option>
-      {items.map((k) => (
-        <option key={k.path} value={k.path}>
-          {k.name}
-        </option>
-      ))}
-    </select>
+    <FormSelect label="Managed SSH key" hideLabel value={null} placeholder="Use a managed key…"
+      options={items.map(k => ({value:k.path, label:k.name}))} onChange={choose} />
   );
 }
 
@@ -131,18 +124,18 @@ export default function KeyManager() {
             Generate a key or import an OpenSSH private key. Managed keys are stored as encrypted local files.
             Choose one under Private Key when editing a connection.
           </p>
-          <div className="work-line">
-            <input
-              placeholder="Key name"
-              aria-label="Key name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+          <div className="work-line tool-fields">
+            <label className="tool-field">Key name
+              <input
+                placeholder="Key name"
+                aria-label="Key name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
             {!file && (
-              <select value={algorithm} aria-label="Key algorithm" onChange={(e) => setAlg(e.target.value)}>
-                <option value="ed25519">Ed25519</option>
-                <option value="rsa">RSA 4096</option>
-              </select>
+              <FormSelect label="Key algorithm" value={algorithm} onChange={setAlg}
+                options={[{value:"ed25519",label:"Ed25519"},{value:"rsa",label:"RSA 4096"}]}/>
             )}
             <AppButton
               className="btn-ghost"
@@ -161,21 +154,25 @@ export default function KeyManager() {
             </AppButton>
           </div>
           {file && <small>{file} · Enter the existing passphrase, or choose one for an unencrypted key.</small>}
-          <div className="work-line">
-            <input
-              aria-label="Key comment"
-              placeholder="Comment (optional)"
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-            />
-            <input
-              aria-label="Key passphrase"
-              placeholder="Passphrase"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+          <div className="work-line tool-fields">
+            <label className="tool-field">Comment (optional)
+              <input
+                aria-label="Key comment"
+                placeholder="Comment (optional)"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+              />
+            </label>
+            <label className="tool-field">Passphrase
+              <input
+                aria-label="Key passphrase"
+                placeholder="Passphrase"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
             <AppButton className="btn-primary" onClick={generate} disabled={busy || !password || !name}>
               {busy ? "Saving…" : file ? "Import encrypted copy" : "Generate key"}
             </AppButton>
@@ -184,13 +181,8 @@ export default function KeyManager() {
             <div className="work-line">
               <strong>Managed keys</strong>
               {servers.length > 0 && (
-                <select value={sid} aria-label="Installation target" onChange={(e) => setSid(e.target.value)}>
-                  {servers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {sessionTitle(sessions, s)}
-                    </option>
-                  ))}
-                </select>
+                <FormSelect label="Installation target" value={sid} onChange={setSid}
+                  options={servers.map(s => ({value:s.id,label:sessionTitle(sessions,s)}))} />
               )}
             </div>
           )}

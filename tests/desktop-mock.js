@@ -65,7 +65,7 @@ mockIPC((cmd, args) => {
     case "read_ssh_config": return {
       entries: hosts.map(h => ({
         alias: h.name, host_name: h.host, port: h.port, user: h.username, identity_file: h.key_path,
-      })), warnings: [],
+      })).concat(location.search==="?nine"?[{alias:"Production",host_name:"prod.example",port:2201,user:"alex",identity_file:null}]:[]), warnings: [],
     };
     case "save_host": {
       const saved = { ...args.host, id: args.host.id || String(hosts.length) };
@@ -78,7 +78,7 @@ mockIPC((cmd, args) => {
     }
     case "connect_host": {
       if (window.failures.length) throw window.failures.shift();
-      const host = hosts.find(h => h.id === args.hostId);
+      const host = args.temporary ?? hosts.find(h => h.id === args.hostId);
       const sid = sequence++ === 0 ? "demo" : "demo" + sequence;
       connections.set(sid, host);
       const result = { session_id: sid, host_id: host.id, title: host.name, latency_ms: 18 };

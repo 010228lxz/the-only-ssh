@@ -42,13 +42,13 @@ export function RetryConnection() {
   }, [closeDialog]);
   if (!connectionError) return null;
   const { hostId, options } = connectionError;
-  const host = hosts.find(h => h.id === hostId);
+  const host = options.temporary ?? hosts.find(h => h.id === hostId);
   return <div className="modal-mask">
     <div className="modal" role="dialog" aria-label="Connection failed">
       <div className="modal-title">{host?.name ?? "SSH connection"}</div>
       <ConnectionError />
       <div className="modal-btns">
-        {host && <AppButton className="btn-ghost" onClick={() => openDialog({ mode: "edit", host, options })}>Edit Connection</AppButton>}
+        {host && <AppButton className="btn-ghost" onClick={() => openDialog(options.temporary ? { mode:"new", quick:true, host } : { mode: "edit", host, options })}>Edit Connection</AppButton>}
         <AppButton className="btn-ghost" onClick={closeDialog}>Cancel</AppButton>
         {host && <AppButton autoFocus className="btn-primary" onClick={() => connect(hostId, undefined, options)}>Retry</AppButton>}
       </div>

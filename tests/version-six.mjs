@@ -69,7 +69,8 @@ export async function versionSix(page, preview) {
   await page.getByRole("combobox",{name:"Search commands"}).fill("/");
   const search = page.getByRole("dialog",{name:"Search remote files"});
   await search.waitFor();
-  await search.getByLabel("Search by").selectOption("content");
+  await search.getByRole("combobox", {name:"Search by"}).click();
+  await page.getByRole("option",{name:"Content",exact:true}).click();
   await search.getByLabel("Remote pattern").fill("pending");
   await button("Search").click();
   await button("Stop").click();
@@ -97,7 +98,8 @@ export async function versionSix(page, preview) {
   await title("Close preview").click();
   await table.getByText("logs",{exact:true}).click();
   await press(mac ? "Meta+i" : "Control+i");
-  await page.getByLabel("Apply to").selectOption("both");
+  await page.getByRole("combobox",{name:"Apply to"}).click();
+  await page.getByRole("option",{name:"Files and folders · recursive"}).click();
   await mode.fill("700");
   await button("Preview changes").click();
   await page.locator(".confirm-modal").getByText(/1 folder/).waitFor();

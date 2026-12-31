@@ -372,7 +372,7 @@ function PaneHeader({ session, broadcasting }: { session: SessionInfo; broadcast
   </div>;
   return <div className="pane-title" onPointerDown={e => startPaneDrag(e, session.id, false)}
     title="Drag to an edge to split, the center to swap, or the tab bar to detach">
-    {broadcasting ? <Radio className="pane-broadcast" role="img" aria-label="Receiving live input" />
+    {broadcasting ? <strong className="live-label"><Radio className="pane-broadcast" role="img" aria-label="Receiving live input" />Live input</strong>
       : <span className={`dot ${session.connected ? "on" : ""}`} />}
     <span>{sessionTitle(sessions, session)}</span>
     <button type="button" title="Split right" onClick={() => splitPane("right")}><Columns2 /></button>
@@ -449,7 +449,7 @@ export default function TerminalArea() {
           style={box ? styleFor(box) : { display: "none" }}
           onMouseDownCapture={() => { if (!active) setActive(s.id); }}
           onFocusCapture={() => { if (!active) setActive(s.id); }}>
-          {box && dividers.length > 0 && <PaneHeader session={s} broadcasting={broadcasting} />}
+          {box && (dividers.length > 0 || broadcasting) && <PaneHeader session={s} broadcasting={broadcasting} />}
           {!s.connected ? <div className="term-banner">
             <span title={s.closedMessage ?? undefined}>{s.closedReason === "remote_closed" ? "Session ended" :
               s.closedReason === "internal_error" ? "Connection failed unexpectedly" : "Connection lost"}</span>

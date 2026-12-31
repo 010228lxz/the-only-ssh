@@ -130,3 +130,7 @@
   .broadcast footer { padding-top: 14px; }
   .broadcast-targets label { padding-block: 9px; }
 }
+.pane-title .live-label {
+  display: inline-flex; align-items: center; white-space: nowrap; padding-right: 7px;
+  font-size: 12px; font-weight: 600; color: var(--live-ink); background: var(--live-tint); border-radius: 8px;
+}

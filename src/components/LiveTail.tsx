@@ -163,7 +163,7 @@ export default function LiveTail({sid,files,shown,stop,fallback}: {
       </div>
     </div>
     {detail && <pre className="tail-detail" onClick={()=>setDetail(undefined)}>{details(detail.text)}</pre>}
-    <footer className="tail-status"><span>{!connected ? "Disconnected" : paused ? "Paused" : issue ? "Check stream" : "Live"} · {visible.length} lines</span>
+    <footer className="tail-status" data-stream={!connected || issue ? "issue" : paused ? "paused" : "live"}><span>{!connected ? "Disconnected" : paused ? "Paused" : issue ? "Check stream" : "Live"} · {visible.length} lines</span>
       <AppButton className="btn-mini" onClick={stop}>Stop Tail</AppButton></footer>
   </>;
 }

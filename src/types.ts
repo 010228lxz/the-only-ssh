@@ -7,7 +7,8 @@ export interface Host {
   host: string;
   port: number;
   username: string;
-  auth: "password" | "key" | "agent";
+  auth: "password" | "key" | "agent" | "interactive";
+  mfa?: boolean;
   agent_socket?: string | null;
   key_path?: string | null;
   save_password: boolean;
@@ -20,6 +21,7 @@ export type CloseReason = "user" | "remote_closed" | "connection_lost" | "intern
 
 export type FileMode = "hidden" | "dock" | "tab";
 export interface SessionInfo {
+  temporary?: Host;
   local?: boolean;
   retry?: { attempt: number; due: number; running?: boolean };
   fileMode?: FileMode;

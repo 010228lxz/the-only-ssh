@@ -108,7 +108,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
     add("Find in Terminal", shortcutLabel(bindings.find), Search, findTerminal);
     if (sessions.some(s => s.connected && !s.local)) {
       add("Toggle Live Broadcast", shortcutLabel(bindings.broadcast), Radio, toggleBroadcast);
-      add("Broadcast Command", "Multiple SSH terminals", Radio, () => openTool({ kind: "broadcast" }));
+      add("Broadcast Command", "Send input to terminal prompts", Radio, () => openTool({ kind: "broadcast" }));
     }
     if (away(activeId)) add("Return Tab to Main Window", active.title, SquareTerminal, () => dockTab(activeId));
     else add("Move Tab to New Window", active.title, SquareTerminal, () => void floatTab(activeId));
@@ -161,6 +161,8 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   add("Command History", shortcutLabel(bindings.history), Search, ()=>openTool({ kind: "operations", page: "History", sid: activeId ?? "" }));
   add("SSH Key Manager", "Generate or import a key", Server, ()=>show("keys"));
   add("Folder Sync", "Settings and host metadata", Folder, () => openTool({kind:"sync"}));
+  add("Quick Connect", "Temporary SSH session", SquareTerminal, ()=>openDialog({mode:"new",quick:true,host:null}));
+  add("Import SSH Config", "~/.ssh/config", Server, ()=>openDialog({mode:"new",importConfig:true,host:null}));
   add("New Connection", "SSH", Plus, () => openDialog({ mode: "new", host: null }));
   add("Settings", "Appearance, shortcuts and connections", Settings, settings);
   add("Edit SSH Config", "~/.ssh/config", FileCode, config);
@@ -169,7 +171,7 @@ function Palette({ settings, config, initial }: Actions & { initial?: string }) 
   for (const s of sessions) add(sessionTitle(sessions, s), "Switch terminal", SquareTerminal, () => setActive(s.id), "Library");
   for (const h of hosts) {
     const address = `${h.username}@${h.host}:${h.port} · ${h.group}`;
-    add(h.name, address, Server, () => connect(h.id, undefined, { reveal: revealConnection }), "Hosts");
+    add(h.name, "Connect · " + address, Server, () => connect(h.id, undefined, { reveal: revealConnection }), "Hosts");
     add("Edit Connection · " + h.name, address, Pencil, () => openDialog({ mode: "edit", host: h }));
     if (activeId) {
       add("Split Right · " + h.name, "Host · " + h.host, Columns2, () => splitPane("right", h.id));

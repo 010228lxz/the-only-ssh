@@ -145,7 +145,7 @@ export const hostIdentity = (h: { host: string; port: number; username: string; 
     h.port,
     h.username.trim(),
     (h.jump_ids ?? []).join(","),
-    h.auth === "agent" ? `agent:${h.agent_socket?.trim() ?? ""}` : h.auth === "key" ? `key:${normKeyPath(h.key_path)}` : "password",
+    h.auth === "agent" ? `agent:${h.agent_socket?.trim() ?? ""}` : h.auth === "key" ? `key:${normKeyPath(h.key_path)}` : h.auth,
   ].join("|");
 
 /** The host a `~/.ssh/config` entry would be imported as. */
@@ -155,8 +155,8 @@ export const hostFromConfig = (e: SshConfigEntry, group: string): Host => ({
   group,
   host: e.host_name,
   port: e.port,
-  username: e.user ?? "root",
+  username: e.user ?? "",
   auth: e.identity_file ? "key" : "password",
   key_path: e.identity_file,
-  save_password: true,
+  save_password: false,
 });

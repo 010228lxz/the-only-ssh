@@ -32,6 +32,7 @@ export function ConnectionProgress() {
         <GlassSlideToConfirm autoStart size="xl" hint={false} pendingLabel="Connecting" successLabel="Connected"
           onConfirm={() => connecting.progress.connected}>Connecting</GlassSlideToConfirm>
       </div>
+      {!done && <div className="stop-note">Stopping discards this attempt, even if the server responds later.</div>}
       <button type="button" autoFocus disabled={done} onClick={stopWaiting}>Stop Waiting</button>
     </section>
   </div>;

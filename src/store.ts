@@ -1,3 +1,5 @@
+import { clearChallenge, withChallenges } from "./challenge";
+import { favorite } from "./favorites";
 import { useAlerts } from "./alerts";
 import { create } from "zustand";
 import * as api from "./api";
@@ -47,6 +49,8 @@ export interface FilesState {
 }
 
 export interface DialogState {
+  quick?: boolean;
+  importConfig?: boolean;
   mode: "new" | "edit" | "auth";
   host: Host | null;
   options?: ConnectOptions;
@@ -76,6 +80,7 @@ export interface ConnectionLaunch {
 }
 
 export interface ConnectOptions extends ConnectionLaunch {
+  temporary?: Host;
   /** Switch to an already connected tab of the same host instead of opening another one (default). */
   reuse?: boolean;
   replaceId?: string;
@@ -117,6 +122,7 @@ interface Store {
   tool: Tool | null;
   sidebar: boolean;
   sideMode: "recent" | "monitor";
+  imported?: string[];
   libraryPage: LibraryPage;
   showLibrary(page: LibraryPage): void;
   finding: boolean;
@@ -144,7 +150,7 @@ interface Store {
   dialog: DialogState | null;
   hostKey: HostKeyPrompt | null;
   /** Only one foreground connection can own the progress card and prompts. */
-  connecting: { hostId: string; replaceId?: string; origin?: ConnectionLaunch["origin"]; progress: ReturnType<typeof createProgress> } | null;
+  connecting: { token: string; hostId: string; replaceId?: string; origin?: ConnectionLaunch["origin"]; progress: ReturnType<typeof createProgress> } | null;
   toast: string | null;
   split: number;
   sidebarWidth: number;
@@ -226,7 +232,7 @@ export const useStore = create<Store>((set, get) => ({
   sideMode: "recent",
   libraryPage: "hosts",
   showLibrary(libraryPage) {
-    set({ view: "library", libraryPage, sidebar: true, finding: false, tool: null });
+    set({ imported: undefined, view: "library", libraryPage, sidebar: true, finding: false, tool: null });
   },
   finding: false,
   reveal: null,
@@ -371,6 +377,7 @@ export const useStore = create<Store>((set, get) => ({
     savingHosts.add(id);
     try {
       await api.deleteHost(id);
+      favorite(id,false);
       forgetHostHistory(id);
     } finally {
       savingHosts.delete(id);
@@ -415,7 +422,9 @@ export const useStore = create<Store>((set, get) => ({
       else activate();
       return true;
     }
-    const host = get().hosts.find((h) => h.id === hostId);
+    const temporary = opts.temporary ?? get().sessions.find(s=>s.hostId===hostId)?.temporary;
+    if (temporary) opts = {...opts, temporary};
+    const host = temporary ?? get().hosts.find((h) => h.id === hostId);
     const route = host ? sessionRoute(host) : [hostId];
     if (route.some(id => savingHosts.has(id))) {
       if (!opts.automatic) {
@@ -431,7 +440,7 @@ export const useStore = create<Store>((set, get) => ({
     const retry = previous?.retry;
     if (opts.automatic && (!previous || !retry || previous.connected)) return false;
     const restore = opts.restoring ? get().restoring : null;
-    const attempt = { hostId, replaceId, origin: opts.origin, progress: restore?.progress ?? createProgress() };
+    const attempt = { token: crypto.randomUUID(), hostId, replaceId, origin: opts.origin, progress: restore?.progress ?? createProgress() };
     pendingRoutes.add(route);
     const runningRetry = opts.automatic && retry ? { ...retry, running: true } : undefined;
     if (runningRetry && previous) {
@@ -443,7 +452,9 @@ export const useStore = create<Store>((set, get) => ({
     const path = opts.path || (replaceId && get().files[replaceId]?.path) || ".";
     let connectedId: string | undefined;
     try {
-      const r = local ? await api.openLocal() : await api.connectHost(hostId, password, 80, 24, accept, opts.acceptFor, opts.hopPasswords);
+      const token = opts.automatic ? undefined : attempt.token;
+      const start = () => api.connectHost(hostId, password, 80, 24, accept, opts.acceptFor, opts.hopPasswords, temporary, token);
+      const r = local ? await api.openLocal() : token ? await withChallenges(token, currentAttempt, start) : await start();
       // One card and one reveal for the whole layout, even when its last
       // pane is a split or a local shell.
       const lastPane = restore && restore.opened.length + 1 === restore.workspace.panes.length;
@@ -472,7 +483,7 @@ export const useStore = create<Store>((set, get) => ({
         const { sessions, activeId } = get();
         const docked = sessions.some(s => s.id === activeId && s.fileMode === "dock");
         const session: SessionInfo = {
-          id: r.session_id, local,
+          id: r.session_id, local, temporary,
           hostId: r.host_id,
           title: get().hosts.find(h => h.id === r.host_id)?.name || r.title,
           latency: r.latency_ms,
@@ -567,7 +578,7 @@ export const useStore = create<Store>((set, get) => ({
           break;
         case "password_required":
         case "auth_failed":
-          if (host && (hop ?? host).auth !== "agent") {
+          if (host && !["agent","interactive"].includes((hop ?? host).auth) && (!(hop ?? host).mfa || err.kind==="password_required")) {
             set({ dialog: { mode: "auth", host: hop ?? host, options,
               ...(hop ? { targetId: hostId, targetPassword: password } : {}) },
               connectionError: err.kind === "auth_failed" ? { hostId, error: err, options } : null });
@@ -595,6 +606,8 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   stopWaiting() {
+    const current = get().connecting;
+    if (current) clearChallenge(current.token);
     // The blocking SSH call can finish after dismissal. Its result will be
     // disconnected above and cannot consume a subsequent attempt's prompt.
     set({ connecting: null, restoring: null, connectionError: null, dialog: null });

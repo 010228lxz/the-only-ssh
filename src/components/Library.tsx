@@ -114,9 +114,10 @@ export function WorkspaceForm({ edit }: { edit?: Workspace }) {
   const { workspaces, saveLibrary, activeId, tabs } = useStore();
   const [name, setName] = useState(edit?.name ?? "");
   const [replace, setReplace] = useState(!edit);
+  const temporary = useStore(s=>s.sessions.some(x=>!!x.temporary));
   return <form className="modal editor" onSubmit={e => {
     e.preventDefault();
-    if (!name.trim() || (replace && !activeId)) return;
+    if (!name.trim() || (replace && (!activeId || temporary))) return;
     const layout = replace || !edit ? describeSession(useStore.getState()) : edit;
     const item = { ...layout, id: edit?.id ?? libraryId(), name: name.trim() };
     if (saveLibrary("workspaces", [...workspaces.filter(x => x.id !== item.id), item])) useStore.getState().showLibrary("workspaces");
@@ -124,10 +125,11 @@ export function WorkspaceForm({ edit }: { edit?: Workspace }) {
     <div className="modal-title">{edit ? "Edit Workspace" : "Save Workspace"}</div>
     <label className="field"><span>Name</span><input required autoFocus value={name} onChange={e => setName(e.target.value)} /></label>
     {edit && <label className="check-row"><input type="checkbox" disabled={!activeId} checked={replace} onChange={e => setReplace(e.target.checked)} />Replace with current layout</label>}
+    {replace && temporary && <p role="alert">Close temporary Quick Connect sessions before saving a workspace.</p>}
     {replace && <div className="modal-sub">Save the current {tabs.length === 1 ? "tab" : `${tabs.length} tabs`}, split positions and remote folders. Reopening creates fresh sessions alongside your open tabs. Shell folders reported via OSC 7 are offered for review.</div>}
     <div className="modal-btns">
       <AppButton type="button" className="btn-ghost" onClick={cancel}>Cancel</AppButton>
-      <AppButton className="btn-primary" disabled={!name.trim() || (replace && !activeId)}>Save Workspace</AppButton>
+      <AppButton className="btn-primary" disabled={!name.trim() || (replace && (!activeId || temporary))}>Save Workspace</AppButton>
     </div>
   </form>;
 }

@@ -1,0 +1,31 @@
+.connection-sheet.config-picker { height: min(710px, calc(100vh - 40px)); }
+.config-picker .connection-heading > span, .config-all span, .config-row small, .config-picker footer p {
+  font-size: 13px; color: var(--text-2);
+}
+.config-search, .config-all, .config-row, .config-row label, .config-use {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+}
+.config-search, .config-all, .config-rows { margin-inline: var(--inset); }
+.config-search { background: var(--field); border-radius: 12px; padding-inline: 12px; flex: none; }
+.config-search:focus-within { outline: 2px solid var(--accent); }
+.config-search input, .config-search input:focus-visible { background: transparent; border: 0; outline: none; color: inherit; font: inherit; height: 40px; flex: 1; }
+.config-all, .config-row { padding-inline: 10px; font-size: 14px; }
+.config-all { min-height: 44px; font-weight: 550; }
+.config-all span { margin-left: auto; }
+.config-rows { flex: 1; overflow: auto; border-block: 1px solid var(--line); scrollbar-width: thin; }
+.config-rows details { color: var(--text-2); padding: 12px; background: var(--well); font-size: 13px; }
+.config-rows summary { cursor: pointer; }
+.config-rows p, .config-picker footer p { overflow-wrap: anywhere; margin: 6px 0 10px; }
+.config-row { border-bottom: 1px solid var(--line); }
+.config-row:hover { background: var(--well); }
+.config-row:has(input:checked) { background: var(--accent-soft); }
+.config-row label { min-height: 56px; flex: 1; }
+.config-row label span { min-width: 0; }
+.config-row label :is(strong,small) { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.config-row strong { font-weight: 550; margin-bottom: 3px; }
+.config-picker input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); margin: 0; flex: none; }
+.config-picker .config-issue { max-width: 45%; overflow-wrap: anywhere; font-size: 13px; color: var(--text-2); }
+.config-use { background: transparent; border: 0; border-radius: 16px; min-height: 34px; padding: 0 10px; gap: 4px; color: var(--accent); font: inherit; }
+.config-picker .config-destination { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
+
+.config-picker .connection-actions > span, .config-picker footer p { max-height: 12vh; overflow: auto; overflow-wrap: anywhere; }

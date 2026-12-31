@@ -159,10 +159,6 @@ export default function Settings({ onClose }: { onClose: () => void }) {
       <div className="modal settings-modal" role="dialog" aria-label="Settings" aria-modal="true">
         <div className="modal-title op-line glass-ui">
           <span>Settings</span>
-          <GlassButton icon={<FolderSync />} iconPosition="start" onClick={() => {
-            onClose();
-            useStore.getState().openTool({kind:"sync"});
-          }}>Folder Sync…</GlassButton>
         </div>
 
         <div className="glass-ui" ref={navigation}>
@@ -175,6 +171,12 @@ export default function Settings({ onClose }: { onClose: () => void }) {
           {page === "Shortcuts" && <Shortcuts />}
           {page === "Connections" && <>
             <RecoverySetting />
+            <div className="settings-sync glass-ui">
+              <GlassButton icon={<FolderSync />} iconPosition="start" onClick={() => {
+                onClose();
+                useStore.getState().openTool({kind:"sync"});
+              }}>Folder Sync…</GlassButton>
+            </div>
             {hostsError && <div className="set-upd-msg err">{hostsError}</div>}
             <div className="set-hosts glass-ui">
               {hosts.length === 0 && <div className="set-empty">No connections yet. Add one with “New connection” on the home screen</div>}

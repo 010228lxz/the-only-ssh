@@ -273,6 +273,7 @@ esac
             save_password: false,
             jump_ids: vec![],
             auto_reconnect: false,
+            mfa: false,
             tmux: None,
         }
     }
@@ -384,6 +385,7 @@ fn connect_client(
         sink,
         known.clone(),
         ConnectParams {
+            exchange: None,
             host: host.clone(),
             secret: secret.map(String::from),
             cols: 100,
@@ -878,6 +880,7 @@ fn a_server_that_never_answers_times_out_instead_of_hanging() {
         save_password: false,
         jump_ids: vec![],
         auto_reconnect: false,
+        mfa: false,
         tmux: None,
     };
     let dir = tempfile::tempdir().unwrap();
@@ -891,6 +894,7 @@ fn a_server_that_never_answers_times_out_instead_of_hanging() {
         Arc::new(Collector::default()),
         known,
         ConnectParams {
+            exchange: None,
             host,
             secret: Some("pw".into()),
             cols: 80,
@@ -1796,6 +1800,7 @@ fn remote_client() -> Option<(tempfile::TempDir, Client)> {
         save_password: false,
         jump_ids: vec![],
         auto_reconnect: false,
+        mfa: false,
         tmux: None,
     };
     let known_dir = tempfile::tempdir().unwrap();
@@ -2148,6 +2153,7 @@ fn loopback_jump_requires_trust_for_each_hop_then_serves_sftp() {
             events.clone(),
             known.clone(),
             ConnectParams {
+                exchange: None,
                 host: host.clone(),
                 secret: None,
                 cols: 80,

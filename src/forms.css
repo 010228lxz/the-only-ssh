@@ -1,0 +1,115 @@
+:root {
+  --control-height: 40px;
+  --tool-height: 36px;
+  --field-radius: 10px;
+  --field-gap: 8px;
+  --dialog-inset: 24px;
+}
+@media (max-height: 660px) { :root { --dialog-inset: 16px; } }
+
+.modal.editor, .modal.remote-search { padding: var(--dialog-inset); font-size: 14px; }
+.group-editor .glass-ui > div, .glass-ui.form-select { width: 100%; }
+.editor .field { gap: var(--field-gap); margin-bottom: 16px; }
+.editor .field span, .group-editor [data-slot=select-label], .form-select [data-slot=select-label],
+.productivity label.tool-field, .remote-query label.tool-field {
+  font: 500 13px var(--font); color: var(--text-2);
+}
+.group-editor .modal-sub { margin: 12px 0; line-height: 1.5; font-size: 13px; }
+.editor .modal-btns { gap: 12px; margin-top: 24px; }
+.editor .modal-btns button, .group-editor [data-slot=select-trigger], .editor input:not([type=checkbox]) {
+  height: var(--control-height); font-size: 14px; padding-inline: 14px;
+}
+.productivity .work-line.tool-fields { align-items: end; }
+.productivity label.tool-field, .remote-query label.tool-field {
+  display: flex; flex-direction: column; align-items: stretch; gap: var(--field-gap); flex: 1; min-width: 0;
+}
+.productivity .work-line > label.tool-field { min-width: 150px; }
+.productivity .work-line > .form-select { max-width: 280px; }
+.productivity .work-line > input + .form-select { max-width: 180px; }
+.glass-ui.form-select [data-slot=select-trigger], .remote-search .remote-query input:not([type=checkbox]),
+.productivity input:not([type=checkbox]), .productivity .tool-fields button, .remote-query > button {
+  height: var(--tool-height); font: 400 14px var(--font); padding-inline: 12px;
+}
+.remote-search .remote-query input:not([type=checkbox]), .productivity input:not([type=checkbox]) {
+  border-radius: var(--field-radius); min-width: 0;
+}
+.remote-search .remote-query input:focus-visible, .productivity input:focus-visible, .group-editor input:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.remote-search header .icon-btn { width: 32px; height: 32px; }
+.remote-query .search-by { width: 132px; }
+.remote-query.filters { align-items: end; }
+.remote-query.filters label:not(.tool-field) { min-height: var(--tool-height); }
+.permissions .perm-id .form-select { flex: 1; }
+.permissions td label { display: grid; place-items: center; min-height: 28px; cursor: pointer; }
+.config-picker .config-destination { flex-direction: row; width: auto; }
+.config-picker .config-destination [data-slot=select-trigger] { height: var(--control-height); width: 156px; font-size: 14px; }
+.config-picker .config-destination [data-slot=select-label] { font-size: 13px; }
+/* Glass controls draw outside their hit boxes. Contain that paint inside short dialogs. */
+.modal.group-editor { overflow: clip; }
+.group-editor .modal-sub, .group-editor .form-error { overflow-wrap: anywhere; max-height: 54px; overflow: auto; }
+.config-picker .connection-actions .config-done { color: var(--card); background: var(--text); }
+.settings-updates .set-path-val { white-space: normal; overflow-wrap: anywhere; }
+.settings-modal .settings-page { scroll-padding-block: 16px; }
+.settings-page .settings-sync { margin-block: 0 18px; }
+:root .tx-menu { background: color-mix(in srgb,var(--card) 86%,var(--liquid-face)); }
+.tx-empty { font-size: 14px; color: var(--text-2); }
+.terminal-pane.split.focused .pane-title { box-shadow: inset 0 2px var(--accent); }
+.terminal-pane.split.focused .pane-title > .dot { outline: 2px solid currentColor; outline-offset: 2px; }
+.ops .tunnel-forward > .btn-primary { margin-left: auto; min-height: 36px; }
+.ops .tunnel-forward input, .ops .tunnel-forward [data-slot=select-trigger] { height: var(--tool-height); }
+.ops .op-line .logs-action { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
+.ops .op-line .metric-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ops .metric-toggle input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.connection-progress .stop-note { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.library-view .library-prompt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--text-2); }
+.library-prompt .btn-ghost { min-height: var(--tool-height); }
+@media (max-height: 780px) {
+  .sidebar-stack:has(.side-content) .library-nav h3 {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .sidebar-stack:has(.side-content) .library-nav { padding-bottom: 8px; gap: 6px; }
+  .sidebar-stack:has(.side-content) .sidebar-search { height: 38px; min-height: 38px; margin-bottom: 8px; }
+  .sidebar-stack:has(.side-content) .sidebar-tabs [role=radio] { height: 32px; font-size: 14px; }
+  .sidebar-stack:has(.side-content) .sidebar-tabs { gap: 0; padding-block: 3px; }
+  .sidebar-stack .side-panel-body { padding-top: 4px; gap: 8px; }
+  .sidebar-stack .sp-cpu-trend .spark { height: 22px; }
+  .sidebar-stack .side-panel-head { padding-block: 3px; }
+}
+@media (min-height: 781px) and (max-height: 880px) {
+  .sidebar-stack:has(.side-content) .sidebar-tabs [role=radio] { height: 36px; }
+  .sidebar-stack:has(.side-content) .sidebar-search { min-height: 40px; margin-bottom: 10px; }
+  .sidebar-stack:has(.side-content) .library-nav { padding-bottom: 8px; }
+  .sidebar-stack .side-panel-body { padding-top: 6px; gap: 10px; }
+}
+@media (max-height: 780px) {
+  .docked .files-toolbar { padding-block: 6px; }
+  .docked .files-card:not(.dual-files) .files-table td { height: 35px; font-size: 13px; }
+  .docked .files-card:not(.dual-files) .files-table th { height: 32px; font-size: 13px; }
+}
+.group-members { max-height: 118px; overflow: auto; padding-inline: 10px; background: var(--well); border-radius: 12px; }
+.group-members > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.group-members span { overflow-wrap: anywhere; }
+.group-members .icon-btn { flex: none; height: 32px; width: 32px; }
+.app .sidebar-search { gap: 8px; padding-inline: 12px; font-size: 14px; }
+.app .sidebar-search span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .sidebar-search svg { flex: none; }
+
+/* Inline SFTP editors follow the same insets as the breadcrumb toolbar. */
+.folder-entry, .folder-field { display: flex; align-items: center; min-width: 0; gap: 8px; }
+.folder-entry { flex: none; padding: 4px 20px 10px; }
+.folder-field {
+  flex: 1; height: var(--tool-height); padding-inline: 12px;
+  background: var(--field); border: 1px solid var(--line); border-radius: var(--field-radius);
+  color: var(--text-2);
+}
+.folder-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.folder-field svg { flex: none; }
+.folder-field input, .folder-field input:focus-visible {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none;
+  background: transparent; color: var(--text); font: 14px var(--font);
+}
+.folder-entry .btn-primary { height: var(--tool-height); padding-inline: 18px; font-size: 14px; }
+.folder-entry .icon-btn { width: var(--tool-height); height: var(--tool-height); border-radius: 50%; }
+@container (max-width: 810px) { .folder-entry { padding-inline: 12px; } }
+@media (forced-colors: active) { .folder-field:focus-within { outline: 2px solid Highlight; } }

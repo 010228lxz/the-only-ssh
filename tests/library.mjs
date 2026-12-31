@@ -10,7 +10,7 @@ export async function library(page) {
   await tiles.first().waitFor();
   const footer = page.locator(".sidebar-footer");
   const position = await footer.boundingBox();
-  await button("New host").click();
+  await button("New Connection").click();
   await page.locator(".connection-sheet").waitFor();
   await button("Cancel").click();
   await button("New group").click();

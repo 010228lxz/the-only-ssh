@@ -515,22 +515,6 @@ body.resizing-h .side-resizer { pointer-events: auto; }
 .crumb.current { color: var(--text); font-weight: 600; }
 .crumb-sep { color: var(--text-3); }
 .files-actions { display: flex; align-items: center; gap: 4px; }
-.mkdir-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--accent-soft);
-}
-.mkdir-row input {
-  flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  font: inherit;
-  color: var(--text);
-}
 .files-body { flex: 1; display: flex; min-height: 0; }
 .files-scroll { flex: 1; overflow-y: auto; min-width: 0; }
 .files-hint { color: var(--text-3); text-align: center; padding: 22px; }
@@ -859,85 +843,6 @@ tr:hover .col-act .icon-btn { opacity: 1; }
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- SSH config import ---------- */
-.cfg-import {
-  margin: 12px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: rgba(0, 0, 0, 0.02);
-  overflow: hidden;
-}
-.cfg-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 10px;
-}
-.cfg-toggle {
-  border: none;
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: default;
-  padding: 2px 4px;
-  border-radius: 5px;
-}
-.cfg-toggle:hover { color: var(--text); }
-.cfg-arrow {
-  display: inline-block;
-  transition: transform 0.15s var(--ease);
-  font-size: 14px;
-  line-height: 1;
-}
-.cfg-arrow.open { transform: rotate(90deg); }
-.cfg-list {
-  max-height: 150px;
-  overflow-y: auto;
-  padding: 0 6px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.cfg-item {
-  border: none;
-  background: transparent;
-  font: inherit;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  cursor: default;
-  text-align: left;
-  transition: background 0.12s var(--ease);
-}
-.cfg-item:hover { background: var(--accent-soft); }
-.cfg-item.imported { opacity: 0.6; }
-.cfg-alias { font-weight: 600; font-size: 12.5px; color: var(--text); }
-.cfg-addr {
-  flex: 1;
-  font-size: 11.5px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cfg-badge {
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.06);
-  color: var(--text-2);
-  flex-shrink: 0;
-}
-.cfg-badge.warn { background: rgba(255, 159, 10, 0.15); color: #b25000; }
-.cfg-badge.done { background: rgba(50, 215, 75, 0.15); color: #1a7f2e; }
-
 /* ---------- Modal dialogs ---------- */
 .modal-mask {
   position: fixed;
@@ -1164,7 +1069,6 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 .conflict-list { margin: 0 0 4px; padding-left: 18px; font-size: 12.5px; max-height: 140px; overflow-y: auto; }
 .conflict-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conflict-more { color: var(--text-3); list-style: none; margin-left: -18px; }
-.cfg-warn { font-size: 11.5px; color: #b25000; padding: 6px 10px 2px; line-height: 1.6; }
 .cfg-note { font-size: 11.5px; color: #b25000; background: rgba(255, 159, 10, 0.12); border-radius: var(--radius-s); padding: 6px 10px; margin: 0 0 8px; line-height: 1.5; }
 .welcome-error { color: var(--red); font-size: 12px; line-height: 1.5; padding: 8px 12px; max-width: 440px; user-select: text; }
 .tx-skip { color: var(--text-3); font-weight: 500; }
@@ -1213,13 +1117,8 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; 
 [data-theme="dark"] .set-upd-bar { background: rgba(255, 255, 255, 0.12); }
 [data-theme="dark"] .tb-tab.active { background: #2c2c2e; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--line); }
 [data-theme="dark"] .divider-grip { background: rgba(255, 255, 255, 0.22); }
-[data-theme="dark"] .cfg-import { background: rgba(255, 255, 255, 0.04); }
-[data-theme="dark"] .cfg-badge { background: rgba(255, 255, 255, 0.1); }
-[data-theme="dark"] .cfg-badge.warn { color: #ffb340; }
-[data-theme="dark"] .cfg-badge.done { color: #30d158; }
 [data-theme="dark"] .set-upd-msg.newer { background: rgba(255, 255, 255, 0.06); }
 [data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); background-clip: content-box; }
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.34); background-clip: content-box; }
 [data-theme="dark"] .hk-fp { background: rgba(255, 255, 255, 0.06); }
-[data-theme="dark"] .cfg-warn { color: #ffb340; }
 [data-theme="dark"] .cfg-note { color: #ffb340; background: rgba(255, 159, 10, 0.16); }

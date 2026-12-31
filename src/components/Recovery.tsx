@@ -20,15 +20,18 @@ export function SessionRecovery() {
   const hosts = useStore(s => s.hosts);
   const restore = useStore(s => s.restore);
   const drafts = useDrafts(s => s.items);
+  const names = previous?.panes.map(p => p.hostId === "@local" ? "Local Terminal" :
+    hosts.find(h => h.id === p.hostId)?.name ?? "Unavailable").join(" · ");
   const ok = previous && available(previous, hosts);
   const targets = hosts.filter(h => drafts.some(d => d.scope && d.scope === draftScope(h, hosts)));
   return <>
     {previous && <div className="resume-layout">
       <button type="button" disabled={!ok} onClick={event => restore(previous, connectionFrom(event.currentTarget))}
-        title={previous.panes.map(p => p.hostId === "@local" ? "Local Terminal" : hosts.find(h => h.id === p.hostId)?.name ?? "Unavailable").join(" · ")}>
+        title={names}>
         <History size={21} />
         <span>Restore session
           <small>{ok ? workspaceSummary(previous) : "A saved host or jump route is unavailable or has changed."}</small>
+          {ok && <small>{names}</small>}
         </span>
       </button>
       <button type="button" className="icon-btn" aria-label="Forget previous session" title="Forget previous session" onClick={forgetSession}><X size={17}/></button>

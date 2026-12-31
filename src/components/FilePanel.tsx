@@ -484,6 +484,10 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
       showToast("Shell has not reported a folder via OSC 7. Enter its path manually.");
     }
   }
+  function closePathEditor() {
+    setPathInput(null);
+    panel.current?.querySelector<HTMLElement>(".path-wrap .file-menu-trigger")?.focus({ preventScroll: true });
+  }
   function insertCd() {
     if (!fs.path.startsWith("/") || /[\x00-\x1f\x7f-\x9f]/.test(fs.path)) return showToast("Invalid shell path");
     insertInTerminal(sid, "cd -- '" + fs.path.replaceAll("'", "'\\''") + "'");
@@ -819,42 +823,53 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
       </div>
       {pathInput !== null && (
         <form
-          className="mkdir-row"
-          onSubmit={(e) => {
+          className="folder-entry"
+          onSubmit={e => {
             e.preventDefault();
-            if (pathInput) goto(pathInput);
-            setPathInput(null);
+            if (!pathInput) return;
+            goto(pathInput);
+            closePathEditor();
+          }}
+          onKeyDown={e => {
+            if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              closePathEditor();
+            }
           }}
         >
-          <input
-            autoFocus
-            value={pathInput}
-            aria-label="Remote folder"
-            onChange={(e) => setPathInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setPathInput(null);
-            }}
-          />
-          <AppButton className="btn-mini">Go</AppButton>
+          <label className="folder-field">
+            <FolderOpen size={17} aria-hidden="true" />
+            <input autoFocus aria-label="Remote folder" spellCheck={false} autoComplete="off"
+              placeholder="Enter a remote folder path" value={pathInput}
+              onChange={e => setPathInput(e.target.value)} />
+          </label>
+          <AppButton type="submit" className="btn-primary" disabled={!pathInput}>Go</AppButton>
+          <AppButton type="button" className="icon-btn" title="Cancel path entry" onClick={closePathEditor}>
+            <X size={16} />
+          </AppButton>
         </form>
       )}
       {mkdirOpen && (
-        <div className="mkdir-row">
-          <FolderIcon />
-          <input
-            ref={mkdirRef}
-            value={mkdirName}
-            placeholder="New folder name, press Enter to create"
-            onChange={(e) => setMkdirName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") submitMkdir();
-              if (e.key === "Escape") {
-                setMkdirOpen(false);
-                setMkdirName("");
-              }
-            }}
-            onBlur={submitMkdir}
-          />
+        <div className="folder-entry">
+          <label className="folder-field">
+            <FolderPlus size={17} aria-hidden="true" />
+            <input
+              aria-label="New folder name"
+              ref={mkdirRef}
+              value={mkdirName}
+              placeholder="New folder name, press Enter to create"
+              onChange={(e) => setMkdirName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submitMkdir();
+                if (e.key === "Escape") {
+                  setMkdirOpen(false);
+                  setMkdirName("");
+                }
+              }}
+              onBlur={submitMkdir}
+            />
+          </label>
         </div>
       )}
 

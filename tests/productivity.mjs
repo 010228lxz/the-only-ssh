@@ -18,7 +18,7 @@ export async function productivity(page, shot) {
     details: { stage: "tcp", os_code: 65 } };
   await cmd("New Connection");
   await page.locator(".cfg-toggle").click();
-  await page.locator(".cfg-item").filter({ hasText: "Web server" }).click();
+  await button("Use Web server in form").click();
   await fail(unreachable);
   await button("Save and Connect").click();
   await page.getByText(/Check the route or VPN/).waitFor();

@@ -201,10 +201,6 @@ kbd { font: inherit; font-size: 11px; padding: 2px 6px; border-radius: 5px; bord
 .modal .btn-ghost { background: var(--glass); box-shadow: var(--lift); }
 .modal input::placeholder, .modal textarea::placeholder { color: var(--text-3); opacity: .83; }
 .modal-btns { margin-top: 21px; gap: 14px; }
-.cfg-head { padding: 0; }
-.cfg-head .btn-mini { background: transparent; color: var(--accent); font-size: 13px; }
-.cfg-toggle { font-size: 13px; font-weight: 500; color: var(--text); gap: 9px; }
-.cfg-list { margin-top: 6px; padding: 3px; background: var(--glass); border-radius: 10px; }
 .editor input:not([type=checkbox]), .editor textarea {
   min-width: 0; width: 100%; padding: 6px 10px; background: var(--field); font: 13.5px var(--font);
   border: 1px solid var(--line); border-radius: 9px; color: inherit;

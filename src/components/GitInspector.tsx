@@ -1,3 +1,5 @@
+import { FormSelect } from "./FormSelect";
+import {Patch} from "./TextDiff";
 import { useEffect, useRef, useState } from "react";
 import { terminals } from "../util";
 import { useStore } from "../store";
@@ -119,16 +121,8 @@ export default function GitInspector({ session }: { session: SessionInfo }) {
       <div className="work-line">
         <strong>{session.title} · Read only</strong>
         {locations.length > 0 && (
-          <select aria-label="Repository locations" value="" onChange={(e) => inspect(e.target.value)}>
-            <option value="" disabled>
-              Shell, SFTP or bookmarks
-            </option>
-            {locations.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+          <FormSelect label="Repository locations" hideLabel value={null} placeholder="Shell, SFTP or bookmarks"
+            options={locations.flatMap(p => p ? [{ value:p, label:p }] : [])} onChange={inspect} />
         )}
       </div>
       <form
@@ -204,15 +198,7 @@ export default function GitInspector({ session }: { session: SessionInfo }) {
             </aside>
             <div>
               <strong>{selected || "Choose a tracked change or commit"}</strong>
-              {diff && (
-                <pre>
-                  {diff.split("\n").map((line, i) => (
-                    <span key={i} className={line.startsWith("+") ? "online" : line.startsWith("-") ? "hot" : ""}>
-                      {line + "\n"}
-                    </span>
-                  ))}
-                </pre>
-              )}
+              {diff && <Patch text={diff}/>}
             </div>
           </div>
         </>

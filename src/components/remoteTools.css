@@ -48,3 +48,8 @@
 .permissions select { width:100%; font:inherit }
 .permissions [role=alert] { white-space:pre-wrap }
 .permissions .btn-mini { min-height:30px; display:flex; justify-content:center; align-items:center }
+
+.tail-status[data-stream] > span:first-child { font-size: 13px; font-weight: 550; }
+.tail-status[data-stream=live] > span:first-child { color: var(--accent); }
+.tail-status[data-stream=paused] > span:first-child { color: light-dark(#974409, #ffc183); }
+.tail-status[data-stream=issue] > span:first-child { color: var(--red); }

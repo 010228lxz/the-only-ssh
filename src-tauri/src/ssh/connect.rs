@@ -59,6 +59,7 @@ pub struct AcceptedKey {
 }
 
 pub struct ConnectParams {
+    pub exchange: Option<crate::interactive::Exchange>,
     pub host: Host,
     pub secret: Option<String>,
     pub cols: u32,
@@ -426,8 +427,17 @@ fn authenticate(session: &Session, host: &Host, secret: Option<&str>) -> AppResu
             return Err("The SSH agent has no identities. Add or unlock a key first.".into());
         }
         for key in keys {
-            if agent.userauth(&host.username, &key).is_ok() && session.authenticated() {
-                return Ok(());
+            match agent.userauth(&host.username, &key) {
+                Ok(()) if session.authenticated() => return Ok(()),
+                // A signed request can be partially accepted. Do not send the
+                // remaining identities before the requested second factor.
+                Err(e)
+                    if host.mfa
+                        && e.code() == ssh2::ErrorCode::Session(code::PUBLICKEY_UNVERIFIED) =>
+                {
+                    break
+                }
+                _ => {}
             }
         }
         return Err(AppError::new(
@@ -455,7 +465,22 @@ fn authenticate(session: &Session, host: &Host, secret: Option<&str>) -> AppResu
         }
         session
             .userauth_pubkey_file(&host.username, None, &key_path, secret)
-            .map_err(|e| auth_error(&e, true))?;
+            .map_err(|e| {
+                if host.mfa
+                    && secret.is_none()
+                    && matches!(
+                        e.code(),
+                        ssh2::ErrorCode::Session(code::FILE | code::KEYFILE_AUTH_FAILED)
+                    )
+                {
+                    AppError::new(
+                        ErrorKind::PasswordRequired,
+                        "Enter the private key passphrase",
+                    )
+                } else {
+                    auth_error(&e, true)
+                }
+            })?;
     } else {
         let password = secret.ok_or_else(|| {
             AppError::new(
@@ -477,6 +502,7 @@ fn authenticate(session: &Session, host: &Host, secret: Option<&str>) -> AppResu
 }
 
 fn authorize(
+    exchange: Option<&crate::interactive::Exchange>,
     known: &KnownHosts,
     host: &Host,
     secret: Option<&str>,
@@ -505,7 +531,21 @@ fn authorize(
     .map_err(at_stage("handshake"))?;
     let link = verify_host_key(link, host, known, accept, &addrs, &label, timeouts)
         .map_err(at_stage("host_key"))?;
-    authenticate(&link.session, host, secret).map_err(at_stage("auth"))?;
+    let primary = if host.auth == "interactive" {
+        Ok(())
+    } else {
+        authenticate(&link.session, host, secret)
+    };
+    // libssh2 reports partial success as an authentication failure. Continue
+    // on this same verified transport only when the profile requests MFA.
+    if host.auth == "interactive"
+        || (host.mfa && matches!(&primary,Err(e) if e.kind==ErrorKind::AuthFailed))
+    {
+        crate::interactive::authenticate(&link.session, &link.tcp, host, exchange)
+            .map_err(at_stage("auth"))?;
+    } else {
+        primary.map_err(at_stage("auth"))?;
+    }
     link.session.set_timeout(timeouts.operation_ms);
     Ok(link)
 }
@@ -558,6 +598,7 @@ pub fn connect_via(
 ) -> AppResult<ConnectOutcome> {
     let started = Instant::now();
     let ConnectParams {
+        exchange,
         host,
         secret,
         cols,
@@ -578,6 +619,7 @@ pub fn connect_via(
             .as_ref()
             .filter(|_| accept_for.as_ref() == Some(&hop.id));
         let link = authorize(
+            exchange.as_ref(),
             &known,
             hop,
             credential.as_deref(),
@@ -596,8 +638,15 @@ pub fn connect_via(
     let accepted = accept
         .as_ref()
         .filter(|_| accept_for.as_ref().is_none_or(|id| id == &host.id));
-    let Link { session, tcp, .. } =
-        authorize(&known, &host, secret.as_deref(), accepted, socket, timeouts)?;
+    let Link { session, tcp, .. } = authorize(
+        exchange.as_ref(),
+        &known,
+        &host,
+        secret.as_deref(),
+        accepted,
+        socket,
+        timeouts,
+    )?;
     // libssh2's own keepalive timer is deliberately left off: while it is armed, every blocking
     // wait is cut short at the next keepalive instead of lasting for the whole session timeout
     // (see `Worker::keepalive`, which sends the keepalives itself).
@@ -656,6 +705,152 @@ pub fn connect_via(
 #[cfg(test)]
 mod unit_tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires THE_ONLY_SSH_TEST_PYTHON with Paramiko"]
+    fn interactive_loopback() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        use std::sync::{Arc, Mutex};
+        struct Responder {
+            cancel: bool,
+            reject: bool,
+            log: Mutex<Vec<serde_json::Value>>,
+        }
+        impl crate::events::EventSink for Responder {
+            fn emit_json(&self, _: &str, p: serde_json::Value) {
+                let answers = if self.cancel {
+                    None
+                } else if p["instructions"] == "First round" {
+                    Some(vec!["demo".into(), "1234".into()])
+                } else {
+                    Some(vec![if self.reject { "wrong" } else { "456789" }.into()])
+                };
+                let _ = crate::interactive::reply(p["id"].as_str().unwrap_or_default(), answers);
+                self.log.lock().unwrap().push(p);
+            }
+        }
+        for (mode, cancel, reject) in [
+            ("interactive", true, false),
+            ("interactive", false, true),
+            ("interactive", false, false),
+            ("password", false, false),
+            ("publickey", false, false),
+            #[cfg(unix)]
+            ("agent", false, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("client");
+            let mut server = Command::new(std::env::var("THE_ONLY_SSH_TEST_PYTHON").unwrap())
+                .args([
+                    "../tests/interactive-sshd.py",
+                    if mode == "agent" { "publickey" } else { mode },
+                ])
+                .arg(&path)
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut line = String::new();
+            BufReader::new(server.stdout.take().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            let (port, fingerprint) = line.trim().split_once(' ').unwrap();
+            let socket = dir.path().join("agent.sock");
+            #[cfg(unix)]
+            let _agent = if mode == "agent" {
+                struct Agent(std::process::Child);
+                impl Drop for Agent {
+                    fn drop(&mut self) {
+                        let _ = self.0.kill();
+                        let _ = self.0.wait();
+                    }
+                }
+                let agent = Agent(
+                    Command::new("ssh-agent")
+                        .args(["-D", "-a"])
+                        .arg(&socket)
+                        .stdout(Stdio::null())
+                        .spawn()
+                        .unwrap(),
+                );
+                for _ in 0..100 {
+                    if socket.exists() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let other = dir.path().join("other");
+                assert!(Command::new("ssh-keygen")
+                    .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+                    .arg(&other)
+                    .status()
+                    .unwrap()
+                    .success());
+                assert!(Command::new("ssh-add")
+                    .env("SSH_AUTH_SOCK", &socket)
+                    .arg(&other)
+                    .arg(&path)
+                    .status()
+                    .unwrap()
+                    .success());
+                Some(agent)
+            } else {
+                None
+            };
+            let host: Host = serde_json::from_value(json!({
+                "agent_socket": socket,
+                "id": "demo", "username": "demo", "host": "127.0.0.1",
+                "port": port.parse::<u16>().unwrap(),
+                "key_path": path,
+                "auth": if mode == "publickey" { "key" } else { mode },
+                "mfa": mode != "interactive"
+            }))
+            .unwrap();
+            let known = KnownHosts::new(dir.path());
+            known
+                .record(
+                    &host.host,
+                    host.port,
+                    &HostKey {
+                        key_type: "ssh-rsa".into(),
+                        fingerprint: fingerprint.into(),
+                    },
+                )
+                .unwrap();
+            let events = Arc::new(Responder {
+                cancel,
+                reject,
+                log: Mutex::new(vec![]),
+            });
+            let exchange = crate::interactive::Exchange {
+                events: events.clone(),
+                attempt: "trial".into(),
+            };
+            let result = authorize(
+                Some(&exchange),
+                &known,
+                &host,
+                Some("test-primary"),
+                None,
+                None,
+                Timeouts::default(),
+            );
+            let _ = server.kill();
+            let _ = server.wait();
+            if cancel {
+                assert_eq!(result.err().unwrap().kind, ErrorKind::Cancelled);
+            } else if reject {
+                assert_eq!(result.err().unwrap().kind, ErrorKind::AuthFailed);
+            } else {
+                assert!(result.unwrap().session.authenticated());
+            }
+            let log = events.log.lock().unwrap();
+            assert_eq!(log.len(), if cancel { 1 } else { 2 });
+            assert_eq!(log[0]["prompts"][0]["echo"], true);
+            assert_eq!(log[0]["prompts"][1]["echo"], false);
+            assert!(crate::interactive::reply(log[0]["id"].as_str().unwrap(), None).is_err());
+        }
+    }
 
     #[test]
     fn resolves_ip_literals_without_dns() {
@@ -768,6 +963,7 @@ mod unit_tests {
             save_password: false,
             jump_ids: vec![],
             auto_reconnect: false,
+            mfa: false,
             tmux: None,
         };
         let key = HostKey {

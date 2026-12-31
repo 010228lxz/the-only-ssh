@@ -135,7 +135,7 @@ export async function versionEight(page, preview) {
   assert.equal(await tools.getByText(/TOKEN=/).count(), 0);
   await button("Insert").click();
   await page.waitForFunction(() => window.calls.filter((c) => c.cmd === "term_write").at(-1)?.data === "ls -la");
-  await title("Add host").click();
+  await title("New Connection").click();
   await radio("Agent").click();
   await page.getByLabel("SSH agent socket", { exact: false }).waitFor();
   assert.equal(await page.locator("#connection-secret").count(), 0);

@@ -13,6 +13,8 @@ import "./appearance.css";
 import "./liquid.css";
 import "./components/monitor.css";
 import "./components/library.css";
+import "./forms.css";
+import "./welcome.css";
 
 initTheme();
 

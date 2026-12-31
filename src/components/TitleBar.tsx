@@ -240,7 +240,7 @@ export default function TitleBar({
             ))}
             <GlassMenuSeparator />
             <GlassMenuItem className="tb-menu-add" onSelect={() => openDialog({ mode: "new", host: null })}>
-              <Plus /> New connection…
+              <Plus /> New Connection…
             </GlassMenuItem>
             <GlassMenuItem title="Edit local SSH config" onSelect={onOpenConfig}>
               <FileCode /> Edit SSH Config

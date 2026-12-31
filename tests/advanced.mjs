@@ -34,6 +34,7 @@ export async function advanced(page) {
   await page.locator(".tb-tab button").first().click();
   await button("New Connection").click();
   await page.getByPlaceholder("IP or domain name").fill("192.0.2.100");
+  await page.getByLabel("Username",{exact:true}).fill("alex");
   await page.getByPlaceholder("e.g. prod-web-01", { exact: false }).fill("Private host");
   await page.getByText("Connection options", { exact: true }).click();
   await page.getByRole("combobox", { name: "Add jump host" }).click();
@@ -140,6 +141,7 @@ export async function advanced(page) {
   await page.getByText("Session ended", { exact: true }).waitFor();
   assert.equal(await page.getByText("Stop retry", { exact: false }).count(), 0);
   await page.getByTitle("Settings", { exact: true }).click();
+  await page.getByRole("radio",{name:"Connections",exact:true}).click();
   await button("Folder Sync…").click();
   await button("Choose Folder").click();
   await button("Publish to Folder").click();

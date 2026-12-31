@@ -122,7 +122,7 @@ export async function navigation(page, preview) {
   await page.emulateMedia({ reducedMotion:"no-preference" });
   if (webgl) await sidebar.and(page.locator("[data-glass-ready]")).waitFor();
   await drag(sidebar, "Hosts", "Snippets");
-  await page.getByPlaceholder("Filter snippets").waitFor();
+  await page.getByRole("heading", {name:"Snippets",exact:true}).waitFor();
   assert.deepEqual(await panelLayout(side), sideLayout);
   await item(group("Manage"),"Server Tools").click();
   await selected(tools,"Tunnels");
@@ -145,7 +145,7 @@ export async function navigation(page, preview) {
   await page.keyboard.press("Escape");
   await tools.waitFor({state:"detached"});
   await page.locator(".recent-hosts").waitFor();
-  await page.getByTitle("Add host", {exact:true}).click();
+  await page.getByTitle("New Connection", {exact:true}).click();
   await selected(auth,"Password");
   await page.getByPlaceholder("Enter password").fill("test-only");
   await drag(auth, "Password", "Private Key");

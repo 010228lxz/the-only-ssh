@@ -65,7 +65,10 @@ export default function Operations({ sid, page = "Tunnels", embedded = false }: 
         {tab === "History" ? (
           <div className="productivity"><CommandHistory key={item?.connected ? target : ""} session={item?.connected ? item : undefined} /></div>
         ) : !item?.connected || item.local ? (
-          <p>{embedded && available.length ? "Choose a connected SSH session" : "Open an SSH terminal"} to use {tab}.</p>
+          <div className="library-prompt">
+            {embedded && available.length ? "Choose a connected SSH session" : "Open an SSH terminal"} to use {tab}.
+            {!available.length && <AppButton className="btn-ghost" onClick={() => useStore.getState().showLibrary("hosts")}>Choose host</AppButton>}
+          </div>
         ) : tab === "Git" ? (
           <div className="productivity"><GitInspector session={item} /></div>
         ) : tab === "Alerts" ? (
@@ -152,7 +155,7 @@ function Manager({ sid, tab }: { sid: string; tab: AdminTab }) {
       {confirm && (
         <div className="op-card op-line">
           <b>
-            Confirm {confirm.verb} of {confirm.row.name}?
+            Confirm {confirm.verb} of {confirm.row.name} on {useStore.getState().sessions.find(s => s.id === sid)?.title}?
           </b>
           <AppButton className="btn-ghost" onClick={() => setConfirm(undefined)}>
             Cancel
@@ -176,11 +179,11 @@ function Manager({ sid, tab }: { sid: string; tab: AdminTab }) {
               <span className={up ? "op-up" : ""}>{r.state}</span>
               <AppButton quiet
                 disabled={busy}
-                className="icon-btn"
+                className="btn-ghost logs-action"
                 title={`View logs for ${r.name}`}
                 onClick={() => { setConfirm(undefined); setLogs(r); }}
               >
-                <FileText size={16} />
+                <FileText size={16} /> Logs
               </AppButton>
               {[up ? "Stop" : "Start", "Restart"].map((verb) => (
                 <AppButton quiet
@@ -224,8 +227,15 @@ function Alerts({ session }: { session: SessionInfo }) {
         }}
       >
         {metrics.map((m) => (
-          <label className="op-line" key={m}>
-            <b>{m}</b>
+          <div className="op-line" key={m}>
+            <label className="metric-toggle">
+              <input type="checkbox" aria-label={"Enable " + m + " alert"} checked={draft[m] !== undefined}
+                onChange={event => {
+                  setDraft({ ...draft, [m]: event.target.checked ? limits[hostId]?.[m] ?? 85 : undefined });
+                  setMessage("Unsaved changes");
+                }}/>
+              <b>{m}</b>
+            </label>
             <span>{values[m] != null ? `${values[m]?.toFixed(1)}% in use` : "Waiting for data"}</span>
             <input
               type="number"
@@ -235,15 +245,15 @@ function Alerts({ session }: { session: SessionInfo }) {
               value={draft[m] ?? ""}
               placeholder="Off"
               onChange={(e) => {
-                setMessage("");
+                setMessage("Unsaved changes");
                 setDraft({ ...draft, [m]: e.target.value ? Number(e.target.value) : undefined });
               }}
             />
             %
-          </label>
+          </div>
         ))}
         <div className="op-line">
-          <small>{message || "Set an in-app alert at 1–100%. Clear a field to disable it."}</small>
+          <small>{message || "Use 1–100%. Uncheck an alert to turn it off."}</small>
           <AppButton className="btn-primary">Save Alerts</AppButton>
         </div>
       </form>

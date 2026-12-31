@@ -31,14 +31,32 @@ On a Mac, check **Apple menu → About This Mac** to identify your processor. If
 
 ## Connect to a server
 
-1. Choose **New Connection**. Enter the hostname, port, and username, or select an entry imported from `~/.ssh/config`.
-2. Choose **Password**, **Private Key** or **Agent**. For an encrypted key, enter its passphrase. The Only SSH supports Ed25519, ECDSA, and RSA keys. **Agent** uses the local SSH agent. Leave the socket blank for the system default or enter a custom socket path, such as your 1Password agent socket. Agent forwarding stays off.
+### Quick Connect
+
+On Welcome, enter `alex@server.example:2222`, `alex@[2001:db8::1]:2222`, `ssh://alex@server.example` or `ssh -p 2222 alex@server.example`. Select **Quick Connect** or press Enter to review the address and choose authentication. You can also open Quick Connect without entering a destination. Other SSH options and remote commands are unsupported. Pasted commands are never executed.
+
+**Connect once** keeps the connection profile in memory while its terminals are open. Turn on **Save as a host** to keep it. Temporary profiles stay out of Recent and cannot be saved in a workspace. Session recovery pauses while temporary terminals are open. Trusted fingerprints are still recorded after confirmation. Quick Connect is not a private browsing mode.
+
+### Saved connections and importing
+
+1. Choose **New Connection**. Enter the hostname, port, and username, or choose **Import from ~/.ssh/config** and then **Use in form**. New profiles leave **Remember** off until you enable it.
+2. Choose **Password**, **Private Key**, **Agent** or **Interactive**. For an encrypted key, enter its passphrase. The Only SSH supports Ed25519, ECDSA, and RSA keys. **Agent** uses the local SSH agent. Leave the socket blank for the system default or enter a custom socket path, such as your 1Password agent socket. Agent forwarding stays off.
 3. Select **Save and Connect**. Compare the host key fingerprint with one obtained independently from your administrator or server console. Select **Trust and connect** only after they match.
 4. Use **+** to open another terminal on this host, choose a different host or start a local shell. If the connection drops, choose **Reconnect** to reuse the tab.
 
 After a successful connection, a blue and teal wave reveals the terminal. For **Restore session** and recent hosts, the wave starts at the selected row. Turn on **Reduce Motion** in your operating system to open the terminal directly. Automatic retries and split panes open directly.
 
-If a saved host key changes, The Only SSH pauses the connection and shows both fingerprints. Verify the new key before replacing the saved one. The SSH config importer understands aliases and `Include` directives. For `ProxyJump`, use a saved alias for each hop, in order. **Import All** resolves matching aliases first and skips unresolved routes. For a literal address, a user override or a nonstandard port, save a separate gateway profile and select it under **Connection options**. The importer does not run `ProxyCommand`.
+If a saved host key changes, The Only SSH pauses the connection and shows both fingerprints. Verify the new key before replacing the saved one. The SSH config importer understands aliases and `Include` directives. For `ProxyJump`, use a saved alias for each hop, in order. To save several profiles without connecting, select the hosts and their gateways, choose a destination group and click **Import selected**. The app saves gateways first. Existing profiles and unresolved routes appear in the list with their status. For a literal address, a user override or a nonstandard port, save a separate gateway profile and select it under **Connection options**. The importer does not run `ProxyCommand`.
+
+For direct import, choose **Import SSH Config** on Welcome, in Hosts or from the command palette. An alias without a User directive uses your local account name when available. Review the username before importing. **View imported hosts** shows the new profiles immediately. **Show all hosts** clears the selection. When you import from an edited connection draft, Done returns to the draft instead.
+
+### Keyboard-interactive sign-in and MFA
+
+- Choose **Interactive** when the SSH server prompts for credentials itself, including password and verification code sequences.
+- If your server requires a password, private key or agent first, choose that method and turn on **Continue with keyboard-interactive MFA**. The server decides whether another factor is required. This option cannot enforce MFA on a server that accepts a single credential.
+- Check the account and server above each prompt, especially when using jump hosts. The server controls the prompt text and which answers are visible. Never supply a local private key passphrase to a remote prompt.
+- The app does not save challenge responses. Saving an interactive or MFA profile turns off Remember and removes a previously remembered credential for that profile. Manual reconnect is required for these profiles and routes.
+- Press Escape or Cancel to abandon a challenge. A server has up to two minutes for the prompt exchange and may disconnect earlier. Reconnect with a fresh code if it expires.
 
 ### Edit a saved connection
 
@@ -88,7 +106,7 @@ To rearrange running sessions without losing scrollback, drag a terminal tab or 
 
 Select **Hosts** on the top bar to browse your library before connecting. With a session open, use the sidebar to switch between **Hosts**, **Workspaces**, **Snippets** and **SSH Keys**. Select a terminal tab to return to your shell. The library tab remembers the last page you visited.
 
-Use **Hosts** to search names, groups and addresses, switch between cards and a list, or filter by **Recent** or **Connected**. Click a host to connect or its pencil to edit. **New group** moves the first host into a new group. To add more, edit each host’s **Group** field. A group disappears when its last host moves out.
+Use **Hosts** to search names, groups and addresses, switch between cards and a list, or filter by **Favorites**, **Recent** or **Connected**. Star a profile in Hosts or on Welcome to pin it on this device. Welcome shows up to six entries across groups, starting with favorites and recent hosts. **View all hosts** opens the complete list. Click a host to connect or its pencil to edit. **New group** moves one or more selected hosts into a new group. To move a host later, edit its **Group** field. A group disappears when its last host moves out.
 
 Use **+ → Edit SSH Config** to open your local SSH configuration.
 

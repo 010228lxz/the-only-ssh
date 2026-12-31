@@ -56,11 +56,15 @@ export function Dashboard() {
       </AppButton>
     </header>
     <GroupPicker data={data} />
+    {!targets.length && <div className="library-prompt">
+      {visible.length ? "Connect a host to view metrics and run commands." : "Add a host to start monitoring."}
+      <AppButton className="btn-ghost" onClick={() => useStore.getState().showLibrary("hosts")}>Choose host</AppButton>
+    </div>}
     {visible.length ? <table className="health-table">
       <thead><tr><th>Host</th>{metrics.map(m => <th key={m}>{m}</th>)}<th>Load 1m</th><th aria-label="Actions" /></tr></thead>
       <tbody>{[...visible].sort((a,b) => Number(ids.has(b.id)) - Number(ids.has(a.id))).map(h =>
         <HealthRow key={h.id} host={h} sid={ids.get(h.id)} />)}</tbody>
-    </table> : <p className="library-empty">Save a connection to see it here.</p>}
+    </table> : null}
   </>;
 }
 
@@ -227,6 +231,10 @@ function Runner({
               )}
             </>
           )}
+          {results && !running && <p role="status">
+            {Object.values(results).filter(r => typeof r !== "string" && r.status === 0).length} succeeded · {" "}
+            {Object.values(results).filter(r => typeof r === "string" || r.status !== 0).length} failed
+          </p>}
           {results && (
             <table>
               <thead>
@@ -251,7 +259,7 @@ function Runner({
                           ? r
                           : r && (
                               <>
-                                <pre>{r.stdout}</pre>
+                                {r.stdout && <pre>{r.stdout}</pre>}
                                 {r.stderr && <pre className="hot">{r.stderr}</pre>}
                                 {r.truncated && "Output limit reached"}
                               </>

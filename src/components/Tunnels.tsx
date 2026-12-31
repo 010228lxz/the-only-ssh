@@ -87,7 +87,7 @@ export default function Tunnels({ sid }: { sid: string }) {
             <input required disabled={remote} value={remote ? "127.0.0.1" : host} onChange={e => setHost(e.target.value)} />
           </label>
           <label>
-            Port
+            Target port
             <input type="number" min={1} max={65535} required value={target} onChange={e => setTarget(e.target.value)} />
           </label>
         </>}

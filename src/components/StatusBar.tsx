@@ -20,6 +20,9 @@ export default function StatusBar() {
           active.connected ? (
             active.local ? <span>Local shell</span> : <>
               <span>Connected</span>
+              {active.temporary && !shown && <span className="status-address" title="Temporary session">
+                {active.temporary.username}@{active.temporary.host} · {active.temporary.port}
+              </span>}
               {host && !shown && <AppButton className="status-address" title="Edit current connection"
                 aria-label={`Edit current connection ${host.name}`} onClick={() => openDialog({ mode: "edit", host })}>
                 <span>{host.username}@{host.host}</span><Pencil size={14} />
