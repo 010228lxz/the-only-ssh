@@ -23,11 +23,11 @@ const image = name => 'assets/'+name+'.png';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!reduce) {
   createRoot(document.querySelector('#ascii')).render(
-    <GradientASCII colors={['#3927a3','#b397ff','#7f6cff','#458cff']} cellSize={15} density={0.92}
-      gradientOpacity={0.62} speed={0.42} flow={0.36} dpr={1} intro={false} characters=" .:-+*/01#@" />);
+    <GradientASCII colors={['#1e3fd8', '#f6f8ff', '#a5d8ff', '#38bdf8']}
+      shape="horizon" characters=" =+xX0S8#@" cellSize={18} density={0.8} />);
   createRoot(document.querySelector('h1')).render(
-    <><DecryptedText text="Your servers," animateOn="view" sequential speed={42}/>{' '}
-    <em><DecryptedText text="one window." animateOn="view" sequential speed={65}/></em></>);
+    <><DecryptedText text="Your servers," animateOn="view" sequential speed={155}/>{' '}
+    <em><DecryptedText text="one window." animateOn="view" sequential speed={210}/></em></>);
 }
 function Library(){
   const [active,setActive]=useState(-1);

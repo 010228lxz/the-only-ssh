@@ -1,35 +1,38 @@
+<p align="center">
+  <img src="docs/assets/icon.png" width="104" height="104" alt="">
+</p>
+
 # The Only SSH
 
-[Website and demo](https://010228lxz.github.io/the-only-ssh/) · [Public beta](docs/release-0.9.7.md) · [Changelog](https://010228lxz.github.io/the-only-ssh/changelog.html) · [Privacy](https://010228lxz.github.io/the-only-ssh/privacy.html) · [Feedback](https://github.com/010228lxz/the-only-ssh/issues/new)
+Run a command, inspect a server and edit a remote file in the same window. The Only SSH is a desktop SSH and SFTP client for Mac, maintained by [010228lxz](https://github.com/010228lxz). It works without a project account or subscription.
 
-**The Only SSH** is an improved fork of [LinuxSSH](https://github.com/majorOUC/LinuxSSH), originally created by [wangmengzhe (majorOUC)](https://github.com/majorOUC) and released under the [MIT License](LICENSE).
+**[Download the Mac beta](https://github.com/010228lxz/the-only-ssh/releases/download/v0.9.7/TheOnlySSH_0.9.7_universal.dmg)** · [Watch the demo](https://010228lxz.github.io/the-only-ssh/) · [Explore features](https://010228lxz.github.io/the-only-ssh/#why) · [Changelog](https://010228lxz.github.io/the-only-ssh/changelog.html) · [Privacy](https://010228lxz.github.io/the-only-ssh/privacy.html) · [Feedback](https://github.com/010228lxz/the-only-ssh/issues/new)
 
-This independently maintained desktop client for **macOS and Windows** combines local shells, SSH terminals, port forwarding and a remote file editor. Save split layouts as workspaces, reuse command snippets and manage services from the same window.
+![The Only SSH showing a shell, a remote Python file and Linux resource usage](docs/assets/main-dark.png)
 
 ## Overview
 
-[Drag tabs into split panes](#organize-your-terminals) to watch a log alongside a shell, then save the layout as a workspace. [Customize themes, font size and shortcuts](#customize-appearance-and-shortcuts) to suit your setup.
+| Task | What you can do |
+| --- | --- |
+| [Connect](#connect-to-a-server) | Import SSH config entries, use a jump host or open a one-off session with Quick Connect. |
+| [Organize terminals](#organize-your-terminals) | Split a terminal, move it into a separate window or save the layout as a workspace. |
+| [Spot errors](#highlight-terminal-output-and-logs) | Highlight matching text across terminals and logs. Try a preset or preview your own regular expression. |
+| [Manage remote files](#browse-and-edit-remote-files) | Browse two locations side by side, compare changes and review a folder sync before applying it. |
+| [Inspect a server](docs/assets/server-tools.png) | Check Linux resource usage without installing an agent and open Docker logs beside your shell. |
 
-Keep the terminal full height, dock the SFTP browser below it, or open files in a dedicated tab. You can edit source files and transfer folders without leaving your SSH session. The Monitor sidebar shows Linux server resource usage without installing an agent.
+[Highlights](docs/assets/highlights.png) · [Dual-pane SFTP](docs/assets/dual-pane.png) · [File comparison](docs/assets/file-compare-dark.png) · [Folder comparison](docs/assets/folder-compare.png) · [Light mode](docs/assets/main-light.png)
 
-![The Only SSH in light mode with a terminal, the /srv/atlas file browser, and server metrics](docs/assets/main-light.png)
-
-[Terminal only](docs/assets/terminal.png) · [Split panes and command palette](docs/assets/commands.png) · [Docked editor](docs/assets/main-dark.png) · [SFTP tab](docs/assets/sftp.png) · [Connection diagnostics](docs/assets/connection.png) · [Server tools](docs/assets/server-tools.png) · [Build from source](#build-from-source)
-
-The screenshots use the production frontend with simulated server data and macOS window controls.
+Screenshots show the production interface with simulated server data and macOS window controls.
 
 ## Install
 
-[Download the universal Mac beta and see installation instructions](https://010228lxz.github.io/the-only-ssh/#download) or [build from source](#build-from-source). This beta is ad-hoc signed and unnotarized. macOS may block it from opening. Windows is coming soon.
+**[v0.9.7 Mac public beta](docs/release-0.9.7.md)** runs on Apple silicon and Intel Macs with macOS 11 or later. Both use the same universal disk image. Windows downloads are coming soon. [Build from source](#build-from-source) for development.
 
-| System | Package | How to run it |
-| --- | --- | --- |
-| Windows 10 or 11, x64 | `*-setup.exe` | Run the installer. The desktop UI uses WebView2. |
-| Windows, portable | `the-only-ssh.exe` | Put the executable in a folder you control and open it. |
-| macOS 11 or later, Apple silicon | `*_aarch64.dmg` | Open the disk image and drag The Only SSH into Applications. |
-| macOS 11 or later, Intel | `*_x64.dmg` | Open the disk image and drag The Only SSH into Applications. |
+The Mac beta is ad-hoc signed and has no Apple notarization. macOS may block it from opening. The updater signature is separate from Apple code signing.
 
-On a Mac, check **Apple menu → About This Mac** to identify your processor. If your operating system flags an unsigned package, verify its origin before running it.
+1. Download the DMG and compare its SHA-256 checksum with the [release notes](https://github.com/010228lxz/the-only-ssh/releases/tag/v0.9.7).
+2. Quit any running copy of The Only SSH. Open the DMG and drag the app into Applications.
+3. Eject the disk and launch the app from Applications. Beta updates require a manual install.
 
 ## Connect to a server
 
@@ -415,8 +418,16 @@ Maintainers can follow the [update signing guide](docs/signing.md) to configure 
 
 ## License
 
-[MIT](LICENSE) · Copyright © 2026 wangmengzhe (majorOUC)
+The Only SSH is an independent fork of [LinuxSSH](https://github.com/majorOUC/LinuxSSH). The [MIT License](LICENSE) covers the original LinuxSSH code and the maintainer’s original contributions to this fork.
 
-The SFTP sidebar and docked folder tree adapt React Bits BranchedMenu for nested remote folders, using Hugeicons. Arrow keys move between folders and expand or collapse branches. Enter opens the focused folder.
+- LinuxSSH © 2026 [wangmengzhe (majorOUC)](https://github.com/majorOUC). See the [upstream license](https://github.com/majorOUC/LinuxSSH/blob/main/LICENSE).
+- Original contributions to The Only SSH © 2026–2027 [010228lxz](https://github.com/010228lxz).
 
-The app uses [Liquid Glass](https://liquidglass.onemorethink.dev/docs/button) and UI SDK for the command palette, buttons, menus and Settings controls. The [component sources](src/components/liquid-glass) come directly from the Liquid Glass registries for Search, Button, Action Button, Tabs, Slider, Switch, Select, Button Group, Dropdown Menu and Menu. The connection card uses [Slide to Confirm](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) with a local `autoStart` option to run its spring on launch. Restore session and recent host rows are plain buttons. After a successful connection, [Sweep](https://liquidglass.onemorethink.dev/docs/sweep) reveals the session from the top of the window. Reduced motion skips the transition. The controls fall back to CSS when WebGL 2 is unavailable. [Third-party notices](public/liquid-glass-notices.txt) ship with the frontend.
+Keep both copyright notices and the MIT permission notice when redistributing copies or substantial portions of the MIT-licensed software.
+
+### Third-party components
+
+Third-party code and assets retain their own licenses. The project’s MIT grant does not replace those terms.
+
+- **React Bits** by David Haz provides the basis for the desktop [BranchedMenu](src/components/BranchedMenu.tsx) and the website’s [Gradient ASCII, Decrypted Text and Folder effects](website/README.md). Its [MIT + Commons Clause terms](docs/react-bits-license.txt) allow integration into an application or website and restrict standalone redistribution of the components.
+- **Liquid Glass, UI SDK, Hugeicons and other bundled assets** are covered by their respective [third-party notices](public/liquid-glass-notices.txt).

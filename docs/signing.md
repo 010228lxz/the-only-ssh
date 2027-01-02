@@ -51,6 +51,7 @@ The public prerelease includes a universal Mac disk image. The app uses an ad-ho
 To reproduce the layout, build the app from the release tag with the configured public key, both Rust Mac targets and the Tauri universal target. Use the packaging tools on the release branch on macOS with dmgbuild 2.0.0 on PATH. The background artwork is rendered with Playwright Chromium.
 
     npm run tauri build -- --target universal-apple-darwin --bundles app
+    npm ci --prefix website
     node scripts/macos/artwork.mjs
     bash scripts/macos/package.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/The Only SSH.app" /tmp/beta-output
 
