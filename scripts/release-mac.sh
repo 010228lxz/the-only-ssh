@@ -30,7 +30,7 @@ fi
 
 scripts/bump-version.sh "$new"
 
-npm ci
+npm ci --include=optional
 npm run tauri build -- "${target_args[@]}" --bundles app,dmg
 
 if [[ ${#target_args[@]} -gt 0 ]]; then

@@ -1,0 +1,104 @@
+.branched-menu {
+  --bm-selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 9%));
+  --bm-route: color-mix(in srgb, var(--text) 86%, transparent);
+  --bm-line: color-mix(in srgb, var(--text) 24%, transparent);
+  --bm-ease: cubic-bezier(.23, 1, .32, 1);
+  --bm-indent: 20px;
+  --bm-limit: 44cqi;
+  container-type: inline-size;
+  font-size: 13px;
+  color: var(--text);
+}
+.branched-menu button {
+  display: flex;
+  align-items: center;
+  font: inherit;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.branched-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.branched-menu .branched-menu__head {
+  width: 100%;
+  justify-content: space-between;
+  margin: 8px 0 2px;
+  padding: 0 8px;
+  height: 32px;
+  color: var(--text-2);
+  font-weight: 550;
+}
+.branched-menu__body { display: grid; grid-template-rows: 1fr; }
+.branched-menu__body[aria-hidden=true] { grid-template-rows: 0fr; }
+.branched-menu__fold { min-width: 0; min-height: 0; overflow: hidden; }
+.branched-menu__section {
+  position: relative;
+  --offset: min(calc(var(--depth) * var(--bm-indent)), var(--bm-limit));
+}
+.branched-menu__row {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  margin-left: var(--offset);
+  border-radius: 8px;
+}
+.branched-menu .branched-menu__item:hover, .branched-menu .branched-menu__head:hover { background: var(--glass); }
+.branched-menu .branched-menu__item[aria-current] {
+  background: var(--bm-selected);
+  color: var(--text);
+  font-weight: 550;
+}
+.branched-menu .branched-menu__chevron {
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 26px;
+  color: var(--text-3);
+}
+.branched-menu .branched-menu__chevron:hover { color: var(--text); }
+.branched-menu [aria-expanded=false] svg { transform: rotate(-90deg); }
+.branched-menu .branched-menu__item { min-width: 0; flex: 1; height: 28px; gap: 7px; padding: 0 7px; color: var(--text-3); }
+.branched-menu__item:first-child { margin-left: 12px; }
+.branched-menu__item svg { flex: none; }
+
+.branched-menu__item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.branched-menu__detail { margin-left: calc(var(--offset) + 24px); padding-block: 4px; font-size: 12px; color: var(--text-3); }
+/* Limit the indentation on deep paths. Clip the connector at the same
+   boundary so extra levels never draw across the labels or earlier rails. */
+.branched-menu__lines {
+  --parent: min(calc((var(--depth) - 1) * var(--bm-indent)), var(--bm-limit));
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--parent) + 11px);
+  width: calc(var(--offset) - var(--parent));
+  overflow: hidden;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke: var(--bm-line);
+}
+.branched-menu__lines svg { display: block; }
+.branched-menu__section:not(:last-child) > .branched-menu__lines::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 1.5px;
+  background: var(--bm-line);
+}
+.branched-menu__section[data-through]:not(:last-child) > .branched-menu__lines::before { background: var(--bm-route); }
+.branched-menu__reach { stroke: var(--bm-route); stroke-dasharray: 1; stroke-dashoffset: 1; }
+[data-route] > .branched-menu__lines .branched-menu__reach { stroke-dashoffset: 0; }
+@container (max-width: 180px) {
+  .branched-menu__section { --bm-indent: 14px; --bm-limit: 30cqi; }
+  .branched-menu__chevron + .branched-menu__item svg { display: none; }
+  .branched-menu .branched-menu__item { padding-inline: 3px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .branched-menu__reach { transition: stroke-dashoffset 320ms var(--bm-ease); }
+  .branched-menu [aria-expanded] svg { transition: transform 180ms var(--bm-ease); }
+  .branched-menu__body { animation: branch-open 240ms var(--bm-ease); transition: grid-template-rows 160ms ease; }
+}
+@keyframes branch-open { from { grid-template-rows: 0fr; } }

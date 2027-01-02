@@ -127,7 +127,13 @@ export default function Permissions({files,sid,ask,close,refresh,saving,setSavin
         <tbody>{["Owner","Group","Other"].map((name,i)=><tr key={name}><th>{name}</th>
           {bits.map((b,j)=><td key={b}><label>{bit(1 << (8-i*3-j),name+" "+b.toLowerCase())}</label></td>)}</tr>)}</tbody>
       </table>
-      <div className="perm-special">{special.map((name,i)=><label key={name}>{bit(1 << (11-i),name)}{name}</label>)}</div>
+      <details className="perm-details">
+        <summary>Special permissions <small>{mixed & 0o7000 ? "Mixed" :
+          special.filter((_, i) => value & (1 << (11 - i))).join(", ") || "None"}</small></summary>
+        <div className="perm-special">{special.map((name,i)=><label key={name}>{bit(1 << (11-i),name)}{name}</label>)}</div>
+      </details>
+      <details className="perm-details">
+        <summary>Ownership <small>UID {uid || same("uid") || "Mixed"} · GID {gid || same("gid") || "Mixed"}</small></summary>
       {(["uid","gid"] as const).map(field=>{
         const isUser = field==="uid";
         const options = isUser ? accounts?.users : accounts?.groups;
@@ -143,6 +149,7 @@ export default function Permissions({files,sid,ask,close,refresh,saving,setSavin
               ...Array.from(new Map(options.map(([name,id])=>[id,{value:String(id),label:name+" ("+id+")"}])).values())]}/>}
         </div>;
       })}
+      </details>
       {files.some(f=>f.is_dir) && <FormSelect label="Apply to" value={scope} onChange={setScope} disabled={saving}
         options={[{value:"selection",label:"Selected items only"},{value:"files",label:"Files only · recursive"},
           {value:"dirs",label:"Folders only · recursive"},{value:"both",label:"Files and folders · recursive"}]}/>}

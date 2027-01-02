@@ -1,5 +1,5 @@
 import { HostMark } from "./ProfileStyle";
-import { connectionFrom } from "./connectionSweep";
+import { rowLaunch } from "./connectionSweep";
 import { openSearch } from "./openSearch";
 import { AppButton } from "./AppButton";
 import { useEffect, useState } from "react";
@@ -8,8 +8,9 @@ import { fmtSize, fmtSizeShort } from "../util";
 import { useShortcutLabel } from "../shortcuts";
 import { EditConnectionButton, SidebarMenu } from "./Library";
 import FileTree from "./FileTree";
+import BranchedMenu from "./BranchedMenu";
 import PanelScroll from "./PanelScroll";
-import { Folder, Star, Info, Activity, Search, Globe, Server, Plus, ChevronDown, ChevronRight, Maximize2, Minimize2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { Folder, Info, Activity, Search, Globe, Server, Plus, ChevronDown, ChevronRight, Maximize2, Minimize2, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useFileLibrary } from "../fileTools";
 import { fmtUptime, NetworkChart, rate, Sparkline } from "./MonitorPanel";
 import { GlassButtonGroup, GlassButtonGroupItem } from "./liquid-glass/glass-button-group";
@@ -265,9 +266,9 @@ export function readRecent(): string[] {
 
 function SidebarSearch() {
   const palette = useShortcutLabel("palette");
-  return <AppButton className="sidebar-search" title="Search hosts and commands"
+  return <AppButton className="sidebar-search" title={palette ? `Search hosts and commands (${palette})` : "Search hosts and commands"}
     onClick={event => openSearch(event.currentTarget)}>
-    <Search size={19} /><span>Commands and hosts</span>{palette && <kbd>{palette}</kbd>}
+    <Search size={19} /><span>Search</span>
   </AppButton>;
 }
 
@@ -287,6 +288,7 @@ export default function Sidebar() {
   const recentHosts = recent.flatMap(id => hosts.filter(h => h.id === id));
   if (active && view === "sftp") {
     const remote = sessions.find(s => s.id === tree?.sid) ?? active;
+    const path = tree?.path || files[remote.id]?.path || "/";
     const go = tree?.go ?? ((path: string) => listFiles(remote.id, path));
     return (
       <aside className="sidebar folder-side">
@@ -296,23 +298,13 @@ export default function Sidebar() {
             <Folder size={21} />
             {remote.title}
           </div>
-          <div className="side-heading">Bookmarks</div>
-          <nav className="side-nav">
-            <AppButton quiet onClick={() => go(".")}>
-              <Folder size={16} />
-              Home
-            </AppButton>
-            {(favorites[remote.hostId] ?? []).map((path) => (
-              <AppButton quiet key={path} title={path} data-folder={path} onClick={() => go(path)}>
-                <Star size={15} />
-                <span>{path}</span>
-              </AppButton>
-            ))}
-          </nav>
-          <div className="side-heading">Folders</div>
-          <FileTree
+          <BranchedMenu label="Bookmarks" active={path} onSelect={go} items={[
+            { value: ".", label: "Home", icon: "home" },
+            ...(favorites[remote.hostId] ?? []).map(value => ({ value, label: value, icon: "star" as const })),
+          ]} />
+          <FileTree section
             sid={remote.id}
-            currentPath={tree?.path || (files[remote.id]?.path ?? "/")}
+            currentPath={path}
             width={sidebarWidth - 24}
             hidden={tree?.hidden ?? remote.showHidden}
             onNavigate={go}
@@ -335,7 +327,7 @@ export default function Sidebar() {
               {(recentHosts.length ? recentHosts : hosts).map(h => (
                 <div className="host-entry" key={h.id} data-current={active?.hostId === h.id}>
                   <button type="button" className="recent-host" aria-current={active?.hostId === h.id}
-                    title={h.username + "@" + h.host + ":" + h.port} onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
+                    title={h.username + "@" + h.host + ":" + h.port} onClick={() => connect(h.id, undefined, rowLaunch)}>
                     <HostMark id={h.id} size={20} fallback={active?.hostId === h.id ? Globe : Server}/>
                     <span>{h.name} {h.production && <strong className="prod-badge">PROD</strong>}<small>{h.username}@{h.host}</small></span>
                   </button>

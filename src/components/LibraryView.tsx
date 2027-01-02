@@ -3,7 +3,7 @@ import { ArrowUpRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useStore, libraryLabels } from "../store";
 import { addPane, type Pane, type Workspace } from "../layout";
 import { AppButton } from "./AppButton";
-import { connectionFrom } from "./connectionSweep";
+import { rowLaunch } from "./connectionSweep";
 import { workspaceSummary } from "./Library";
 import Hosts from "./Hosts";
 import { Dashboard } from "./Productivity";
@@ -81,7 +81,7 @@ function Workspaces() {
               <b>{item.name}</b>
               <ItemActions name={item.name} edit={() => openTool({ kind: "workspace", edit: item })}
                 remove={() => saveLibrary("workspaces", workspaces.filter(w => w !== item))} />
-              <AppButton className="btn-mini" onClick={e => restore(item, connectionFrom(e.currentTarget))}>
+              <AppButton className="btn-mini" onClick={() => restore(item, rowLaunch)}>
                 Open <ArrowUpRight size={15} />
               </AppButton>
             </div>

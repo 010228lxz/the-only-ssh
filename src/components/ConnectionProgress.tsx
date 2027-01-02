@@ -21,9 +21,7 @@ export function ConnectionProgress() {
     ? `${restoring.workspace.name} · ${restoring.opened.length + 1} of ${count}`
     : host ? `${host.username}@${host.host}:${host.port}` : null;
 
-  const origin = connecting.origin;
-  return <div className="modal-mask connecting" data-returning={done && origin ? "" : undefined}
-    style={origin && { "--launch-x": origin.x + "px", "--launch-y": origin.y + "px" } as React.CSSProperties}>
+  return <div className="modal-mask connecting" data-dismissing={done && connecting.fromRow ? "" : undefined}>
     <section className="connection-progress" role="dialog" aria-modal="true" aria-labelledby="progress-host">
       <h2 id="progress-host">{name}</h2>
       {detail && <p>{detail}</p>}

@@ -3,10 +3,10 @@ import { useChallenge } from "./challenge";
 import ChallengeDialog from "./components/ChallengeDialog";
 import { ConnectionProgress } from "./components/ConnectionProgress";
 import { warmSweep } from "./components/liquid-glass/glass-sweep";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Commands, useShortcuts } from "./components/Commands";
+import { Commands, useMacMenu, useShortcuts } from "./components/Commands";
 import { RetryConnection } from "./components/ConnectionError";
 import TitleBar from "./components/TitleBar";
 import { watchSession } from "./recovery";
@@ -22,7 +22,7 @@ import ConnectDialog from "./components/ConnectDialog";
 import HostKeyDialog from "./components/HostKeyDialog";
 import SshConfigEditor from "./components/SshConfigEditor";
 import Settings from "./components/Settings";
-import { useStore } from "./store";
+import { MIN_SIDEBAR_WIDTH, useStore } from "./store";
 import { monitorSessions } from "./monitoring";
 import { watchNotifications } from "./notifications";
 import { watchTunnelProfiles } from "./tunnelProfiles";
@@ -31,7 +31,7 @@ import { loseBroadcastFocus } from "./broadcast";
 import { uploadRefreshQueue } from "./uploadRefresh";
 import * as api from "./api";
 import { errorMessage } from "./errors";
-import { isMac, terminals } from "./util";
+import { isMac, sessionTitle, terminals } from "./util";
 import type {
   MonitorErrorPayload,
   MonitorStatsPayload,
@@ -224,7 +224,31 @@ export default function App() {
   const library = view === "library";
   const hasDrawer = sessions.length > 0 || library;
   const blocked = !!(tool || connecting || dialog || hostKey || connectionError || prompt || cfgOpen || setOpen);
+  useMacMenu(blocked || !!challenge, () => setSetOpen(true));
   const desktop = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef(focused);
+  useLayoutEffect(() => {
+    if (previousFocus.current === focused) return;
+    previousFocus.current = focused;
+    const root = desktop.current;
+    if (!root || view !== "terminal") return;
+    // Settle both axes before xterm's ResizeObserver runs. Animating the
+    // grid dimensions rewraps scrollback on every frame of the transition.
+    for (const el of root.querySelectorAll(".side-drawer, .tb-brand, .term-region, .divider")) {
+      for (const animation of el.getAnimations()) {
+        if (animation instanceof CSSTransition && ["width", "height"].includes(animation.transitionProperty)) {
+          animation.finish();
+        }
+      }
+    }
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.querySelector(".terminal-card")?.animate(
+        [{ opacity: .92, transform: `translateY(${focused ? 3 : -3}px)` }, { opacity: 1, transform: "none" }],
+        { duration: 150, easing: "ease-out" },
+      );
+    }
+  }, [focused, view]);
+
   useEffect(() => {
     if (!library || blocked) return;
     const back = (event: KeyboardEvent) => {
@@ -238,14 +262,14 @@ export default function App() {
   }, [library, blocked]);
   const formOpen = setOpen || !!dialog;
   const opener = useRef<HTMLElement | null>(null);
-  const restoreLibrary = useRef(false);
+  const restoreOpener = useRef(false);
   const formWasOpen = useRef(false);
   useEffect(() => {
     desktop.current?.toggleAttribute("inert", blocked);
-    if (blocked && library && (dialog || tool?.kind === "group")) restoreLibrary.current = true;
-    if (!blocked && restoreLibrary.current) {
-      restoreLibrary.current = false;
-      if (library && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+    if (hostKey || (blocked && library && (dialog || tool?.kind === "group"))) restoreOpener.current = true;
+    if (!blocked && restoreOpener.current) {
+      restoreOpener.current = false;
+      if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     }
     if (formWasOpen.current && !blocked && activeId && view === "terminal") {
       const search = desktop.current?.querySelector<HTMLInputElement>(".term-find input");
@@ -253,12 +277,12 @@ export default function App() {
       else terminals.get(activeId)?.term.focus();
     }
     formWasOpen.current = formOpen;
-  }, [blocked, formOpen, activeId, view, library, dialog, tool]);
+  }, [blocked, formOpen, activeId, view, library, dialog, tool, hostKey]);
 
   return (
     <div className={`app ${isMac() ? "mac" : "desktop"} ${sidebar && hasDrawer ? "has-side" : ""}`} style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}>
       <div ref={desktop} className="window-content" data-view={sessions.length ? view : "welcome"} onClickCapture={event => {
-        if (library && event.target instanceof Element) opener.current = event.target.closest("button");
+        if (event.target instanceof Element) opener.current = event.target.closest("button");
       }}>
       <TitleBar footer={sidebar ? footer : null} onOpenConfig={() => setCfgOpen(true)} onOpenSettings={() => setSetOpen(true)} />
       <div className="body">
@@ -272,11 +296,13 @@ export default function App() {
               className="side-resizer"
               title="Drag to resize the sidebar, double-click to reset"
               onMouseDown={startSideDrag}
-              onDoubleClick={() => setSidebarWidth(272)}
+              onDoubleClick={() => setSidebarWidth(MIN_SIDEBAR_WIDTH)}
             />
           </>
         )}
-        <div className="main" ref={mainRef}>
+        <div className="main" ref={mainRef} id="session-panel"
+          role={active && !library ? "tabpanel" : undefined}
+          aria-label={active && !library ? (view === "sftp" ? "SFTP · " : "") + sessionTitle(sessions, active) : undefined}>
           {library && <LibraryView />}
           {sessions.length > 0 ? (
             <>
@@ -306,7 +332,7 @@ export default function App() {
       {connecting && !dialog && !challenge && <ConnectionProgress />}
       <Commands settings={() => setSetOpen(true)} config={() => setCfgOpen(true)} />
       {connectionError && !dialog && <RetryConnection />}
-      {dialog && <ConnectDialog covered={!!challenge}/>}
+      {dialog && <ConnectDialog covered={!!challenge || !!hostKey}/>}
       <HostKeyDialog />
       {cfgOpen && <SshConfigEditor onClose={() => setCfgOpen(false)} />}
       {setOpen && <Settings onClose={() => setSetOpen(false)} />}

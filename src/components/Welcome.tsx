@@ -5,7 +5,7 @@ import { quickProfile } from "../quick";
 import { favorite, useFavorites } from "../favorites";
 import { useShortcutLabel } from "../shortcuts";
 import { readRecent } from "./Sidebar";
-import { connectionFrom } from "./connectionSweep";
+import { rowLaunch } from "./connectionSweep";
 import { openSearch } from "./openSearch";
 import { AppButton } from "./AppButton";
 import { EditConnectionButton, workspaceSummary } from "./Library";
@@ -116,7 +116,7 @@ function HostList() {
       const address = h.username + "@" + (h.host.includes(":") ? "[" + h.host + "]" : h.host) + (h.port === 22 ? "" : ":" + h.port);
       return <div className="host-entry" key={h.id}>
         <button type="button" className="welcome-host" title={address}
-          onClick={e => connect(h.id, undefined, connectionFrom(e.currentTarget))}>
+          onClick={() => connect(h.id, undefined, rowLaunch)}>
           <HostMark id={h.id} fallback={hostIcon(h.name)} size={20} />
           <span className="welcome-info">
             <span className="welcome-host-name">{h.name}</span>
@@ -145,7 +145,7 @@ export default function Welcome() {
           {!!workspaces.length && <section className="welcome-group">
             <h2>Workspaces</h2>
             {workspaces.map(w => <button type="button" key={w.id} className="welcome-host"
-              onClick={e => restore(w, connectionFrom(e.currentTarget))}>
+              onClick={() => restore(w, rowLaunch)}>
               <LayoutGrid size={18} /><span className="welcome-host-name">{w.name}</span>
               <small>{workspaceSummary(w)}</small>
             </button>)}

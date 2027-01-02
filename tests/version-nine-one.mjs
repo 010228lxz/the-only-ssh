@@ -18,11 +18,21 @@ export async function versionNineOne(page, preview) {
   const dock = page.locator(".app.has-side .split-view.docked");
   await dock.waitFor();
   const height = await dock.locator(".files-region").evaluate(el => el.clientHeight);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const checkResize = async () => {
+    const resizing = await page.locator(".side-drawer, .term-region, .divider").evaluateAll(nodes =>
+      nodes.some(node => node.getAnimations().some(animation =>
+        ["width", "height"].includes(animation.transitionProperty) && animation.playState === "running")));
+    assert.equal(resizing, false, "Focus mode should fit the terminal directly to its final size");
+  };
   await title("Focus terminal").click();
   await page.locator(".app:not(.has-side) .split-view.shell-only").waitFor();
+  await checkResize();
   if (preview) await preview("terminal-focus");
   await title("Restore layout").click();
   await dock.waitFor();
+  await checkResize();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   assert.equal(await dock.locator(".files-region").evaluate(el => el.clientHeight), height);
 
   await page.locator(".files-table").getByText("app.py").dblclick();

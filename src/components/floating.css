@@ -1,14 +1,27 @@
-.floating-terminal header, .floating-terminal header button, .window-placeholder button {
+.floating-terminal header, .floating-terminal header > button, .window-placeholder button {
   display: flex; align-items: center; gap: 10px; font-size: 14px;
 }
 .floating-terminal header {
-  padding: 10px 16px 10px 20px; border-bottom: 1px solid var(--line); background: var(--bg);
+  flex: none; height: 58px; padding: 6px 16px 6px 20px; border-bottom: 1px solid var(--line); background: var(--bg);
 }
 .floating-terminal header strong { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.floating-terminal header button, .window-placeholder button {
+.floating-terminal header > button, .window-placeholder button {
   padding: 10px 12px; color: var(--text-2); background: var(--glass); border: 0; border-radius: 10px;
 }
-.floating-terminal header button:hover, .window-placeholder button:hover { background: var(--raised); }
+.floating-terminal header > button:hover, .window-placeholder button:hover { background: var(--raised); }
+.floating-terminal header > button { height: 36px; border-radius: 18px; justify-content: center; flex: none; }
+.floating-terminal header > button:has(> .lucide-search) { width: 36px; padding: 0; }
+.floating-terminal header .term-find { position: static; width: 470px; flex: 0 1 470px; min-width: 0; }
+@media (max-width: 820px) {
+  .floating-terminal header:has(.term-find) > button { width: 36px; padding: 0; }
+  .floating-terminal header:has(.term-find) > button span { display: none; }
+  .floating-terminal header .term-find { flex-shrink: 0; }
+}
+@media (max-width: 660px) {
+  .floating-terminal header:has(.term-find) { gap: 6px; padding-inline: 8px; }
+  .floating-terminal header:has(.term-find) > strong { display: none; }
+  .floating-terminal header .term-find { flex: 1; }
+}
 .floating-terminal .pane-title { cursor: default; }
 .window-placeholder {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px;

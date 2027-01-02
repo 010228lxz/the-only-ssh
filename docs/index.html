@@ -7,23 +7,24 @@
 <meta name="description" content="Connect to servers, browse SFTP files, and monitor Linux resources in one open-source desktop app for Mac. Windows is coming soon.">
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="site.css">
-<script defer src="skyline.js"></script>
+<link rel="stylesheet" href="effects.css">
+<script defer src="effects.js"></script>
 <script defer src="site.js"></script>
 </head>
 <body>
 <header>
 <a class="brand" href="./"><img src="assets/icon.png" width="38" height="38" alt="">The Only SSH</a>
-<nav><a href="#why">Why The Only SSH?</a><a href="changelog.html">Changelog</a><a href="https://github.com/010228lxz/the-only-ssh">GitHub ↗</a></nav>
+<nav><a href="#why">Features</a><a href="changelog.html">Changelog</a><a href="https://github.com/010228lxz/the-only-ssh">GitHub ↗</a></nav>
 <a class="small" href="#download">Get for Mac ↓</a>
 </header>
 <main>
 <section class="hero">
-<canvas aria-hidden="true"></canvas>
-<a class="badge" href="changelog.html"><i></i> v0.9.6 &nbsp;·&nbsp; Public beta &nbsp;›</a>
-<h1>Your servers, <em>one window.</em></h1>
-<p>Follow a log, fix a config file, and watch CPU usage settle.<br> Keep the shell, SFTP and server metrics in view together.</p>
+<div id="ascii" aria-hidden="true"></div>
+<a class="badge" href="changelog.html"><i></i> v0.9.7 &nbsp;·&nbsp; Public beta &nbsp;›</a>
+<h1 aria-label="Your servers, one window.">Your servers, <em>one window.</em></h1>
+<p>An open-source SSH client for Mac. Edit remote files, highlight<br> errors in live logs and monitor servers beside your terminal.</p>
 <div class="actions"><a class="primary" href="#download"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download for Mac</a>
-<a class="play" href="assets/tour.webm"><span>▶</span> Watch demo</a></div>
+<a class="play" href="assets/tour.webm"><span>▶</span> Watch demo · 0:29</a></div>
 <div class="compat">Free &amp; open source &nbsp; · &nbsp; Apple silicon &amp; Intel &nbsp; · &nbsp; Windows coming soon</div>
 <a class="screen" href="assets/main-dark.png" aria-label="View full-size SSH workspace"><img src="assets/main-dark.png" alt="A terminal, remote Python file preview and live system metrics in The Only SSH" width="2880" height="1620"></a>
 </section>
@@ -37,28 +38,24 @@
 <p id="description" aria-live="polite">Preview a file beside your shell while keeping an eye on CPU and memory.</p>
 </section>
 <section id="why">
-<div class="eyebrow">WHY THE ONLY SSH?</div>
-<h2>From first login to <em>last check.</em></h2>
-<div class="benefits">
-<section><span>01 / Connect</span><h3>Bring your existing hosts</h3><p>Review your SSH config before importing it. Use jump hosts, an SSH agent or interactive MFA. For a one-off session, Quick Connect leaves the host out of your saved list.</p></section>
-<section><span>02 / Investigate</span><h3>See what changed</h3><p>Check Linux CPU, memory and disk usage over SSH without installing a monitoring agent. Open a container’s logs beside the shell while you investigate a spike.</p></section>
-<section><span>03 / Edit</span><h3>Catch a difference before copying</h3><p>Compare a local config with its remote counterpart, review the changed lines, then edit in place. Use two SFTP panes to move files between servers.</p></section>
-<section><span>04 / Deploy</span><h3>Know where a command will run</h3><p>Mark production hosts explicitly. Review the targets before broadcasting and compare individual results in the Dashboard.</p></section>
-<section><span>05 / Resume</span><h3>Keep a useful layout</h3><p>Save split terminals as a workspace. Reopen your usual set of servers and recover unfinished edits with optional local drafts.</p></section>
-<section><span>06 / Ownership</span><h3>Keep your setup on your Mac</h3><p>No account or subscription required. Remembered passwords use Keychain. Folder sync is optional, and you can inspect the <a href="https://github.com/010228lxz/the-only-ssh/tree/v0.9.6">source code ↗</a>.</p></section>
-</div></section>
+<div class="eyebrow">FEATURE LIBRARY</div>
+<h2>Open a folder to <em>explore.</em></h2>
+<p>Choose a screenshot inside or browse the collection with the arrow keys.</p>
+<div id="folders"><a href="assets/terminal.png">Terminal</a> · <a href="assets/dual-pane.png">SFTP</a> · <a href="assets/highlights.png">Highlights</a></div>
+<p class="local">No account or subscription required. Remembered passwords stay in Keychain.<br> Folder sync is optional. <a href="privacy.html">See what stays on your Mac ↗</a></p>
+</section>
 <section id="download">
 <img src="assets/icon.png" alt="" width="84" height="84">
 <h2>Get The Only SSH for Mac</h2>
-<p>v0.9.6 public beta · macOS 11 or later · Apple silicon &amp; Intel</p>
+<p>v0.9.7 public beta · macOS 11 or later · Apple silicon &amp; Intel</p>
 <p class="warning">This beta is ad-hoc signed and hasn’t been notarized by Apple. macOS may block it from opening.</p>
-<div class="actions"><a class="primary dmg" href="https://github.com/010228lxz/the-only-ssh/releases/download/v0.9.6/TheOnlySSH_0.9.6_universal.dmg">Download DMG ↓ <span>20.3 MB</span></a></div>
+<div class="actions"><a class="primary dmg" href="https://github.com/010228lxz/the-only-ssh/releases/download/v0.9.7/TheOnlySSH_0.9.7_universal.dmg">Download DMG ↓ <span>20.4 MB</span></a></div>
 <small>Windows · Coming soon</small>
 <details class="verify"><summary>Verify your download</summary>
 <p>In Terminal, run this command and compare the result with the SHA-256 below.</p>
-<code>shasum -a 256 ~/Downloads/TheOnlySSH_0.9.6_universal.dmg</code>
-<code>dc40b7c923bb04d937ac237c705f2cce0c06be9529a5b68403bb285f3529d343</code>
-<a href="https://github.com/010228lxz/the-only-ssh/releases/download/v0.9.6/TheOnlySSH_0.9.6_universal.dmg.sig">Updater signature ↓</a>
+<code>shasum -a 256 ~/Downloads/TheOnlySSH_0.9.7_universal.dmg</code>
+<code>fd52a337f9260aa828cf221677a3643d216a8cb65718360e591cd1b5b6b12887</code>
+<a href="https://github.com/010228lxz/the-only-ssh/releases/download/v0.9.7/TheOnlySSH_0.9.7_universal.dmg.sig">Updater signature ↓</a>
 </details>
 <div class="guide">
 <div><div class="eyebrow">INSTALLATION GUIDE</div><h3>Install in three steps</h3>
@@ -69,11 +66,11 @@
 <img class="app" src="assets/icon.png" alt="">
 <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#68caff" d="M4 22q0-6 6-6h27l8 9h45q6 0 6 6v50q0 6-6 6H10q-6 0-6-6Z"/><rect x="4" y="32" width="92" height="55" rx="6" fill="#49aaee"/><path d="M40 40l24 36M56 40L32 76M29 65h42" stroke="#c3edff" stroke-width="6" stroke-linecap="round"/></svg>
 </div></div>
-<a href="https://github.com/010228lxz/the-only-ssh/releases/tag/v0.9.6">GitHub Release ↗</a> &nbsp; · &nbsp;
-<a href="https://github.com/010228lxz/the-only-ssh/tree/v0.9.6#build-from-source">Build from source ↗</a>
+<a href="https://github.com/010228lxz/the-only-ssh/releases/tag/v0.9.7">GitHub Release ↗</a> &nbsp; · &nbsp;
+<a href="https://github.com/010228lxz/the-only-ssh/tree/v0.9.7#build-from-source">Build from source ↗</a>
 </section>
 </main>
-<footer><a href="privacy.html">Privacy</a><a href="https://github.com/010228lxz/the-only-ssh/issues/new">Send feedback ↗</a><a href="https://github.com/010228lxz/the-only-ssh/blob/main/LICENSE">MIT license</a></footer>
+<footer><a href="privacy.html">Privacy</a><a href="https://github.com/010228lxz/the-only-ssh/issues/new">Send feedback ↗</a><a href="https://github.com/010228lxz/the-only-ssh/blob/main/LICENSE">MIT license</a><a href="react-bits-license.txt">React Bits</a></footer>
 <dialog aria-label="Product demonstration"><button aria-label="Close demo">×</button><video controls playsinline preload="none" src="assets/tour.webm"></video><p>Connect, browse files, check resources, preview code and inspect containers. Simulated server data.</p></dialog>
 </body>
 </html>

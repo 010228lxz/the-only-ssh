@@ -6,6 +6,21 @@ export async function library(page) {
   const search = page.getByRole("searchbox", { name: "Search hosts" });
   const tiles = page.locator(".host-tile");
   await page.reload();
+  // The drawer mounts in place on this route. Its title bar spacer must
+  // arrive with it, even when sidebar toggle animations are enabled.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const checkSpacer = async () => {
+    const moving = await page.locator(".tb-brand").evaluate(el =>
+      el.getAnimations().some(animation => animation.transitionProperty === "width"));
+    assert.equal(moving, false);
+  };
+  await page.getByTitle("Browse library").click();
+  await tiles.first().waitFor();
+  await checkSpacer();
+  await page.getByTitle("Back to welcome").click();
+  await page.locator(".welcome").waitFor();
+  await checkSpacer();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByTitle("Browse library").click();
   await tiles.first().waitFor();
   const footer = page.locator(".sidebar-footer");

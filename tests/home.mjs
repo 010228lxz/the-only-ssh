@@ -25,7 +25,7 @@ export async function home(page, preview) {
     new MutationObserver(records => {
       for (const record of records) {
         if (record.attributeName === "data-sweep" && record.oldValue == null) {
-          window.transitions.push("sweep");
+          window.transitions.push("sweep-" + record.target.dataset.sweep);
           window.turns++;
         }
         if (record.target.matches(".connecting [data-glass-value]")) {
@@ -41,7 +41,6 @@ export async function home(page, preview) {
   });
   const success = async (button, title) => {
     await page.evaluate(() => { window.delayConnection = true; window.resumeConnection = null; window.transitions = []; });
-    const origin = await button.boundingBox();
     await button.click();
     await page.waitForFunction(() => !!window.resumeConnection);
     await card.locator("[data-glass-value][data-state=pending]").waitFor();
@@ -61,15 +60,12 @@ export async function home(page, preview) {
     if (preview) await preview("connecting");
     await page.evaluate(() => window.resumeConnection());
     await page.waitForFunction(() => window.transitions.includes("success"));
-    const at = await page.locator(".connecting[data-returning]").evaluate(el =>
-      ["x","y"].map(axis => parseFloat(el.style.getPropertyValue("--launch-" + axis))));
-    assert.deepEqual(at, [origin.x + origin.width / 2, origin.y + origin.height / 2]);
     await card.waitFor({state:"detached"});
     await page.locator("html[data-sweep]").waitFor({state:"detached"});
     const stages = await page.evaluate(() => window.transitions);
     assert(stages.includes("sliding") && stages.includes("pending") && stages.indexOf("pending") < stages.indexOf("success"), stages.join(", "));
     if (supported) {
-      assert(stages.indexOf("sweep") > stages.indexOf("success"), stages.join(", "));
+      assert(stages.indexOf("sweep-top") > stages.indexOf("success"), stages.join(", "));
       assert.equal(await page.evaluate(() => window.turns), 1);
     }
   };

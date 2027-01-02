@@ -1,9 +1,11 @@
+import { decorateTerminal } from "../terminalHighlights";
+import { useOutputRules } from "../outputRules";
 import {watchHistory} from "../history";
 import { AppButton } from "./AppButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { SearchAddon } from "@xterm/addon-search";
-import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, ScanSearch, Radio, Square } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Rows2, X, UnfoldHorizontal, Search, CaseSensitive, WholeWord, Regex, Radio, Square } from "lucide-react";
 import { directoryFromOSC, leaves, type Pane, type Branch } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { away, dockTab, focusWindow, initialScreen, isDetached, toMain, useDetached } from "../floating";
@@ -60,7 +62,7 @@ function pasteClipboard(term: Terminal, sid: string) {
   }, "Could not paste text from the clipboard.");
 }
 
-function TerminalView({ session, active }: { session: SessionInfo; active: boolean }) {
+function TerminalView({ session, active, visible }: { session: SessionInfo; active: boolean; visible: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -211,13 +213,29 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.id]);
 
+  // Only the active pane should announce streaming output. Enabling the
+  // accessibility manager also rebuilds its rows from existing scrollback.
+  const title = useStore(s => sessionTitle(s.sessions, s.sessions.find(x => x.id === session.id) ?? session));
+  useEffect(() => {
+    const term = terminals.get(session.id)?.term;
+    if (!term) return;
+    term.options.screenReaderMode = active && visible;
+    term.textarea?.setAttribute("aria-label", "Terminal input · " + title);
+  }, [active, visible, session.id, title]);
+
+  const rules = useOutputRules(session.id);
+  useEffect(() => {
+    const term = terminals.get(session.id)?.term;
+    if (term && visible) return decorateTerminal(term, rules, useStore.getState().showToast);
+  }, [session.id, rules, visible]);
+
   useEffect(() => {
     if (active) {
       const frame = requestAnimationFrame(() => {
         const r = terminals.get(session.id);
         if (r) {
           if (away(session.id)) return;
-          if (!document.querySelector(".modal-mask, .term-find, .files-card :is(input, textarea):focus")) {
+          if (!document.querySelector(".modal-mask, .term-find, .tb-tabs [role=tab]:focus-visible, .files-card :is(input, textarea):focus")) {
             r.term.focus();
             ref.current?.closest("section")?.scrollIntoView({ block: "nearest", inline: "nearest" });
           }
@@ -230,13 +248,13 @@ function TerminalView({ session, active }: { session: SessionInfo; active: boole
   return <div ref={ref} className="term-host" />;
 }
 
-function FindBar({ sid }: { sid: string }) {
+export function FindBar({ sid }: { sid: string }) {
   const light = useAppearance(state => state.palette === "light");
   const [query, setQuery] = useState("");
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [exact, setExact] = useState(false);
-  const [status, setStatus] = useState("");
+  const [result, setResult] = useState({ resultIndex: -1, resultCount: 0 });
   const [invalid, setInvalid] = useState(false);
   const close = () => {
     useStore.setState({ finding: false });
@@ -244,9 +262,7 @@ function FindBar({ sid }: { sid: string }) {
   };
   useEffect(() => {
     const r = terminals.get(sid);
-    const subscription = r?.search.onDidChangeResults(({ resultIndex, resultCount }) => {
-      setStatus(resultIndex < 0 ? (resultCount ? "Many matches" : "No results") : `${resultIndex + 1} of ${resultCount}`);
-    });
+    const subscription = r?.search.onDidChangeResults(setResult);
     return () => {
       subscription?.dispose();
       if (terminals.has(sid)) r?.search.clearDecorations();
@@ -277,19 +293,38 @@ function FindBar({ sid }: { sid: string }) {
     }
   };
   useEffect(() => { find("initial"); }, [sid, query, regex, wholeWord, exact, light]);
-  return <div className="term-find" role="search" onKeyDown={e => {
-    if (e.key === "Escape") close();
+  const { resultIndex, resultCount } = result;
+  const status = resultIndex < 0 ? (resultCount ? "Many matches" : "No results") : `${resultIndex + 1} of ${resultCount}`;
+  const canNavigate = !!query && !invalid && resultCount > 0;
+  return <div className="term-find" role="search" aria-label="Find in terminal" onMouseDown={e => {
+    // Keep typing, Enter and Escape in the field after a pointer click.
+    if ((e.target as Element).closest("button")) e.preventDefault();
+  }} onKeyDown={e => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
     if (e.key === "Enter" && e.target instanceof HTMLInputElement) find(e.shiftKey ? "prev" : "next");
   }}>
-    <ScanSearch size={15} />
-    <input autoFocus placeholder="Find in terminal" value={query} onChange={e => setQuery(e.target.value)} />
-    <span role="status">{query && (invalid ? "Invalid regex" : status)}</span>
-    <AppButton title="Match case" disabled={regex} aria-pressed={exact || regex} onClick={() => setExact(!exact)}>Aa</AppButton>
-    <AppButton title="Whole word" aria-pressed={wholeWord} onClick={() => setWholeWord(!wholeWord)}>ab</AppButton>
-    <AppButton title="Regular expression (case sensitive)" aria-pressed={regex} onClick={() => setRegex(!regex)}>.*</AppButton>
-    <AppButton title="Previous match" onClick={() => find("prev")}><ChevronUp /></AppButton>
-    <AppButton title="Next match" onClick={() => find("next")}><ChevronDown /></AppButton>
-    <AppButton title="Close search" onClick={close}><X /></AppButton>
+    <label className="term-find-field">
+      <Search size={16} aria-hidden="true" />
+      <input autoFocus aria-label="Find in terminal" placeholder="Find in terminal" spellCheck={false}
+        autoCapitalize="off" autoComplete="off" aria-invalid={invalid}
+        value={query} onChange={e => setQuery(e.target.value)} />
+      <span role="status">{query && (invalid ? "Invalid regex" : status)}</span>
+    </label>
+    <div role="group" aria-label="Search options">
+      <button title="Match case" disabled={regex} aria-pressed={exact || regex} onClick={() => setExact(!exact)}><CaseSensitive /></button>
+      <button title="Whole word" aria-pressed={wholeWord} onClick={() => setWholeWord(!wholeWord)}><WholeWord /></button>
+      <button title="Regular expression (case sensitive)" aria-pressed={regex} onClick={() => setRegex(!regex)}><Regex /></button>
+    </div>
+    <div role="group" aria-label="Matches">
+      <button title="Previous match" disabled={!canNavigate} onClick={() => find("prev")}><ChevronUp /></button>
+      <button title="Next match" disabled={!canNavigate} onClick={() => find("next")}><ChevronDown /></button>
+    </div>
+    <button title="Close search" onClick={close}><X /></button>
   </div>;
 }
 
@@ -461,7 +496,7 @@ export default function TerminalArea() {
             </AppButton>
             <AppButton className="btn-mini" onClick={() => closeSession(s.id)}>Close</AppButton>
           </div> : <RestoreDirectory session={s} />}
-          <div className="term-body"><TerminalView session={s} active={active && view === "terminal" && !detached} /></div>
+          <div className="term-body"><TerminalView session={s} visible={!!box && view === "terminal" && !detached} active={active && view === "terminal" && !detached} /></div>
         </section>;
       })}
       {dividers.map(({branch, box}, i) => <PaneDivider key={i} branch={branch} box={box} />)}
@@ -472,6 +507,6 @@ export default function TerminalArea() {
       <AppButton onClick={() => focusWindow(activeId)}>Show window</AppButton>
       <AppButton onClick={() => dockTab(activeId)}>Bring back</AppButton>
     </div>}
-    {!detached && finding && activeId && <FindBar key={activeId} sid={activeId} />}
+    {!isDetached && !detached && finding && activeId && <FindBar key={activeId} sid={activeId} />}
   </div>;
 }

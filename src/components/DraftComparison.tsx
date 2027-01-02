@@ -16,7 +16,7 @@ export default function DraftComparison({ remote, local, change, accept }: Props
           The remote file changed. Use the arrows to copy server changes into your draft. Review before saving.
         </span>
         {local !== original.current && (
-          <AppButton className="btn-mini" onClick={() => change(original.current)}>
+          <AppButton quiet className="btn-mini" onClick={() => change(original.current)}>
             Reset merge
           </AppButton>
         )}
@@ -35,7 +35,7 @@ export default function DraftComparison({ remote, local, change, accept }: Props
             <pre>{marked(blocks[index], false)}</pre>
             <div>
               {changed && (
-                <AppButton
+                <AppButton quiet
                   className="icon-btn"
                   title="Use server change"
                   onClick={() => change(local.slice(0, start) + left + local.slice(start + right.length))}

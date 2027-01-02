@@ -56,6 +56,7 @@ export default function FolderCompare({
   const [selected, select] = useState(new Map<string, Change>());
   const [plan, review] = useState<Plan[]>();
   const [confirmed, confirm] = useState(false);
+  const [options, setOptions] = useState(false);
   const [contents, check] = useState(false);
   const [ignore, exclude] = useState("");
   const [links, showLinks] = useState(true);
@@ -228,7 +229,7 @@ export default function FolderCompare({
       </label>
       <span className="spacer" />
       <button
-        title="Copy filtered to left"
+        title="Copy filtered to left" aria-label="Copy filtered to left"
         disabled={!!busy || !visible.some((row) => allowed(row, "left"))}
         onClick={() => choose(visible, "left")}
       >
@@ -236,7 +237,7 @@ export default function FolderCompare({
         <span>Copy filtered</span>
       </button>
       <button
-        title="Copy filtered to right"
+        title="Copy filtered to right" aria-label="Copy filtered to right"
         disabled={!!busy || !visible.some((row) => allowed(row, "right"))}
         onClick={() => choose(visible, "right")}
       >
@@ -281,42 +282,51 @@ export default function FolderCompare({
       {!plan ? (
         <>
           <fieldset disabled={!!busy} className="fs-bar cmp-strip">
-            <input
-              className="spacer"
-              placeholder="Ignore globs, e.g. .git, *.tmp"
-              aria-label="Ignore patterns"
-              value={ignore}
-              onChange={(e) => {
-                exclude(e.target.value);
-                reset();
-              }}
-            />
-            <label>
-              <input
-                type="checkbox"
-                checked={contents}
-                onChange={(e) => {
-                  check(e.target.checked);
-                  reset();
-                }}
-              />
-              Compare contents
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={links}
-                onChange={(e) => {
-                  showLinks(e.target.checked);
-                  reset();
-                }}
-              />
-              Show skipped links
-            </label>
+            <button aria-expanded={options} onClick={() => setOptions(!options)}>
+              {options ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Scan options
+            </button>
+            <small className="spacer">
+              {contents ? "Compare contents" : "Size and modified date"}
+              {ignore.trim() && " · Exclusions on"}{!links && " · Skipped links hidden"}
+            </small>
             <button className="cmp-scan" onClick={() => run("Scan")}>
               <RefreshCw size={14} />
               Scan folders
             </button>
+            {options && <div className="fs-bar scan-options">
+              <input
+                className="spacer"
+                placeholder="Ignore globs, e.g. .git, *.tmp"
+                aria-label="Ignore patterns"
+                value={ignore}
+                onChange={(e) => {
+                  exclude(e.target.value);
+                  reset();
+                }}
+              />
+              <label>
+                <input
+                  type="checkbox"
+                  checked={contents}
+                  onChange={(e) => {
+                    check(e.target.checked);
+                    reset();
+                  }}
+                />
+                Compare contents
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={links}
+                  onChange={(e) => {
+                    showLinks(e.target.checked);
+                    reset();
+                  }}
+                />
+                Show skipped links
+              </label>
+            </div>}
           </fieldset>
           {scanned && (
             <>
@@ -487,33 +497,35 @@ export default function FolderCompare({
               </tbody>
             </table>
           </div>
-          {!!deletes && (
-            <label className="danger cmp-strip">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                disabled={!!busy}
-                onChange={() => confirm(!confirmed)}
-              />
-              Permanently delete {deletes} selected {deletes === 1 ? "item" : "items"}. Only empty folders can
-              be deleted.
-            </label>
-          )}
-          <div className="cmp-bottom">
-            <button disabled={!!busy} onClick={() => review(undefined)}>
-              Back
-            </button>
-            <small className="spacer">
-              Changes take effect in order. Completed actions cannot be undone.
-            </small>
-            <button
-              className="primary"
-              disabled={!!busy || (!!deletes && !confirmed)}
-              onClick={() => run("Apply")}
-            >
-              Apply plan
-            </button>
-          </div>
+          <footer className="sync-actions">
+            {!!deletes && (
+              <label className="danger cmp-strip">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  disabled={!!busy}
+                  onChange={() => confirm(!confirmed)}
+                />
+                Permanently delete {deletes} selected {deletes === 1 ? "item" : "items"}. Only empty folders can
+                be deleted.
+              </label>
+            )}
+            <div className="cmp-bottom">
+              <button disabled={!!busy} onClick={() => review(undefined)}>
+                Back
+              </button>
+              <small className="spacer">
+                Changes take effect in order. Completed actions cannot be undone.
+              </small>
+              <button
+                className="primary"
+                disabled={!!busy || (!!deletes && !confirmed)}
+                onClick={() => run("Apply")}
+              >
+                Apply plan
+              </button>
+            </div>
+          </footer>
         </>
       )}
     </Sheet>

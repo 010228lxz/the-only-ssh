@@ -65,21 +65,21 @@
 .library-view .library-prompt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--text-2); }
 .library-prompt .btn-ghost { min-height: var(--tool-height); }
 @media (max-height: 780px) {
-  .sidebar-stack:has(.side-content) .library-nav h3 {
+  .sidebar .sidebar-stack .library-nav h3 {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
-  .sidebar-stack:has(.side-content) .library-nav { padding-bottom: 8px; gap: 6px; }
-  .sidebar-stack:has(.side-content) .sidebar-search { height: 38px; min-height: 38px; margin-bottom: 8px; }
-  .sidebar-stack:has(.side-content) .sidebar-tabs [role=radio] { height: 32px; font-size: 14px; }
-  .sidebar-stack:has(.side-content) .sidebar-tabs { gap: 0; padding-block: 3px; }
+  .sidebar .sidebar-stack .library-nav { padding-bottom: 8px; gap: 6px; }
+  .sidebar .sidebar-stack .sidebar-search { height: 38px; min-height: 38px; margin-bottom: 8px; }
+  .sidebar .sidebar-stack .sidebar-tabs [role=radio] { height: 32px; font-size: 14px; }
+  .sidebar .sidebar-stack .sidebar-tabs { gap: 0; padding-block: 3px; }
   .sidebar-stack .side-panel-body { padding-top: 4px; gap: 8px; }
   .sidebar-stack .sp-cpu-trend .spark { height: 22px; }
   .sidebar-stack .side-panel-head { padding-block: 3px; }
 }
 @media (min-height: 781px) and (max-height: 880px) {
-  .sidebar-stack:has(.side-content) .sidebar-tabs [role=radio] { height: 36px; }
-  .sidebar-stack:has(.side-content) .sidebar-search { min-height: 40px; margin-bottom: 10px; }
-  .sidebar-stack:has(.side-content) .library-nav { padding-bottom: 8px; }
+  .sidebar .sidebar-stack .sidebar-tabs [role=radio] { height: 36px; }
+  .sidebar .sidebar-stack .sidebar-search { min-height: 40px; margin-bottom: 10px; }
+  .sidebar .sidebar-stack .library-nav { padding-bottom: 8px; }
   .sidebar-stack .side-panel-body { padding-top: 6px; gap: 10px; }
 }
 @media (max-height: 780px) {

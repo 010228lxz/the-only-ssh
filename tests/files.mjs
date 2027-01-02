@@ -17,9 +17,24 @@ export async function files(page) {
   }));
   assert.equal(bar.height, 60);
   for (const y of bar.centers) assert.equal(y, bar.height / 2);
+  await title("Show folder tree").click();
+  const grip = page.locator(".ft-grip");
+  const divider = grip.locator(".ft-grip-line");
+  const resting = await divider.boundingBox();
+  assert.equal(resting.width, 1);
+  assert.equal(await grip.evaluate(el => getComputedStyle(el.previousElementSibling).borderRightWidth), "0px");
+  await grip.hover();
+  assert.deepEqual(await divider.boundingBox(), resting);
+  await title("Hide folder tree").click();
   await app.click();
   await press("Space");
   await page.locator(".hljs-keyword").first().waitFor();
+  await button("Edit").focus();
+  await press("ArrowRight");
+  await title("Open in external editor").and(page.locator(":focus")).waitFor();
+  await button("Previous file").focus();
+  await press("ArrowRight");
+  await button("Next file").and(page.locator(":focus")).waitFor();
   // A rotation can briefly leave the path missing. Keep the last good text
   // visible, label it stale and resume without a manual reload.
   await page.evaluate(() => {
@@ -42,7 +57,10 @@ export async function files(page) {
   await button("Stop Tail").click();
   await button("Edit").click();
   const editor = page.getByLabel("Edit remote file");
+  assert(await button("Save").isDisabled());
   await editor.fill("print('draft')");
+  assert(await button("Save").isEnabled());
+  assert(await title("Open in external editor").isDisabled());
   await title("Hide SFTP").click();
   assert.equal(await page.locator(".files-region").evaluate((el) => el.clientHeight), 0);
   await press("Meta+Shift+j");
@@ -55,6 +73,24 @@ export async function files(page) {
   await title("Path options").click();
   await menuItem("Bookmark Folder").click();
   await page.locator(".folder-side").getByText("/srv/atlas", { exact: true }).waitFor();
+  const folders = page.getByRole("navigation", { name: "Folders" });
+  const folder = name => folders.getByRole("button", { name, exact: true });
+  await folder("atlas").waitFor();
+  assert.equal(await folder("atlas").getAttribute("aria-current"), "location");
+  await folder("atlas").press("ArrowLeft");
+  await folder("Expand atlas").waitFor();
+  assert.equal(await folder("assets").count(), 0);
+  await folder("atlas").press("ArrowRight");
+  await folder("assets").waitFor();
+  await folder("atlas").press("ArrowDown");
+  assert(await folder("assets").evaluate(el => el === document.activeElement));
+  await press("ArrowLeft");
+  assert(await folder("atlas").evaluate(el => el === document.activeElement));
+  const bookmarks = page.getByRole("navigation", { name: "Bookmarks" });
+  await bookmarks.getByRole("button", { name: "Bookmarks" }).click();
+  assert.equal(await bookmarks.getByRole("button", { name: "Home" }).count(), 0);
+  await bookmarks.getByRole("button", { name: "Bookmarks" }).click();
+  await bookmarks.getByRole("button", { name: "/srv/atlas" }).waitFor();
   await page.locator(".tb-tab").first().click();
   await page.locator(".shell-only").waitFor();
   await page.locator(".tb-tab").nth(1).click();
@@ -235,7 +271,7 @@ export async function files(page) {
   await title("Toggle sidebar").click();
   await size(".side-drawer", "clientWidth", 0);
   await title("Toggle sidebar").click();
-  await size(".side-drawer", "clientWidth", 272);
+  await size(".side-drawer", "clientWidth", 200);
   await title("Path options").press("Enter");
   await menuItem("Go to Folder…").waitFor();
   await fileMenu.locator(":scope > canvas").waitFor({ state: "attached" });

@@ -96,7 +96,7 @@ function problem(id: Shortcut, bindings: Bindings) {
   const key = bindings[id];
   if (!validKey(id, key)) return "Use a modifier with a key, or a function key.";
   const { scope } = shortcuts[id];
-  if (mac && ["Meta+Q", "Meta+W", "Meta+H", "Meta+M", "Meta+Alt+H", "Meta+Ctrl+F",
+  if (mac && ["Meta+,", "Meta+Q", "Meta+W", "Meta+H", "Meta+M", "Meta+Alt+H", "Meta+Ctrl+F",
     "Meta+X", "Meta+Z", "Meta+Shift+Z"].includes(key)) {
     return "This shortcut is already in use by the macOS menu.";
   }
@@ -115,7 +115,8 @@ function readBindings() {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
     const bindings = { ...defaults };
     for (const id of actions) {
-      if (typeof saved?.[id] === "string") bindings[id] = saved[id];
+      // Keep unrelated custom bindings when upgrading to the native Settings shortcut.
+      if (typeof saved?.[id] === "string") bindings[id] = mac && saved[id] === "Meta+," ? "" : saved[id];
     }
     if (!actions.some(id => problem(id, bindings))) return bindings;
   } catch { /* Ignore malformed or inaccessible local preferences. */ }

@@ -40,9 +40,18 @@ export async function terminalClipboard(page) {
   await page.keyboard.press(modifier + "c");
   assert.equal((await copies()).length, 3);
   await page.keyboard.press(modifier + "f");
+  const find = page.getByRole("search", { name: "Find in terminal" });
+  const next = find.getByRole("button", { name: "Next match" });
+  assert(await next.isDisabled());
+  const initial = await find.boundingBox();
   await page.getByPlaceholder("Find in terminal").fill("localhost");
   await page.locator(".term-find [role=status]").getByText("1 of 1").waitFor();
+  assert(await next.isEnabled());
+  assert.deepEqual(await find.boundingBox(), initial);
+  await next.click();
+  await find.getByRole("button", { name: "Previous match" }).click();
   await page.keyboard.press("Escape");
+  await find.waitFor({ state: "hidden" });
   await terminal.click();
   assert.equal((await copies()).length, 3);
 

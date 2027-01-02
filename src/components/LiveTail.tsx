@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { highlighted, useMatches, useOutputRules } from "../outputRules";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDownToLine, Pause, Play } from "lucide-react";
 import type { FileEntry } from "../types";
 import { stream } from "../streams";
@@ -71,6 +72,7 @@ export default function LiveTail({sid,files,shown,stop,fallback}: {
   const [issues,setIssues] = useState<Record<string,string>>({});
   const [rows,setRows] = useState<Row[]>([]);
   const [follow,setFollow] = useState(true);
+  const [filters, setFilters] = useState(false);
   const [include,setInclude] = useState("");
   const [exclude,setExclude] = useState("");
   const [detail,setDetail] = useState<Row>();
@@ -80,6 +82,9 @@ export default function LiveTail({sid,files,shown,stop,fallback}: {
   const pause = useRef(false);
   const latest = useRef<Row[]>([]);
   const {visible,error} = useFiltered(rows,include,exclude);
+  const rules = useOutputRules(sid);
+  const lines = useMemo(() => visible.slice(offset, offset + count).map(r => r.text), [visible, offset, count]);
+  const hits = useMatches(rules, lines, useStore.getState().showToast);
   const paths = JSON.stringify(files.map(f=>f.path));
   useEffect(() => {
     if (!shown || !connected) return;
@@ -144,10 +149,15 @@ export default function LiveTail({sid,files,shown,stop,fallback}: {
         setPaused(!paused);
       }}>{paused ? <Play size={14}/> : <Pause size={14}/>} {paused && unseen > 0 && "+"+unseen}</AppButton>
       <AppButton className="btn-mini" title="Follow output" aria-pressed={follow} onClick={()=>setFollow(!follow)}><ArrowDownToLine size={14}/></AppButton>
-      <input aria-label="Include regex" placeholder="Include regex" value={include} onChange={e=>setInclude(e.target.value)}/>
-      <input aria-label="Exclude regex" placeholder="Exclude regex" value={exclude} onChange={e=>setExclude(e.target.value)}/>
+      <AppButton quiet className="btn-mini" aria-expanded={filters} onClick={() => setFilters(!filters)}>
+        Filters{include || exclude ? " · " + [include, exclude].filter(Boolean).length : ""} {filters ? "⌃" : "⌄"}
+      </AppButton>
       <label title="Use non-interactive sudo"><input type="checkbox" checked={sudo} onChange={e=>setSudo(e.target.checked)}/> sudo</label>
     </div>
+    {filters && <div className="tail-tools tail-filters">
+      <input aria-label="Include regex" placeholder="Include regex" value={include} onChange={e=>setInclude(e.target.value)}/>
+      <input aria-label="Exclude regex" placeholder="Exclude regex" value={exclude} onChange={e=>setExclude(e.target.value)}/>
+    </div>}
     {(issue || error) && <div className="inspect-error" role="alert">{error || issue}
       {issue && <AppButton className="btn-mini" onClick={()=>setRetry(n=>n+1)}>Retry</AppButton>}</div>}
     <div ref={output} className="tail-output" onScroll={e=>{
@@ -156,9 +166,9 @@ export default function LiveTail({sid,files,shown,stop,fallback}: {
       if (el.scrollHeight-el.clientHeight-el.scrollTop > 4) setFollow(false);
     }}>
       <div style={{height:visible.length*height,paddingTop:offset*height}}>
-        {visible.slice(offset,offset+count).map(row=><div key={row.id} className="tail-line" data-level={level(row.text)}
+        {visible.slice(offset,offset+count).map((row,i)=><div key={row.id} className="tail-line" data-level={level(row.text)}
           title="Click for local time and formatted JSON" onClick={()=>{ if (!window.getSelection()?.toString()) setDetail(detail===row ? undefined : row); }}>
-          {files.length>1 && <b>{row.source} │ </b>}{row.text}
+          {files.length>1 && <b>{row.source} │ </b>}{highlighted(row.text, rules, hits[i])}
         </div>)}
       </div>
     </div>

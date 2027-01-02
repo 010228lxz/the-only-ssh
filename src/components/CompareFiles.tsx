@@ -149,25 +149,27 @@ export default function CompareFiles({
         </span>
       </div>
       <span className="spacer" />
-      <label>
-        <input
-          type="checkbox"
-          checked={ignore}
-          onChange={(e) => {
-            toggle(e.target.checked);
-            jump(0);
-          }}
-        />
-        Ignore whitespace
-      </label>
-      <button
-        aria-pressed={collapse}
-        title="Collapse unchanged lines"
-        disabled={editing || !total}
-        onClick={() => fold(!collapse)}
-      >
-        <FoldVertical size={16} />
-      </button>
+      <div className="cmp-display" role="group" aria-label="View options">
+        <label>
+          <input
+            type="checkbox"
+            checked={ignore}
+            onChange={(e) => {
+              toggle(e.target.checked);
+              jump(0);
+            }}
+          />
+          Ignore whitespace
+        </label>
+        <button
+          aria-pressed={collapse}
+          title="Collapse unchanged lines"
+          disabled={editing || !total}
+          onClick={() => fold(!collapse)}
+        >
+          <FoldVertical size={16} />
+        </button>
+      </div>
       <button
         title="Undo last merge"
         disabled={!undo || saving !== undefined}

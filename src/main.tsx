@@ -1,3 +1,4 @@
+import { trackHighlightTabs } from "./outputRules";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./glass-ui.css";
@@ -19,6 +20,7 @@ import "./welcome.css";
 import "./compact.css";
 
 initTheme();
+if (!isDetached) trackHighlightTabs();
 const notifications = document.createElement("div");
 notifications.className = "glass-ui";
 document.body.append(notifications);

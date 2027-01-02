@@ -87,7 +87,12 @@ export function provider(source: Source) {
 
 export function label(source: Source) {
   if (source === null) return "Local";
-  return useStore.getState().sessions.find((s) => s.id === source)?.title ?? "Disconnected";
+  const { sessions, hosts } = useStore.getState();
+  const session = sessions.find(s => s.id === source);
+  if (!session) return "Disconnected";
+  const production = (session.temporary ?? hosts.find(h => h.id === session.hostId))?.production;
+  const duplicate = sessions.some(s => s.id !== source && s.connected && s.title === session.title);
+  return (production ? "PROD · " : "") + session.title + (duplicate ? " · " + source.slice(0, 6) : "");
 }
 
 export function available(source: Source, move: boolean) {

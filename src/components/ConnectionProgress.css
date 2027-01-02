@@ -26,13 +26,9 @@
 /* Once the track retracts, center the remaining label and spinner together. */
 @media (prefers-reduced-motion: no-preference) {
   .progress-slide [data-glass-value] { transition: translate 360ms var(--spring); }
-  .connecting[data-returning] { animation: dismiss-progress 220ms 380ms ease-in both; }
-  .connecting[data-returning] .connection-progress { animation: return-to-row 220ms 380ms ease-in both; }
+  .connecting[data-dismissing] { animation: dismiss-progress 220ms 380ms ease-in both; }
 }
 @keyframes dismiss-progress { to { opacity: 0; } }
-@keyframes return-to-row {
-  to { transform: translate(calc(var(--launch-x) - 50vw), calc(var(--launch-y) - 50vh)) scale(.18); }
-}
 .progress-slide [data-state=pending], .progress-slide [data-state=success] { translate: -21px 0; }
 .connection-progress > button {
   min-height: 36px;

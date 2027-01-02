@@ -1,7 +1,7 @@
 import { AppButton } from "./AppButton";
 import { useDesktopMenu } from "./useDesktopMenu";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CodeXml, File, FolderOpen, Maximize2, Minimize2, MousePointer2, X, ExternalLink } from "lucide-react";
+import { Activity, Check, ChevronDown, ChevronLeft, ChevronRight, Pencil, Square, CodeXml, File, FolderOpen, Maximize2, Minimize2, MousePointer2, X } from "lucide-react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
 import { fileAction, localFiles, type ReadResult, type Stage } from "../fileTools";
@@ -13,6 +13,7 @@ import {
   GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuSeparator,
   GlassDropdownMenuTrigger,
 } from "./liquid-glass/glass-dropdown-menu";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
 import Permissions from "./Permissions";
 import LiveTail from "./LiveTail";
 import SourceView from "./SourceView";
@@ -281,35 +282,34 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
           {item.files && item.files.length > 1 && (tail || mode === "info") ? item.files.length + " items" : f.name}
         </strong>
         {editable && !external && !comparing && (
-          <>
-            <div className="glass-ui file-menu-control">
-              <GlassDropdownMenu over="center" open={menu} onOpenChange={setMenu}>
-                <GlassDropdownMenuTrigger className="file-menu-trigger" title="Open in external editor"
-                  aria-label="Open in external editor" disabled={locked}>
-                  <ExternalLink />
+          <div className="glass-ui file-menu-control">
+            <GlassDropdownMenu over="center" open={menu} onOpenChange={setMenu}>
+              <GlassButtonGroup size="sm" aria-label="File editing" data-unsaved={edit && dirty || undefined}>
+                <GlassButtonGroupItem className="preview-edit" disabled={saving || (edit && !dirty)}
+                  onClick={() => edit ? void save() : setEdit(true)}>
+                  {edit ? <Check /> : <Pencil />} {saving ? "Saving…" : edit ? "Save" : "Edit"}
+                </GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassDropdownMenuTrigger asChild>
+                  <GlassButtonGroupItem title="Open in external editor" aria-label="Open in external editor" disabled={locked}>
+                    <ChevronDown />
+                  </GlassButtonGroupItem>
                 </GlassDropdownMenuTrigger>
-                <GlassDropdownMenuContent className="file-menu editor-menu" aria-label="Open in external editor">
-                  <GlassDropdownMenuItem onSelect={() => void startExternal("vscode")}>
-                    <CodeXml /> Visual Studio Code
-                  </GlassDropdownMenuItem>
-                  <GlassDropdownMenuItem onSelect={() => void startExternal("cursor")}>
-                    <MousePointer2 /> Cursor
-                  </GlassDropdownMenuItem>
-                  <GlassDropdownMenuSeparator />
-                  <GlassDropdownMenuItem onSelect={() => void startExternal("choose")}>
-                    <FolderOpen /> Choose Editor…
-                  </GlassDropdownMenuItem>
-                </GlassDropdownMenuContent>
-              </GlassDropdownMenu>
-            </div>
-            <AppButton
-              className="btn-mini"
-              disabled={saving || (edit && !dirty)}
-              onClick={() => (edit ? void save() : setEdit(true))}
-            >
-              {edit ? "Save" : "Edit"}
-            </AppButton>
-          </>
+              </GlassButtonGroup>
+              <GlassDropdownMenuContent className="file-menu editor-menu" aria-label="Open in external editor">
+                <GlassDropdownMenuItem onSelect={() => void startExternal("vscode")}>
+                  <CodeXml /> Visual Studio Code
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuItem onSelect={() => void startExternal("cursor")}>
+                  <MousePointer2 /> Cursor
+                </GlassDropdownMenuItem>
+                <GlassDropdownMenuSeparator />
+                <GlassDropdownMenuItem onSelect={() => void startExternal("choose")}>
+                  <FolderOpen /> Choose Editor…
+                </GlassDropdownMenuItem>
+              </GlassDropdownMenuContent>
+            </GlassDropdownMenu>
+          </div>
         )}
         {external && (
           <AppButton className="btn-mini" onClick={() => void discard(() => {
@@ -320,12 +320,14 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
             Stop Syncing
           </AppButton>
         )}
-        {!comparing && <AppButton className="icon-btn" title={expanded ? "Restore preview" : "Expand preview"} onClick={expand}>
-          {expanded ? <Minimize2 /> : <Maximize2 />}
-        </AppButton>}
-        <AppButton className="icon-btn" title="Close preview" onClick={() => void discard(close)}>
-          <X />
-        </AppButton>
+        <div className="preview-window-actions">
+          {!comparing && <AppButton quiet className="icon-btn" title={expanded ? "Restore preview" : "Expand preview"} onClick={expand}>
+            {expanded ? <Minimize2 /> : <Maximize2 />}
+          </AppButton>}
+          <AppButton quiet className="icon-btn" title="Close preview" onClick={() => void discard(close)}>
+            <X />
+          </AppButton>
+        </div>
       </header>
       {local.failure && <div className="inspect-error" role="alert">{local.failure}</div>}
       {error && (
@@ -374,12 +376,17 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
           )}
           {!data && !error && <div className="files-hint">Loading…</div>}
           <footer>
-            <AppButton className="icon-btn" title="Previous file" disabled={locked} onClick={() => step(-1)}>
-              <ChevronLeft />
-            </AppButton>
-            <AppButton className="icon-btn" title="Next file" disabled={locked} onClick={() => step(1)}>
-              <ChevronRight />
-            </AppButton>
+            <div className="glass-ui preview-navigation">
+              <GlassButtonGroup size="sm" aria-label="File navigation">
+                <GlassButtonGroupItem title="Previous file" aria-label="Previous file" disabled={locked} onClick={() => step(-1)}>
+                  <ChevronLeft />
+                </GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassButtonGroupItem title="Next file" aria-label="Next file" disabled={locked} onClick={() => step(1)}>
+                  <ChevronRight />
+                </GlassButtonGroupItem>
+              </GlassButtonGroup>
+            </div>
             <span>
               {local.enabled && !local.failure
                 ? "Saved locally"
@@ -397,7 +404,8 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
               <AppButton className="btn-mini" disabled={saving} onClick={close}>Keep &amp; Close</AppButton>}
             {(tail || data?.content !== undefined) && !locked && (
               <AppButton
-                className="btn-mini"
+                quiet
+                className="btn-mini preview-tail"
                 onClick={() => {
                   setEdit(false);
                   setData(undefined);
@@ -406,7 +414,7 @@ export default function Inspector({ sid, scope, item, ask, visible, close, step,
                   setTail(!tail);
                 }}
               >
-                {tail ? "Stop Tail" : "Live Tail"}
+                {tail ? <Square size={13} /> : <Activity size={15} />} {tail ? "Stop Tail" : "Live Tail"}
               </AppButton>
             )}
           </footer>

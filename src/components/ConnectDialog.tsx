@@ -4,7 +4,7 @@ import { ConfigImport } from "./ConfigImport";
 import { ManagedKeyPicker } from "./KeyManager";
 import { revealConnection } from "./connectionSweep";
 import { AppButton } from "./AppButton";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "../store";
 import { ChevronRight, Eye, EyeOff, FolderOpen, KeyRound, LockKeyhole, Pencil, Server, SlidersHorizontal, X } from "lucide-react";
@@ -81,7 +81,7 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
     return () => { active = false; };
   }, [dialog]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setSaveQuick(false);
     setStyle(useStyles.getState()["host:" + dialog?.host?.id] ?? {});
     if (dialog?.host) {
@@ -360,14 +360,20 @@ export default function ConnectDialog({covered}:{covered:boolean}) {
               </div> : <>
               <div className="connection-credentials" data-key={keyAuth}>
                 {keyAuth && <div className="field">
-                  <label htmlFor="key-path">Private key</label>
+                  <div className="private-key-heading">
+                    <label htmlFor="key-path">Private key</label>
+                    <ManagedKeyPicker choose={path => {
+                      setInvalid(undefined);
+                      set("key_path", path);
+                      setPassword("");
+                    }} />
+                  </div>
                   <div className="key-row">
                     <input {...validation("key-path")} value={form.key_path ?? ""} autoComplete="off" spellCheck={false}
                       placeholder="Path to a private key file" onChange={e => set("key_path", e.target.value)} />
                     <AppButton className="icon-btn" title="Choose private key" onClick={pickKey}><FolderOpen size={18} /></AppButton>
                   </div>
                   {hint("key-path")}
-                  <ManagedKeyPicker choose={path=>{setInvalid(undefined);set("key_path",path);setPassword("");}}/>
                 </div>}
                 {credential}
               </div>

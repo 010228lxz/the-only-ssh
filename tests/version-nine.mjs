@@ -48,10 +48,12 @@ export async function versionNine(page,preview) {
   }
   await tile.waitFor({state:"detached"});
   const divider = page.locator(".side-resizer");
+  assert.equal(await page.locator(".side-drawer").evaluate(el => el.clientWidth), 200);
+  assert.equal(await page.locator(".sidebar-search").innerText(), "Search");
   await divider.hover();
   const box = await divider.boundingBox();
   await page.mouse.down();
-  await page.mouse.move(box.x + 192, box.y + 80, {steps:4});
+  await page.mouse.move(box.x + 270, box.y + 80, {steps:4});
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector(".side-drawer").clientWidth === 440);
   await radio("All").click();
@@ -60,7 +62,7 @@ export async function versionNine(page,preview) {
   await unfavorite();
   await tile.waitFor({state:"detached"});
   await divider.dblclick();
-  await page.waitForFunction(() => document.querySelector(".side-drawer").clientWidth === 272);
+  await page.waitForFunction(() => document.querySelector(".side-drawer").clientWidth === 200);
   await page.keyboard.press("Escape");
   await button("Import SSH Config").click();
   await page.getByRole("checkbox",{name:"Production",exact:true}).check();

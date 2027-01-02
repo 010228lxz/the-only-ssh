@@ -1,3 +1,4 @@
+import { useHighlights } from "./highlights";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -15,6 +16,7 @@ const label = getCurrentWindow().label;
 export const isDetached = label.startsWith("terminal-");
 type Seed = { id: string; content: string; cols: number; rows: number };
 type Preferences = {
+  highlights: ReturnType<typeof useHighlights.getState>;
   appearance: ReturnType<typeof useAppearance.getState>;
   shortcuts: ReturnType<typeof useShortcutsStore.getState>;
 };
@@ -88,7 +90,7 @@ export function receiveOutput(payload: TermDataPayload) {
 }
 
 function preferences(): Preferences {
-  return { appearance: useAppearance.getState(), shortcuts: useShortcutsStore.getState() };
+  return { highlights: useHighlights.getState(), appearance: useAppearance.getState(), shortcuts: useShortcutsStore.getState() };
 }
 
 function release(name: string, close: boolean, focus = false) {
@@ -262,10 +264,12 @@ export function watchDetached() {
   }
   const appearance = useAppearance.subscribe(update);
   const keys = useShortcutsStore.subscribe(update);
+  const highlights = useHighlights.subscribe(update);
   return () => {
     stop();
     appearance();
     keys();
+    highlights();
     void listener.then(fn => fn());
     for (const name of windows.keys()) release(name, true);
   };
@@ -298,6 +302,7 @@ export function startDetached() {
       return;
     }
     applyWindowAppearance(msg.preferences.appearance);
+    if (msg.preferences.highlights) useHighlights.setState(msg.preferences.highlights, true);
     useShortcutsStore.setState(msg.preferences.shortcuts, true);
     if (msg.type === "init") {
       for (const seed of msg.seeds) initialScreen.set(seed.id, seed);

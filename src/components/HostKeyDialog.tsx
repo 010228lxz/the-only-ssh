@@ -25,10 +25,21 @@ export default function HostKeyDialog() {
   useEffect(() => {
     if (!hostKey) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") cancelHostKey();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelHostKey();
+      }
+      if (e.key === "Tab") {
+        const buttons = document.querySelectorAll<HTMLButtonElement>(".hostkey-modal button");
+        if (!buttons.length) return;
+        e.preventDefault();
+        const index = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
+        buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [hostKey, cancelHostKey]);
 
   if (!hostKey) return null;
@@ -36,10 +47,11 @@ export default function HostKeyDialog() {
 
   return createPortal(
     <div className="modal-mask">
-      <div className={`modal hostkey-modal ${changed ? "danger" : ""}`}>
-        <div className="modal-title">{changed ? "Host key changed" : "Trust this host?"}</div>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="hostkey-title" aria-describedby="hostkey-description"
+        className={`modal hostkey-modal ${changed ? "danger" : ""}`}>
+        <div id="hostkey-title" className="modal-title">{changed ? "Host key changed" : "Trust this host?"}</div>
         {hostKey.options.acceptFor && hostKey.options.acceptFor !== hostKey.hostId && <b>Jump host · {hostKey.hostName}</b>}
-        <div className="modal-sub">
+        <div id="hostkey-description" className="modal-sub">
           {changed ? (
             <>
               The host key of <b>{hostKey.address}</b> is different from the one saved earlier. This happens after a

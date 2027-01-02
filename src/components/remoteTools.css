@@ -53,3 +53,14 @@
 .tail-status[data-stream=live] > span:first-child { color: var(--accent); }
 .tail-status[data-stream=paused] > span:first-child { color: light-dark(#974409, #ffc183); }
 .tail-status[data-stream=issue] > span:first-child { color: var(--red); }
+
+.remote-query .btn-mini, .tail-tools .btn-mini { min-height: 28px; white-space: nowrap; }
+.remote-query .btn-mini[aria-expanded=true], .tail-tools button[aria-expanded=true] {
+  color: var(--accent); background: var(--accent-soft);
+}
+.tail-tools.tail-filters { padding-top: 0; }
+.perm-details { border-top: 1px solid var(--line); padding-top: 6px; }
+.perm-details summary { cursor: pointer; font-size: 13px; font-weight: 550; padding-block: 6px; }
+.perm-details summary small { margin-left: 6px; font-size: 12px; font-weight: 400; }
+.perm-details[open] summary { margin-bottom: 6px; }
+.perm-details .perm-id + .perm-id { margin-top: 8px; }

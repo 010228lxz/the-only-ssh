@@ -1,6 +1,6 @@
 # The Only SSH
 
-[Website and demo](https://010228lxz.github.io/the-only-ssh/) · [Public beta](docs/release-0.9.6.md) · [Changelog](https://010228lxz.github.io/the-only-ssh/changelog.html) · [Privacy](https://010228lxz.github.io/the-only-ssh/privacy.html) · [Feedback](https://github.com/010228lxz/the-only-ssh/issues/new)
+[Website and demo](https://010228lxz.github.io/the-only-ssh/) · [Public beta](docs/release-0.9.7.md) · [Changelog](https://010228lxz.github.io/the-only-ssh/changelog.html) · [Privacy](https://010228lxz.github.io/the-only-ssh/privacy.html) · [Feedback](https://github.com/010228lxz/the-only-ssh/issues/new)
 
 **The Only SSH** is an improved fork of [LinuxSSH](https://github.com/majorOUC/LinuxSSH), originally created by [wangmengzhe (majorOUC)](https://github.com/majorOUC) and released under the [MIT License](LICENSE).
 
@@ -77,6 +77,10 @@ If the server is unreachable, check the step and error in the connection sheet. 
 
 ## Organize your terminals
 
+On macOS, press **⌘,** to open Settings. Use **File** to start a connection or local terminal and **View** to split a terminal or open SFTP.
+
+Press **Ctrl+Tab** or **Ctrl+Shift+Tab** to switch sessions and focus the tab strip. Use **←** and **→** to browse tabs, then **Return** or **Space** to select one. Press **Esc** to return to the active terminal or file list. The active terminal exposes its output to screen readers while background terminals stay quiet.
+
 The tables in this guide show the default shortcuts. You can change them in **Settings → Shortcuts**.
 
 | Action | macOS | Windows |
@@ -145,6 +149,16 @@ The font controls apply immediately to all terminals. Choose 9–40 px, or reset
 | Search command history | ⇧⌘R | Ctrl+Shift+R |
 
 In [**Settings → Shortcuts**](docs/assets/keybindings.png), search by action or key combination. Select a binding and press the new keys, Backspace to clear it, or Escape to cancel. If another action uses those keys in the same context, the warning identifies it. Use the reset arrow beside one action or **Reset all** for every shortcut.
+
+### Highlight terminal output and logs
+
+Open **Settings → Highlights** and choose a preset or **New rule**. Try the Errors preset with `ERROR request failed` in **Test text**. Choose a foreground or background color, bold or underline, then click **Add rule**. Use **Save rule** after editing. The preview uses the current terminal colors and shows the rule you’re editing. Highlighting starts off.
+
+- Rules apply to the terminal, Live Tail and the Docker and Services log viewers. Choose **Global**, a saved host or an open tab including its split panes. A tab rule follows its anchor pane if you rearrange splits and expires when the tab closes.
+- Use a JavaScript regular expression without surrounding slashes. Matches are global within each line. **Ignore case** and **Unicode** enable the `i` and `u` flags. Empty matches are ignored. Move a rule up to give it priority where matches overlap.
+- **Export JSON** saves global and host rules. **Import JSON** appends validated rules from a file up to 64 KiB. Host rules reference local profile IDs. Choose a new scope after importing if the host is unavailable. Tab rules and test text are temporary.
+- Highlighting changes only the displayed text style. It leaves copied text and terminal control sequences intact and skips the alternate screen used by many full-screen applications. It operates on the visible portion of wrapped lines.
+- Use up to 32 rules with patterns of at most 256 characters. Lines over 4,096 characters are skipped. A worker limits matches per line and pauses slow patterns with a warning. Simplify the expression and save the rule to retry.
 
 ## Work in a session
 
@@ -255,7 +269,9 @@ Shift-click selects a range. Command-click on macOS or Ctrl-click on Windows tog
 
 Choose **Dual pane** in the SFTP toolbar, either in the dock or in a tab. The left side starts at your local home folder and the right side starts at the open server folder. Each source menu offers **Local** and connected SSH sessions. Choose a server on at least one side.
 
-Double-click a folder or enter its absolute path. Each pane has its own selection and hidden-file setting. **Follow Shell** tracks the chosen session’s OSC 7 folder in that pane. In an SFTP tab, the sidebar tree and bookmarks navigate the focused server, or the opposite server when the local pane has focus.
+Double-click a folder or enter its absolute path. Use the **…** menu beside each path to show hidden files, choose a local folder or follow a remote shell. Each pane keeps its own selection and settings. **Follow Shell** tracks the chosen session’s OSC 7 folder in that pane. In an SFTP tab, the sidebar tree and bookmarks navigate the focused server, or the opposite server when the local pane has focus.
+
+Select files to reveal **Copy** and **Move** in the bottom bar. Check the arrow, host and destination folder before transferring. Select one item to see its properties button. Select a supported archive to browse it. The other pane keeps its selection when you switch sides.
 
 | With a file list focused | Action |
 | --- | --- |
@@ -263,11 +279,11 @@ Double-click a folder or enter its absolute path. Each pane has its own selectio
 | F5 or drag across | Copy the selection into the folder shown on the opposite side |
 | F6 | Review the destination and confirm the move |
 
-For copies, choose whether to overwrite or skip matching files when merging folders. Moves require unused destination names. Within one SSH session a move uses a server rename. Between sessions, regular files stream through this computer in chunks of up to 1 MiB without a local disk copy. Folder copies use private temporary storage, so leave space for the selected folders. Use **Transfers** for progress and cancellation.
+For copies, choose whether to overwrite or skip matching files when merging folders. Moves require unused destination names. Within one SSH session a move uses a server rename. Between sessions, regular files stream through this computer in chunks of up to 1 MiB without a local disk copy. Folder copies use private temporary storage, so leave space for the selected folders. Use **Transfers** for progress and cancellation. Successful transfers are grouped under **Completed**. Failed, skipped and cancelled transfers remain visible.
 
 Moves between filesystems compare the copies in 1 MiB chunks before removing originals. **Keep originals** stops verification. Failed, skipped or cancelled copies leave originals in place. Cleanup removes files individually and only removes empty folders. An interruption during cleanup can leave some originals alongside the copies. Avoid changing either folder while a move runs.
 
-Choose **Single pane** to return to the original browser and its editor.
+Click **Dual pane** at the top left to return to the single-pane browser and its editor.
 
 ### Compare files and folders
 
@@ -277,7 +293,7 @@ In **Dual pane**, select one regular file on each side and choose **Compare file
 - The center arrows copy a change toward the side they point to. **Undo last merge** reverses the latest copy before you edit or save that side. Choose **Edit both sides** to type at the current change, then **Show changes** to compare again.
 - Each side has its own Save button and revision check. A dot beside a file name means it has unsaved edits. Text editing is limited to UTF-8 files up to 1 MiB. Binary and larger files get a size and SHA-256 chunk comparison.
 
-Choose **Compare folders** to walk both pane roots. In the single-pane file menu, **Compare and Sync…** opens the same view with a local folder on the left. **Compare Local Folder…** remains available for a quick top-level check.
+Choose **Compare folders** to walk both pane roots. If **Compare files** is showing, open the arrow beside it and select **Compare folders**. Expand **Scan options** to adjust content checks, ignored paths and skipped links. In the single-pane file menu, **Compare and Sync…** opens the same view with a local folder on the left. **Compare Local Folder…** remains available for a quick top-level check.
 
 - Paths on the same row refer to corresponding items. A striped cell means the item is missing on that side. Click **Different** or double-click a paired file row to open the file comparison. Saving a file clears the old scan and its pending sync selections.
 - The initial scan compares type, size and modification time. Matching metadata can hide edits. Enable **Compare contents** and scan again to check equal-size files by SHA-256 chunks. This can take time on a slow connection.
@@ -301,18 +317,18 @@ Browsing limits include 512 MiB of input and expanded file data, 10,000 entries 
 ### Quick Look and editing
 
 - **Space** previews UTF-8 source and text including Markdown, JSON, YAML and configuration files. It also displays PNG, JPEG, GIF and WebP images up to 4 MiB. Download other binary documents to view them locally. Drag the preview’s left edge to resize it or use the expand button to fill the file area.
-- **Live Tail** follows the last 200 lines and new output with `tail -F`. Select up to four files in the same directory and choose **Live Tail** to see them together. Pause to read while the buffer continues collecting lines. Use the include and exclude regex filters, or click a line for formatted JSON and local time when available. The buffer holds up to 50,000 lines or about four million characters. **sudo** uses non-interactive elevation and cannot prompt for a password.
+- **Live Tail** follows the last 200 lines and new output with `tail -F`. Select up to four files in the same directory and choose **Live Tail** to see them together. Pause to read while the buffer continues collecting lines. Open **Filters** for include and exclude regular expressions, or click a line for formatted JSON and local time when available. The buffer holds up to 50,000 lines or about four million characters. **sudo** uses non-interactive elevation and cannot prompt for a password.
 - Hiding the pane stops the stream. Reopening or reconnecting reads a fresh tail, so busy logs can have gaps. If a single stream cannot start, the viewer falls back to an SFTP snapshot of the last 64 KiB every two seconds with backoff on errors. The footer identifies that mode. Large text files have a read-only preview. Editing is limited to complete UTF-8 files up to 1 MiB.
 - **Edit** opens the built-in editor. A dot marks unsaved changes. The Only SSH checks the remote revision and preserves the owner, group and permission bits when replacing a file. Replacement uses a temporary sibling and a backup rename, so the directory must be writable. A lost connection during replacement can leave a `.the-only-ssh-*.bak` file.
 - **Keep local draft** → **Enable recovery** saves that editor’s changes in plain text on this device. Avoid enabling this for secrets. Choose **Keep & Close** to resume later from **SFTP → Local drafts** on the same connection. You can read, copy or delete saved drafts offline in **Settings → Connections**, even after removing the host. Folder sync excludes drafts.
 - If the remote file changed, compare **Server now** with **Your draft** side by side. Select an arrow to copy a server change into the draft. Large differences may appear as a single block. **Reset merge** undoes the choices in this comparison. Choose **Edit merged draft**, review the result, then **Save** to check the revision again and upload.
 - The external editor button opens a temporary copy in **VS Code**, **Cursor** or a selected editor. Confirm **Open and Sync** to upload saved changes automatically. Wait for the save confirmation before stopping sync. Stopping removes the temporary copy. Only open files from trusted sources in an external editor.
-- **Get Info** synchronizes an octal mode with read, write, execute, setuid, setgid and sticky checkboxes. Pick an owner and group from the server’s account lists when available or enter numeric IDs. With several items selected, a mixed checkbox means permissions differ. Checkbox changes leave untouched bits alone. Entering an octal mode replaces all bits.
+- **Get Info** synchronizes an octal mode with read, write, execute, setuid, setgid and sticky checkboxes. Expand **Special permissions** to adjust the extra bits. Under **Ownership**, pick an owner and group from the server’s account lists when available or enter numeric IDs. With several items selected, a mixed checkbox means permissions differ. Checkbox changes leave untouched bits alone. Entering an octal mode replaces all bits.
 - For folders, choose files, folders or both under **Apply to**. Review the counts and sample paths before confirming. Recursive previews stop at 10,000 entries and skip symbolic links. Stopping a running change leaves completed updates in place. The server enforces permissions and the editor reports partial failures.
 
 ### Remote search
 
-Click the magnifying glass in SFTP or type **/** at the start of the command palette. Choose the current folder or a bookmark, then search by name or content. Use a filename fragment, glob or regular expression, with optional include and exclude globs and case matching. Select a result to reveal the item in SFTP. Content results include a line number and preview.
+Click the magnifying glass in SFTP or type **/** at the start of the command palette. Choose the current folder or a bookmark, then search by name or content. Use a filename fragment or glob. Open **Filters** for regular expressions, include and exclude globs, and case matching. Select a result to reveal the item in SFTP. Content results include a line number and preview.
 
 Search runs at reduced priority using `find` for names and `rg` or `grep` for content. It skips `.git`, stops at 1,000 results or 30 seconds, and can be stopped early. These features need remote shell access and compatible Unix tools. Search and Live Tail share a limit of four simultaneous channels per SSH session.
 
@@ -401,4 +417,6 @@ Maintainers can follow the [update signing guide](docs/signing.md) to configure 
 
 [MIT](LICENSE) · Copyright © 2026 wangmengzhe (majorOUC)
 
-The app uses [Liquid Glass](https://liquidglass.onemorethink.dev/docs/button) and UI SDK for the command palette, buttons, menus and Settings controls. The [component sources](src/components/liquid-glass) come directly from the Liquid Glass registries for Search, Button, Action Button, Tabs, Slider, Switch, Select, Button Group, Dropdown Menu and Menu. The connection card uses [Slide to Confirm](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) with a local `autoStart` option to run its spring on launch. Restore session and recent host rows are plain buttons. After a successful connection, [Sweep](https://liquidglass.onemorethink.dev/docs/sweep) expands from the selected row. Reduced motion skips the transition. The controls fall back to CSS when WebGL 2 is unavailable. [Third-party notices](public/liquid-glass-notices.txt) ship with the frontend.
+The SFTP sidebar and docked folder tree adapt React Bits BranchedMenu for nested remote folders, using Hugeicons. Arrow keys move between folders and expand or collapse branches. Enter opens the focused folder.
+
+The app uses [Liquid Glass](https://liquidglass.onemorethink.dev/docs/button) and UI SDK for the command palette, buttons, menus and Settings controls. The [component sources](src/components/liquid-glass) come directly from the Liquid Glass registries for Search, Button, Action Button, Tabs, Slider, Switch, Select, Button Group, Dropdown Menu and Menu. The connection card uses [Slide to Confirm](https://liquidglass.onemorethink.dev/docs/slide-to-confirm) with a local `autoStart` option to run its spring on launch. Restore session and recent host rows are plain buttons. After a successful connection, [Sweep](https://liquidglass.onemorethink.dev/docs/sweep) reveals the session from the top of the window. Reduced motion skips the transition. The controls fall back to CSS when WebGL 2 is unavailable. [Third-party notices](public/liquid-glass-notices.txt) ship with the frontend.

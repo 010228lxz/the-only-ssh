@@ -17,8 +17,10 @@ export default function RemoteSearch({sid, query = ""}: {sid:string; query?:stri
   const [pattern, setPattern] = useState(query);
   const [regex, setRegex] = useState(false);
   const [sensitive, setSensitive] = useState(false);
+  const [filters, setFilters] = useState(false);
   const [include, setInclude] = useState("");
   const [exclude, setExclude] = useState("");
+  const filterCount = [include, exclude, regex, sensitive].filter(Boolean).length;
   const [hits, setHits] = useState<Hit[]>([]);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -86,13 +88,17 @@ export default function RemoteSearch({sid, query = ""}: {sid:string; query?:stri
       <div className="remote-query"><Folder size={15}/> In
         <FormSelect label="Search folder" hideLabel value={path} onChange={setPath}
           options={[...new Set([root,...favorites ?? []])].map(dir => ({value:dir,label:dir}))}/>
+        <AppButton quiet type="button" className="btn-mini" aria-expanded={filters}
+          onClick={() => setFilters(!filters)}>
+          Filters{filterCount ? " · " + filterCount : ""} {filters ? "⌃" : "⌄"}
+        </AppButton>
       </div>
-      <div className="remote-query filters">
+      {filters && <div className="remote-query filters">
         <label className="tool-field">Include<input aria-label="Include glob" placeholder="Include *.log" value={include} onChange={e => setInclude(e.target.value)}/></label>
         <label className="tool-field">Exclude<input aria-label="Exclude glob" placeholder="Exclude node_modules" value={exclude} onChange={e => setExclude(e.target.value)}/></label>
         <label><input type="checkbox" checked={regex} onChange={e => setRegex(e.target.checked)}/> Regex</label>
         <label><input type="checkbox" checked={sensitive} onChange={e => setSensitive(e.target.checked)}/> Match case</label>
-      </div>
+      </div>}
     </form>
     <small role="status">{status ? hits.length + (hits.length === 1 ? " match · " : " matches · ") + status : "Recursive search · skips .git · up to 1,000 results in 30 seconds"}</small>
     {error && <div role="alert">{error}</div>}

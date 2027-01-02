@@ -8,7 +8,7 @@ export async function dualPane(page, preview) {
   const left = page.locator('[data-file-pane="0"]:visible');
   const right = page.locator('[data-file-pane="1"]:visible');
   const row = (side, name) => side.locator("tbody").getByText(name, { exact: true });
-  const wait = () => page.locator(".dual-files:visible #transfer-target").filter({ hasText: /Tab switches panes|^To / }).waitFor({ state: "attached" });
+  const wait = () => page.locator(".dual-files:visible :is(.transfer-route,.pane-counts)").waitFor();
   const calls = (cmd) => page.evaluate((cmd) => window.calls.filter((c) => c.cmd === cmd), cmd);
   await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
   await title("Split terminal").click();
@@ -70,8 +70,26 @@ export async function dualPane(page, preview) {
     };
   });
   await title("Dual pane").click();
+  await row(left, "notes.txt").waitFor();
+  const footer = page.locator(".dual-footer:visible");
+  assert.equal(await footer.locator(".transfer-buttons").count(), 0);
+  await left.getByRole("button", { name: "Left pane options" }).click();
+  await page.getByRole("menuitem", { name: "Choose local folder…" }).waitFor();
+  const hidden = page.getByRole("menuitemcheckbox", { name: "Show hidden files" });
+  await hidden.click();
+  await row(left, ".hidden").waitFor();
+  await left.getByRole("button", { name: "Left pane options" }).click();
+  await hidden.click();
   await row(left, "notes.txt").click();
   await row(right, "app.py").waitFor();
+  assert.match(await footer.locator(".route-summary").textContent(), /To Right .*srv\/atlas/);
+  await footer.getByRole("button", { name: "Transfer details" }).click();
+  const route = page.locator(".route-paths");
+  await route.waitFor();
+  assert.match(await route.innerText(), /From Local[\s\S]*\/local[\s\S]*To .*server[\s\S]*\/srv\/atlas/);
+  await press("Escape");
+  await route.waitFor({ state: "hidden" });
+  await left.locator(".pane-list").focus();
   assert.equal(await row(left, ".hidden").count(), 0);
   if (preview) await preview("dual-pane");
   await press("F5");
@@ -148,9 +166,14 @@ export async function dualPane(page, preview) {
   await page.locator(".folder-side").getByText("srv", { exact: true }).click();
   await row(left, "backups").waitFor();
   assert.equal(await right.getByRole("textbox").inputValue(), "/srv/atlas");
-  await left.getByTitle("Follow Shell").click();
+  const follow = page.getByRole("menuitemcheckbox", { name: "Follow Shell" });
+  await left.getByRole("button", { name: "Left pane options" }).click();
+  await follow.click();
   await row(left, "app.py").waitFor();
-  assert.equal(await right.getByTitle("Follow Shell").getAttribute("aria-pressed"), "false");
+  await right.getByRole("button", { name: "Right pane options" }).click();
+  await follow.waitFor();
+  assert.equal(await follow.getAttribute("aria-checked"), "false");
+  await press("Escape");
   await page.evaluate(
     (sid) => window.emit("term:data", { session_id: sid, data: btoa("\x1b]7;file://server/srv\x07") }),
     relay.sourceId,
@@ -171,6 +194,21 @@ export async function dualPane(page, preview) {
   assert.equal((await calls("sftp_download")).length, count);
   await title("Dock SFTP").click();
   await page.setViewportSize({ width: 960, height: 620 });
+  await row(right, "app.py").waitFor();
+  await page.waitForFunction(() => {
+    const pane = document.querySelector(".dual-files:not([hidden]) .pane-list");
+    const row = pane?.querySelector("tbody tr:nth-child(2)");
+    return row && row.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom;
+  });
+  for (const bar of [footer, page.locator(".dual-actions:visible")]) {
+    assert(await bar.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return [...el.querySelectorAll("button")].every(button => {
+        const box = button.getBoundingClientRect();
+        return box.left >= rect.left && box.right <= rect.right;
+      });
+    }), "All controls must fit without horizontal scrolling");
+  }
   if (preview) await preview("dual-dock");
   await page.setViewportSize({ width: 1440, height: 810 });
   await title("Single pane").click();

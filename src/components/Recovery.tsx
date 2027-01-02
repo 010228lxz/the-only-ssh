@@ -1,4 +1,4 @@
-import { connectionFrom } from "./connectionSweep";
+import { rowLaunch } from "./connectionSweep";
 import { Switch } from "./liquid-glass/controls/Switch";
 import { ArrowRight, History, X } from "lucide-react";
 import { available, forgetSession, rememberLayout, useRecovery } from "../recovery";
@@ -26,7 +26,7 @@ export function SessionRecovery() {
   const targets = hosts.filter(h => drafts.some(d => d.scope && d.scope === draftScope(h, hosts)));
   return <>
     {previous && <div className="resume-layout">
-      <button type="button" disabled={!ok} onClick={event => restore(previous, connectionFrom(event.currentTarget))}
+      <button type="button" disabled={!ok} onClick={() => restore(previous, rowLaunch)}
         title={names}>
         <History size={21} />
         <span className="resume-info">

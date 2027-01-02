@@ -1,3 +1,4 @@
+import Highlights from "./Highlights";
 import { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -18,7 +19,7 @@ import Shortcuts from "./Shortcuts";
 import { cmpVer, isWindows } from "../util";
 import type { Host, UpdateInfo } from "../types";
 
-const pages = ["Appearance", "Shortcuts", "Data", "Updates"] as const;
+const pages = ["Appearance", "Shortcuts", "Highlights", "Data", "Updates"] as const;
 const sections = pages.map(value => ({ value, label: value }));
 
 interface UpdState {
@@ -168,6 +169,7 @@ export default function Settings({ onClose }: { onClose: () => void }) {
         </div>
         <PanelScroll className="settings-page" key={page}>
           {page === "Appearance" && <Appearance />}
+          {page === "Highlights" && <Highlights />}
           {page === "Shortcuts" && <Shortcuts />}
           {page === "Data" && <>
             <RecoverySetting />

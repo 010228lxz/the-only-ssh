@@ -1,3 +1,5 @@
+import { macInteractions } from "./mac-interactions.mjs";
+import { highlights } from "./highlights.mjs";
 import { versionNineOne } from "./version-nine-one.mjs";
 import { versionNine } from "./version-nine.mjs";
 import { connectionImport } from "./connection-import.mjs";
@@ -85,6 +87,8 @@ for (const engine of capture ? [chromium] : [chromium, webkit]) {
       await page.screenshot({ path: process.env.TESTROOT + "/" + name + ".png", scale: "css" });
     } : null;
     console.log(engine.name() + " storage setup passed");
+    await macInteractions(page);
+    await highlights(page,preview);
     await versionNine(page,preview);
     console.log(engine.name() + " Favorites and Quick Connect passed");
     await versionNineOne(page,preview);

@@ -46,6 +46,33 @@ export async function liquid(page, shot, capture) {
   await key("Escape");
   await palette.waitFor({state:"detached"});
   assert.equal(await page.locator(".welcome-tip").evaluate(el => getComputedStyle(el).opacity), "1");
+  // A slow key list must not recenter the sheet or push fields down after focus.
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (cmd, args, options) => {
+      if (cmd !== "managed_keys") return invoke(cmd, args, options);
+      window.__TAURI_INTERNALS__.invoke = invoke;
+      return new Promise(resolve => {
+        window.finishKeyList = () => resolve([{ name: "Example key", path: "/test/example" }]);
+      });
+    };
+  });
+  await edit("Web server").click();
+  await page.waitForFunction(() => !!window.finishKeyList);
+  const editLayout = () => dialog.evaluate(el => {
+    const fields = [el, el.querySelector("#key-path"), el.querySelector(".connection-switch"), el.querySelector("footer")];
+    return fields.map(node => node.getBoundingClientRect().toJSON());
+  });
+  const beforeKeys = await editLayout();
+  await page.evaluate(() => window.finishKeyList());
+  const picker = dialog.getByRole("combobox", { name: "Managed SSH key" });
+  await picker.waitFor();
+  assert.deepEqual(await editLayout(), beforeKeys);
+  assert(await input("Name").evaluate(el => el === document.activeElement));
+  await picker.click();
+  await page.getByRole("option", { name: "Example key" }).click();
+  assert.equal(await input("Private key").inputValue(), "/test/example");
+  await button("Cancel").click();
   await page.emulateMedia({reducedMotion:"reduce"});
   await edit("Web server").click();
   assert.equal(await input("Name").inputValue(), "Web server");

@@ -47,6 +47,7 @@ export async function advanced(page) {
     window.sweeps = 0;
     const root = document.documentElement;
     new MutationObserver(records => {
+      if (root.hasAttribute("data-sweep")) window.sweepDirection = root.dataset.sweep;
       window.sweeps += records.filter(record => record.oldValue === null).length;
     }).observe(root, { attributeFilter: ["data-sweep"], attributeOldValue: true });
     return !!document.startViewTransition && !!document.createElement("canvas").getContext("webgl2");
@@ -75,6 +76,7 @@ export async function advanced(page) {
   await page.locator(".shell-only").waitFor();
   if (supportsSweep) {
     await page.waitForFunction(() => window.sweeps === 1);
+    assert.equal(await page.evaluate(() => window.sweepDirection), "top");
     await page.locator("html[data-sweep]").waitFor({ state: "detached" });
     await page.locator("[data-sweep-band]").waitFor({ state: "detached" });
   }

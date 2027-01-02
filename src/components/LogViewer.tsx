@@ -1,3 +1,5 @@
+import { highlighted, useMatches, useOutputRules } from "../outputRules";
+import { useStore } from "../store";
 import { AppButton } from "./AppButton";
 import { GlassSelect } from "./liquid-glass/glass-select";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -78,6 +80,9 @@ export default function LogViewer({ sid, tab, entry, back }: Props) {
     return { rows, count };
   }, [tail.text, level, query, only]);
 
+  const rules = useOutputRules(sid);
+  const lines = useMemo(() => rows.map(row => row.line), [rows]);
+  const hits = useMatches(rules, lines, useStore.getState().showToast);
   const position = Math.min(selected, count - 1);
   const move = (step: number) => {
     if (!count) return;
@@ -165,14 +170,14 @@ export default function LogViewer({ sid, tab, entry, back }: Props) {
           const view = e.currentTarget;
           if (view.scrollHeight - view.scrollTop - view.clientHeight > 4) setFollow(false);
         }}>
-        {rows.map(({ line, index, at, match }) => (
+        {rows.map(({ line, index, at, match }, i) => (
           <div className="log-row" key={index}>
-            {at < 0 ? line : <>
-              {line.slice(0, at)}
+            {at < 0 ? highlighted(line, rules, hits[i]) : <>
+              {highlighted(line.slice(0, at), rules, hits[i])}
               <mark aria-current={match === position} ref={match === position ? current : undefined}>
                 {line.slice(at, at + query.length)}
               </mark>
-              {line.slice(at + query.length)}
+              {highlighted(line.slice(at + query.length), rules, hits[i], at + query.length)}
             </>}
           </div>
         ))}

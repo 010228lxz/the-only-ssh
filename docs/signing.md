@@ -44,7 +44,7 @@ Attach each installer and its adjacent `.sig` file to the matching GitHub releas
 
 Changing the tag, filename, or package bytes requires a new signature. The updater only reads the release feed configured in [updater.rs](../src-tauri/src/updater.rs). Publishing to another repository requires changing that feed and its URL allowlist and shipping the new build to users.
 
-## Public beta 0.9.6
+## Public beta 0.9.7
 
 The public prerelease includes a universal Mac disk image. The app uses an ad-hoc signature and has no Apple notarization. The Ed25519 signature on the disk image is independent of Apple distribution signing. Windows distribution remains pending.
 

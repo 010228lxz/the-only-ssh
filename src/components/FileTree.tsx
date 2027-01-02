@@ -1,29 +1,13 @@
 import { AppButton } from "./AppButton";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { usePresence } from "./usePresence";
+import BranchedMenu, { type BranchItem } from "./BranchedMenu";
 import * as api from "../api";
 import { errorMessage } from "../errors";
 import { baseName } from "../util";
 import type { FileEntry } from "../types";
 
-function Children({ open, children }: { open: boolean; children: React.ReactNode }) {
-  const visible = usePresence(open);
-  return visible ? <div className="collapsible tree-children" aria-hidden={!open} inert={!open}>
-    <div>{children}</div></div> : null;
-}
-
 type Node = { open: boolean; loading: boolean; error: string | null; kids: FileEntry[] | null };
-
-const TreeFolder = () => (
-  <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-    <path
-      d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h5.9c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z"
-      fill="#64a8ff"
-      opacity="0.85"
-    />
-  </svg>
-);
 
 /** Folder tree beside the file list: lazy-loads subfolders and expands the ancestors of the current path (including its parent). */
 export default function FileTree({
@@ -32,12 +16,14 @@ export default function FileTree({
   onNavigate,
   width,
   hidden = false,
+  section = false,
 }: {
   sid: string;
   currentPath: string;
   onNavigate: (p: string) => void;
   width: number;
   hidden?: boolean;
+  section?: boolean;
 }) {
   const [nodes, setNodes] = useState<Record<string, Node>>({});
   const ref = useRef(nodes);
@@ -75,7 +61,6 @@ export default function FileTree({
   useEffect(() => {
     setNodes({});
     ref.current = {};
-    load("/");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sid]);
 
@@ -90,80 +75,37 @@ export default function FileTree({
   useEffect(() => {
     const parts = currentPath.split("/").filter(Boolean);
     const chain = ["/", ...parts.map((_, i) => "/" + parts.slice(0, i + 1).join("/"))];
+    let cancelled = false;
     (async () => {
       for (const p of chain) {
+        if (cancelled) return;
         const n = ref.current[p];
-        if (!n) {
-          patch(p, { open: true });
-          await load(p);
-        } else if (!n.open) {
-          patch(p, { open: true });
-          if (!n.kids && !n.loading) await load(p);
-        } else if (!n.kids && !n.loading) {
-          await load(p);
-        }
+        if (!n?.open) patch(p, { open: true });
+        if (!n?.kids && !n?.loading) await load(p);
       }
     })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPath, sid]);
 
-  const renderNode = (p: string, depth: number) => {
-    const n = nodes[p];
-    const pad = 6 + depth * 12;
-    const detailIndent = `min(${pad + 24}px, 55%)`;
-    return (
-      <div key={p}>
-        <div
-          className={`ft-row ${p === currentPath ? "current" : ""}`}
-          style={{ paddingLeft: `min(${pad}px, 45%)` }}
-          data-folder={p}
-          title={p}
-          onClick={() => onNavigate(p)}
-        >
-          <AppButton quiet
-            className={`ft-chev ${n?.open ? "open" : ""} ${n?.loading ? "loading" : ""}`}
-            title={n?.open ? "Collapse" : "Expand"}
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen(p, !n?.open);
-            }}
-          >
-            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M6 3.5l5 4.5-5 4.5" />
-            </svg>
-          </AppButton>
-          <span className="ft-ico">
-            <TreeFolder />
-          </span>
-          <span className="ft-name">{p === "/" ? "/" : baseName(p)}</span>
-        </div>
-        <Children open={!!n?.open}>
-            {n?.loading && !n.kids && (
-              <div className="ft-empty" style={{ paddingLeft: detailIndent }}>
-                Loading…
-              </div>
-            )}
-            {n?.error && (
-              <div className="ft-empty" style={{ paddingLeft: detailIndent }}>
-                <AppButton className="btn-mini" onClick={() => load(p)}>
-                  Retry
-                </AppButton>
-              </div>
-            )}
-            {n?.kids && n.kids.length === 0 && (
-              <div className="ft-empty" style={{ paddingLeft: detailIndent }}>
-                No subfolders
-              </div>
-            )}
-            {n?.kids?.filter((k) => hidden || !k.name.startsWith(".")).map((k) => renderNode(k.path, depth + 1))}
-        </Children>
-      </div>
-    );
+  const folder = (path: string): BranchItem => {
+    const node = nodes[path];
+    const kids = node?.kids?.filter(k => hidden || !k.name.startsWith(".") || currentPath === k.path || currentPath.startsWith(k.path + "/"));
+    return {
+      value: path,
+      label: path === "/" ? "/" : baseName(path),
+      open: !!node?.open,
+      children: () => kids?.map(k => folder(k.path)) ?? [],
+      detail: node?.loading && !node.kids ? "Loading…" : node?.error ? (
+        <AppButton className="btn-mini" title={node.error} onClick={() => load(path)}>Retry</AppButton>
+      ) : kids?.length === 0 ? "No subfolders" : null,
+    };
   };
 
   return (
     <div className="file-tree" style={{ width }}>
-      {renderNode("/", 0)}
+      <BranchedMenu label={section ? "Folders" : undefined} items={[folder("/")]}
+        active={currentPath} onSelect={onNavigate} onToggle={setOpen} />
     </div>
   );
 }

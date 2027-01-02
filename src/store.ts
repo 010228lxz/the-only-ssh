@@ -75,9 +75,9 @@ export interface HostKeyPrompt {
 
 export interface ConnectionLaunch {
   /** An interactive connection can reveal the new session in a view transition. */
-  reveal?: (publish: () => void, origin?: { x: number; y: number }) => Promise<void>;
+  reveal?: (publish: () => void) => Promise<void>;
   /** Restore and recent host launches return to the selected profile on failure. */
-  origin?: { x: number; y: number };
+  fromRow?: boolean;
 }
 
 export interface ConnectOptions extends ConnectionLaunch {
@@ -152,7 +152,7 @@ interface Store {
   dialog: DialogState | null;
   hostKey: HostKeyPrompt | null;
   /** Only one foreground connection can own the progress card and prompts. */
-  connecting: { token: string; hostId: string; replaceId?: string; origin?: ConnectionLaunch["origin"]; progress: ReturnType<typeof createProgress> } | null;
+  connecting: { token: string; hostId: string; replaceId?: string; fromRow?: boolean; progress: ReturnType<typeof createProgress> } | null;
 
   split: number;
   sidebarWidth: number;
@@ -214,6 +214,7 @@ function checkHostChange(state: Store, id: string, deleting = false) {
   }
 }
 
+export const MIN_SIDEBAR_WIDTH = 200;
 const savedSideW = Number(localStorage.getItem("linuxssh.sidebarWidth"));
 
 function closedText(title: string, reason: CloseReason, message: string | null): string {
@@ -328,7 +329,7 @@ export const useStore = create<Store>((set, get) => ({
   connecting: null,
 
   split: 52,
-  sidebarWidth: savedSideW >= 200 && savedSideW <= 440 ? savedSideW : 272,
+  sidebarWidth: savedSideW >= MIN_SIDEBAR_WIDTH && savedSideW <= 440 ? savedSideW : MIN_SIDEBAR_WIDTH,
   monCollapsed: false,
   view: "terminal",
   monitor: {},
@@ -422,7 +423,7 @@ export const useStore = create<Store>((set, get) => ({
         get().setActive(existing.id);
         set({ dialog: null, connectionError: null });
       };
-      if (opts.origin && opts.reveal && existing.id !== get().activeId) await opts.reveal(activate, opts.origin);
+      if (opts.fromRow && opts.reveal && existing.id !== get().activeId) await opts.reveal(activate);
       else activate();
       return true;
     }
@@ -444,7 +445,7 @@ export const useStore = create<Store>((set, get) => ({
     const retry = previous?.retry;
     if (opts.automatic && (!previous || !retry || previous.connected)) return false;
     const restore = opts.restoring ? get().restoring : null;
-    const attempt = { token: crypto.randomUUID(), hostId, replaceId, origin: opts.origin, progress: restore?.progress ?? createProgress() };
+    const attempt = { token: crypto.randomUUID(), hostId, replaceId, fromRow: opts.fromRow, progress: restore?.progress ?? createProgress() };
     pendingRoutes.add(route);
     const runningRetry = opts.automatic && retry ? { ...retry, running: true } : undefined;
     if (runningRetry && previous) {
@@ -465,16 +466,16 @@ export const useStore = create<Store>((set, get) => ({
       const ready = () => currentAttempt() && !earlyClosed.has(r.session_id)
         && (!restore || restore.opened.every(id => get().sessions.some(s => s.id === id && s.connected)));
       if (!opts.automatic && !get().dialog && (lastPane || (!restore && !local)) && ready()) {
-        await attempt.progress.finish(ready, !!opts.origin);
+        await attempt.progress.finish(ready, !!opts.fromRow);
       }
-      if (opts.origin && host && currentAttempt() && earlyClosed.has(r.session_id)) {
+      if (opts.fromRow && host && currentAttempt() && earlyClosed.has(r.session_id)) {
         const closed = earlyClosed.get(r.session_id)!;
         earlyClosed.delete(r.session_id);
         discardPending(r.session_id);
         api.disconnect(r.session_id).catch(() => {});
         throw { kind: "session_closed", message: closed.message || "The connection closed before the terminal opened." };
       }
-      const shouldReveal = restore ? lastPane && opts.origin : !local && !opts.split;
+      const shouldReveal = restore ? lastPane && opts.fromRow : !local && !opts.split;
       const reveal = shouldReveal && !opts.automatic && !replaceId && ready() && opts.reveal;
       const publish = () => {
         if (!currentAttempt() || (replaceId && !get().sessions.some((x) => x.id === replaceId))) {
@@ -513,7 +514,7 @@ export const useStore = create<Store>((set, get) => ({
         connectedId = session.id;
         if (reveal && restore) get().restoreNext(session.id);
       };
-      if (reveal) await reveal(publish, opts.origin);
+      if (reveal) await reveal(publish);
       else publish();
       if (!connectedId) return false;
       if (r.warning) get().showToast(r.warning);
@@ -553,10 +554,10 @@ export const useStore = create<Store>((set, get) => ({
       const hop = get().hosts.find(h => h.id === d.hop_id);
       const options = { ...opts, accept: undefined, acceptFor: hop?.id ?? hostId };
       // Keep an active credential prompt on a failed retry, even when the
-      // launch animation originated on a Welcome workspace or host row.
+      // connection started from a workspace or host row.
       const retryCredential = err.kind === "auth_failed" && (hop || get().dialog?.mode === "auth");
       // A failed launch, however, can be corrected in the selected profile.
-      if (opts.origin && host && !["host_key_unknown", "host_key_changed", "password_required"].includes(err.kind)
+      if (opts.fromRow && host && !["host_key_unknown", "host_key_changed", "password_required"].includes(err.kind)
           && !retryCredential) {
         const editable = { ...options, acceptFor: undefined, hopPasswords: undefined };
         set({ dialog: { mode: "edit", host, options: editable },
@@ -805,7 +806,7 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   setSidebarWidth(v) {
-    const w = Math.min(440, Math.max(200, Math.round(v)));
+    const w = Math.min(440, Math.max(MIN_SIDEBAR_WIDTH, Math.round(v)));
     localStorage.setItem("linuxssh.sidebarWidth", String(w));
     set({ sidebarWidth: w });
   },

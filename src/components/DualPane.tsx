@@ -4,8 +4,9 @@ import CompareFiles from "./CompareFiles";
 import FolderCompare from "./FolderCompare";
 import type { End, Pair } from "../compare";
 import type { Location } from "../paneFiles";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
+  ChevronDown,
   ArrowLeft,
   ArrowRight,
   Columns2,
@@ -31,6 +32,12 @@ import { AppButton } from "./AppButton";
 import type { Ask } from "./ConflictDialog";
 import { PaneToolbar } from "./PaneToolbar";
 import { useFilePane, type Pane } from "./useFilePane";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "./liquid-glass/glass-popover";
+import { useDesktopMenu } from "./useDesktopMenu";
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "./liquid-glass/glass-button-group";
+import {
+  GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger,
+} from "./liquid-glass/glass-dropdown-menu";
 import "./dualPane.css";
 
 type Props = { sid: string; ask: Ask; visible: boolean; full: boolean; close: () => void };
@@ -62,6 +69,8 @@ function PaneList({
     <div
       ref={list}
       className="pane-list"
+      aria-label="Files. Tab switches panes. F5 copies, F6 moves."
+      role="group"
       tabIndex={0}
       onKeyDown={(e) => {
         const item = pane.chosen[pane.chosen.length - 1];
@@ -148,6 +157,8 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
   const running = useRef<AbortController | null>(null);
   const active = panes[side];
   const target = panes[1 - side];
+  const targetId = useId();
+  const { menuProps } = useDesktopMenu<"compare" | "route" | null>(null);
   const destination = `${side ? "Left" : "Right"} · ${label(target.source)} · ${target.path}`;
   const [folders, compareFolders] = useState<Pair<Location>>();
   const [files, compareFiles] = useState<Pair<End>>();
@@ -155,6 +166,15 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
   const [archive, browse] = useState<Archive>();
   const locationOf = (p: Pane) => ({ source: p.source, path: p.path });
   const pair = panes.every((p) => p.chosen.length === 1 && !p.chosen[0].is_dir && !p.chosen[0].is_symlink);
+  const openFolders = () => compareFolders([locationOf(left), locationOf(right)]);
+  const openFiles = () => {
+    if (pair && left.ready && right.ready && !phase) compareFiles([
+      { source: left.source, item: left.chosen[0] },
+      { source: right.source, item: right.chosen[0] },
+    ]);
+  };
+  const comparingFiles = pair && left.ready && right.ready;
+  const selected = active.chosen.length;
   function refresh() {
     for (const pane of latest.current) {
       if (pane.connected) void pane.refresh();
@@ -280,11 +300,13 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
       onKeyDown={(e) => {
         if (
           e.defaultPrevented ||
+          (e.target as HTMLElement).closest(".route-popover") ||
           e.ctrlKey ||
           e.metaKey ||
           e.altKey ||
           e.nativeEvent.isComposing ||
-          document.querySelector(".modal-mask")
+          document.querySelector(".modal-mask") ||
+          (e.target as HTMLElement).closest('[role="menu"], [role="listbox"]')
         )
           return;
         if (e.key === "Tab" && (e.target as HTMLElement).matches(".pane-list") && !e.shiftKey) {
@@ -331,90 +353,41 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
       {files && <CompareFiles files={files} close={() => compareFiles(undefined)} refresh={refresh} />}
       {archive && <ArchiveBrowser archive={archive} close={() => browse(undefined)} refresh={refresh} />}
       <div className="dual-actions">
-        <AppButton className="icon-btn" title="Single pane" aria-pressed={true} onClick={close} disabled={!!phase}>
-          <Columns2 size={17} />
+        <AppButton quiet className="dual-mode" title="Single pane" aria-label="Dual pane, switch to single pane"
+          onClick={close} disabled={!!phase}>
+          <Columns2 size={17} /> Dual pane
         </AppButton>
-        <AppButton
-          className="pane-action"
-          title={"Copy to " + destination}
-          aria-describedby="transfer-target"
-          disabled={!enabled || !active.chosen.length}
-          onClick={() => run(side, false)}
-        >
-          <Direction size={15} />
-          Copy <kbd>F5</kbd>
-        </AppButton>
-        <AppButton
-          className="pane-action"
-          title={"Move to " + destination}
-          aria-describedby="transfer-target"
-          disabled={!enabled || !active.chosen.length}
-          onClick={() => run(side, true)}
-        >
-          <Direction size={15} />
-          Move <kbd>F6</kbd>
-        </AppButton>
-        <AppButton
-          className="pane-action"
-          disabled={!enabled}
-          title="Compare folders and review sync"
-          onClick={() => compareFolders([locationOf(left), locationOf(right)])}
-        >
-          <GitCompare size={15} />
-          Compare folders
-        </AppButton>
-        <AppButton
-          className="pane-action compare-action"
-          disabled={!pair || !left.ready || !right.ready || !!phase}
-          title={pair ? "Compare selected files" : "Select one file in each pane to compare"}
-          aria-label="Compare files"
-          onClick={() =>
-            compareFiles([
-              { source: left.source, item: left.chosen[0] },
-              { source: right.source, item: right.chosen[0] },
-            ])
-          }
-        >
-          <FileDiff size={15} />
-          <span>Compare files</span>
-        </AppButton>
-        {active.chosen.length === 1 && archiveFile(active.chosen[0]) && (
-          <AppButton
-            className="pane-action"
-            disabled={!!phase}
-            onClick={() => browse({ file: active.chosen[0], folder: locationOf(active) })}
-          >
-            <FileArchive size={15} />
-            Browse archive
-          </AppButton>
-        )}
-        {active.chosen.length === 1 && !active.chosen[0].is_symlink && (
-          <AppButton
-            className="icon-btn"
-            title="Item properties"
-            disabled={!!phase || !active.ready}
-            onClick={() => info({ source: active.source, item: active.chosen[0] })}
-          >
-            <Info size={16} />
-          </AppButton>
-        )}
-        <span role="status" id="transfer-target" title={enabled && active.chosen.length ? destination : undefined}>
-          {phase || (left.source === null && right.source === null ? "Choose a server"
-            : enabled && active.chosen.length ? "To " + destination : <span className="pane-tip">Tab switches panes</span>)}
-        </span>
-        {phase === "Verifying copies…" && (
-          <AppButton className="pane-action" onClick={() => running.current?.abort()}>
-            Keep originals
-          </AppButton>
-        )}
-        <AppButton
-          className="icon-btn"
-          title={full ? "Dock SFTP" : "Open in SFTP tab"}
-          onClick={() => setFilesMode(full ? "dock" : "tab")}
-        >
+        <div className="glass-ui dual-compare">
+          <GlassDropdownMenu {...menuProps("compare")}>
+            <GlassButtonGroup size="sm" aria-label="Comparison">
+              <GlassButtonGroupItem disabled={!!phase || (!comparingFiles && !enabled)}
+                onClick={comparingFiles ? openFiles : openFolders}>
+                {comparingFiles ? <FileDiff /> : <GitCompare />}
+                {comparingFiles ? "Compare files" : "Compare folders"}
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassDropdownMenuTrigger asChild>
+                <GlassButtonGroupItem aria-label="Comparison options" title="Comparison options">
+                  <ChevronDown />
+                </GlassButtonGroupItem>
+              </GlassDropdownMenuTrigger>
+            </GlassButtonGroup>
+            <GlassDropdownMenuContent className="file-menu" align="end" aria-label="Comparison options">
+              <GlassDropdownMenuItem disabled={!enabled} onSelect={openFolders}>
+                <GitCompare /> Compare folders
+              </GlassDropdownMenuItem>
+              <GlassDropdownMenuItem disabled={!comparingFiles || !!phase} onSelect={openFiles}>
+                <FileDiff /> Compare files
+              </GlassDropdownMenuItem>
+              {!pair && <p className="compare-hint">Select one regular file in each pane to compare files.</p>}
+            </GlassDropdownMenuContent>
+          </GlassDropdownMenu>
+        </div>
+        <AppButton quiet className="icon-btn" title={full ? "Dock SFTP" : "Open in SFTP tab"}
+          onClick={() => setFilesMode(full ? "dock" : "tab")}>
           {full ? <PanelBottom size={17} /> : <SquareArrowOutUpRight size={16} />}
         </AppButton>
-        <AppButton className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
+        <AppButton quiet className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
           <X size={17} />
         </AppButton>
       </div>
@@ -448,15 +421,82 @@ export default function DualPane({ sid, ask, visible, full, close }: Props) {
                 };
               }}
             />
-            <footer>
-              {pane.chosen.length
-                ? pane.chosen.length + " selected"
-                : pane.rows.length + (pane.rows.length === 1 ? " item" : " items")}
-              {!!pane.listing?.skipped && " · " + pane.listing.skipped + " unavailable"}
-            </footer>
           </section>
         ))}
       </div>
+      <footer className="dual-footer">
+        <div role="status" id={targetId} className="transfer-target">
+          {phase || (left.source === null && right.source === null ? "Choose a server" :
+            enabled && selected > 0 ? (
+              <div className="transfer-route">
+                <span>{selected} selected</span>
+                <Direction size={15} aria-hidden="true" />
+                <div className="route-summary" title={destination}>
+                  <strong>To {side ? "Left" : "Right"} · {label(target.source)}</strong>
+                  <span dir="rtl"><bdi dir="ltr">{target.path}</bdi></span>
+                </div>
+                <div className="glass-ui route-details">
+                  <GlassPopover {...menuProps("route")}>
+                    <GlassPopoverTrigger aria-label="Transfer details" title="Show full paths">
+                      <ChevronDown />
+                    </GlassPopoverTrigger>
+                    <GlassPopoverContent className="route-popover" side="top" sideOffset={8}>
+                      <GlassPopoverTitle>Transfer details</GlassPopoverTitle>
+                      <div className="route-paths">
+                        <strong>From {label(active.source)}</strong><bdi>{active.path}</bdi>
+                        <strong>To {label(target.source)}</strong><bdi>{target.path}</bdi>
+                      </div>
+                    </GlassPopoverContent>
+                  </GlassPopover>
+                </div>
+              </div>
+            ) : (
+              <div className="pane-counts">
+                {panes.map((pane, i) => (
+                  <span key={i}>
+                    {pane.chosen.length ? pane.chosen.length + " selected"
+                      : pane.rows.length + (pane.rows.length === 1 ? " item" : " items")}
+                  </span>
+                ))}
+              </div>
+            ))}
+          {panes.map((pane, i) => !!pane.listing?.skipped && (
+            <span key={i}> · {i ? "Right" : "Left"} · {pane.listing.skipped} unavailable</span>
+          ))}
+        </div>
+        {phase === "Verifying copies…" && (
+          <AppButton className="pane-action" onClick={() => running.current?.abort()}>Keep originals</AppButton>
+        )}
+        {!phase && selected === 1 && !active.chosen[0].is_symlink && (
+          <>
+            {archiveFile(active.chosen[0]) && (
+              <AppButton quiet className="pane-action archive-action" title="Browse archive" aria-label="Browse archive"
+                disabled={!active.ready} onClick={() => browse({ file: active.chosen[0], folder: locationOf(active) })}>
+                <FileArchive size={16} /><span>Browse archive</span>
+              </AppButton>
+            )}
+            <AppButton quiet className="icon-btn" title="Item properties" disabled={!active.ready}
+              onClick={() => info({ source: active.source, item: active.chosen[0] })}>
+              <Info size={16} />
+            </AppButton>
+          </>
+        )}
+        {enabled && selected > 0 && (
+          <div className="glass-ui transfer-buttons">
+            <GlassButtonGroup size="sm" aria-label="Transfer selection">
+              <GlassButtonGroupItem title={"Copy to " + destination} aria-describedby={targetId}
+                aria-keyshortcuts="F5" onClick={() => run(side, false)}>
+                Copy <kbd>F5</kbd>
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem title={"Move to " + destination} aria-describedby={targetId}
+                aria-keyshortcuts="F6" onClick={() => run(side, true)}>
+                Move <kbd>F6</kbd>
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
+          </div>
+        )}
+      </footer>
     </div>
   );
 }

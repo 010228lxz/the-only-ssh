@@ -90,6 +90,7 @@ mockIPC((cmd, args) => {
       }
       return result;
     }
+    case "export_highlights": return true;
     case "plugin:dialog|save": return "/local/app.py";
     case "exec_stream": {
       const {sessionId,id,action} = args;

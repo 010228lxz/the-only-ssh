@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { ArrowUpRight, Bell, SquareTerminal, X } from "lucide-react";
 import { AppButton } from "./AppButton";
 import { GlassSelect } from "./liquid-glass/glass-select";
-import { connectionFrom } from "./connectionSweep";
+import { rowLaunch } from "./connectionSweep";
 import { useStore } from "../store";
 import { collect, type Result } from "../streams";
 import { readings, metrics, useAlerts } from "../alerts";
@@ -95,7 +95,7 @@ function HealthRow({ host: h, sid }: { host: Host; sid?: string }) {
       {sid && <AppButton quiet className="icon-btn" title={"Alerts for " + h.name}
         onClick={() => openTool({ kind: "operations", page: "Alerts", sid })}><Bell size={16} /></AppButton>}
       <AppButton quiet className="icon-btn" title={(sid ? "Open terminal for " : "Connect to ") + h.name}
-        onClick={event => { if (sid) setActive(sid); else void connect(h.id, undefined, connectionFrom(event.currentTarget)); }}>
+        onClick={() => { if (sid) setActive(sid); else void connect(h.id, undefined, rowLaunch); }}>
         <ArrowUpRight size={17} />
       </AppButton>
     </div></td>

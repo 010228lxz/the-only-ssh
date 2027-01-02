@@ -147,6 +147,33 @@ async fn transfer_cancel(state: State<'_, AppState>, task_id: String) -> AppResu
     Ok(())
 }
 
+#[tauri::command]
+async fn export_highlights(app: AppHandle, rules: Vec<Value>) -> AppResult<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    let bytes = serde_json::to_vec_pretty(&rules).map_err(|_| "Invalid rules")?;
+    if rules.len() > 32 || bytes.len() > 65536 {
+        return Err("Highlight export exceeds the size limit".into());
+    }
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_file_name("highlights.json")
+        .add_filter("JSON", &["json"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|_| "Invalid export path")?;
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    {
+        return Err("Choose a .json file".into());
+    }
+    fsutil::atomic_write(&path, &bytes, Some(0o600))?;
+    Ok(true)
+}
+
 /// Saves the host list entry. A password is deliberately not accepted here: it is stored in the
 /// system credential store by `connect_host`, and only after the server has accepted it.
 #[tauri::command]
@@ -655,6 +682,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(target_os = "macos")]
             mac_menu::set_font_menu_shortcuts,
+            #[cfg(target_os = "macos")]
+            mac_menu::update_session_menu,
             terminal_window::terminal_window,
             local::open_local,
             sync::sync_file,
@@ -666,6 +695,7 @@ fn main() {
             write_ssh_config_raw,
             transfer_cancel,
             save_host,
+            export_highlights,
             delete_host,
             connect_host,
             interactive::answer_challenge,

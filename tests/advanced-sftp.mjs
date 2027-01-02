@@ -70,7 +70,9 @@ export async function advancedSftp(page, preview) {
     };
   });
   await title("Dual pane").click();
-  assert(await button("Compare files").isDisabled());
+  await button("Comparison options").click();
+  assert(await page.getByRole("menuitem", { name: "Compare files" }).isDisabled());
+  await page.keyboard.press("Escape");
   await file(0, "app.py").click();
   await file(1, "app.py").click();
   await button("Compare files").click();
@@ -170,10 +172,13 @@ export async function advancedSftp(page, preview) {
   await title("Maximize comparison").click();
   await title("Restore size").click();
   await title("Close compare files").click();
-  await button("Compare folders").click();
+  await button("Comparison options").click();
+  await page.getByRole("menuitem", { name: "Compare folders" }).click();
   await dialog.getByText("config/settings.json", { exact: false }).waitFor();
   assert.equal(await dialog.getByText("config/shared.ini", { exact: false }).count(), 0);
+  await button("Scan options").click();
   await dialog.getByLabel("Compare contents").check();
+  await button("Scan options").click();
   await button("Scan folders").click();
   await dialog.getByText("config/shared.ini", { exact: true }).first().waitFor();
   await dialog.getByLabel("Action for config/settings.json").selectOption("right");
@@ -216,6 +221,7 @@ export async function advancedSftp(page, preview) {
   await button("Apply plan").click();
   await dialog.getByText(/Applied 1 action\./).waitFor();
   assert.equal(await page.evaluate(() => window.operations.at(-1).remote), "/srv/atlas/config/settings.json");
+  await button("Scan options").click();
   await dialog.getByLabel("Ignore patterns").fill("*.ini");
   await button("Scan folders").click();
   await dialog.getByLabel("Action for notes.txt").selectOption("deleteLeft");

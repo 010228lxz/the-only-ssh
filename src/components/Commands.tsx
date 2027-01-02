@@ -8,7 +8,7 @@ import Broadcast from "./Broadcast";
 import { away, dockTab, floatTab, findInWindow } from "../floating";
 import FolderSync from "./FolderSync";
 import SearchPalette, { type Layer, type SearchItem } from "./SearchPalette";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -29,6 +29,60 @@ export function findTerminal() {
   if (sid && away(sid)) return findInWindow(sid);
   useStore.setState({ finding: true, view: "terminal", tool: null });
   document.querySelector<HTMLInputElement>(".term-find input")?.select();
+}
+
+function sessionCommand(action: string) {
+  const state = useStore.getState();
+  const current = state.sessions.find(s => s.id === state.activeId);
+  if (!current || state.view === "library") return;
+  if (action === "toggleSftp") {
+    const open = state.view === "sftp" || (!state.terminalFocus && (current.fileMode ?? "dock") === "dock");
+    state.setFilesMode(open ? "hidden" : "dock");
+  }
+  if (action === "sftpTab") state.setFilesMode("tab");
+  if (action === "splitRight") state.splitPane("right");
+  if (action === "splitDown") state.splitPane("down");
+}
+
+export function useMacMenu(blocked: boolean, settings: () => void) {
+  const active = useStore(s => s.view === "library" ? undefined : s.sessions.find(x => x.id === s.activeId));
+  const terminal = !!active;
+  const remote = terminal && !active.local;
+  const right = useShortcutLabel("splitRight");
+  const down = useShortcutLabel("splitDown");
+  const dock = useShortcutLabel("toggleSftp");
+  const tab = useShortcutLabel("sftpTab");
+  useEffect(() => {
+    if (!isMac()) return;
+    void invoke("update_session_menu", { available: !blocked, terminal, remote, shortcuts: [right, down, dock, tab] })
+      .catch(() => useStore.getState().showToast("Could not update the macOS menu"));
+  }, [blocked, terminal, remote, right, down, dock, tab]);
+
+  const run = useEffectEvent((action: string) => {
+    if (blocked || document.querySelector(".modal-mask, [aria-modal=true]")) return;
+    const state = useStore.getState();
+    if (action === "settings") settings();
+    else if (action === "newConnection") state.openDialog({ mode: "new", host: null });
+    else if (action === "localTerminal") void state.connect("@local", undefined, { reuse: false });
+    else sessionCommand(action);
+  });
+  useEffect(() => {
+    if (!isMac()) return;
+    const subscription = listen<string>("menu:command", ({ payload }) => run(payload));
+    // Also support webviews that receive the keystroke before AppKit.
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".shortcut-record[aria-pressed=true]")) return;
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.code !== "Comma" || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) run("settings");
+    };
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      void subscription.then(unlisten => unlisten());
+    };
+  }, []);
 }
 
 export function useShortcuts() {
@@ -81,14 +135,8 @@ export function useShortcuts() {
       if (action === "history") return state.openTool({ kind: "operations", page: "History", sid: state.activeId ?? "" });
       if (action === "palette") return state.openTool({ kind: "palette" });
       if (action === "broadcast") return toggleBroadcast();
-      if (action === "toggleSftp") {
-        const current = state.sessions.find(s => s.id === state.activeId);
-        state.setFilesMode(state.view === "sftp" || (!state.terminalFocus && (current?.fileMode ?? "dock") === "dock") ? "hidden" : "dock");
-      }
-      if (action === "sftpTab") state.setFilesMode("tab");
-      if (action === "find") findTerminal();
-      if (action === "splitRight") state.splitPane("right");
-      if (action === "splitDown") state.splitPane("down");
+      if (action === "find") return findTerminal();
+      sessionCommand(action);
     };
     window.addEventListener("keydown", listener, true);
     return () => window.removeEventListener("keydown", listener, true);

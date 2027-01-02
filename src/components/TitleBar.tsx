@@ -10,7 +10,7 @@ import logo from "../assets/logo.png";
 import { useShortcutLabel } from "../shortcuts";
 import { libraryLabels, useStore } from "../store";
 import * as api from "../api";
-import { fmtSize, sessionTitle } from "../util";
+import { fmtSize, sessionTitle, terminals } from "../util";
 import { leaves } from "../layout";
 import { startPaneDrag } from "../paneDrag";
 import { dockTab, floatTab, focusWindow, useDetached } from "../floating";
@@ -64,8 +64,62 @@ export default function TitleBar({
   const library = view === "library";
   const monitoring = !terminalFocus && sidebar && sideMode === "monitor";
   const docked = !terminalFocus && activeId && view === "terminal" && sessions.find(s => s.id === activeId)?.fileMode === "dock";
+  // Manual activation keeps arrow keys local to the tab strip. Enter or
+  // Space selects a session, while tabbing onward reaches its close control.
+  function tabProps(selected: boolean, first: boolean, activate: () => void) {
+    return {
+      role: "tab",
+      "aria-selected": selected,
+      "aria-controls": "session-panel",
+      tabIndex: selected || (first && library) ? 0 : -1,
+      onKeyDown(event: React.KeyboardEvent) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const items = Array.from(tabRef.current!.querySelectorAll<HTMLElement>('[role="tab"]'));
+        const index = items.indexOf(event.currentTarget as HTMLElement);
+        switch (event.key) {
+          case "ArrowLeft": items[(index + items.length - 1) % items.length].focus(); break;
+          case "ArrowRight": items[(index + 1) % items.length].focus(); break;
+          case "Home": items[0].focus(); break;
+          case "End": items[items.length - 1].focus(); break;
+          case "Enter": case " ": if (!event.repeat) activate(); break;
+          case "Escape":
+            if (view === "terminal" && activeId) terminals.get(activeId)?.term.focus();
+            else if (view === "sftp") document.querySelector<HTMLElement>(".files-card:not([hidden])")?.focus();
+            else return;
+            break;
+          default: return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      },
+    };
+  }
+  function restoreTabFocus() {
+    requestAnimationFrame(() => {
+      const selected = tabRef.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]');
+      (selected ?? document.querySelector<HTMLElement>(".tb-tab-add"))?.focus();
+    });
+  }
   const lastFocused = useRef<string[]>([]);
   const tabRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A plain Tab belongs to the shell. Control-Tab leaves it for the strip.
+    const cycle = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.key !== "Tab" || event.altKey || event.metaKey ||
+          event.defaultPrevented || event.isComposing || tabRef.current?.closest("[inert]") ||
+          document.querySelector('.modal-mask, [aria-modal="true"], [role="menu"]')) return;
+      const items = Array.from(tabRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []);
+      const current = items.findIndex(item => item.getAttribute("aria-selected") === "true");
+      if (current < 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const next = items[(current + (event.shiftKey ? -1 : 1) + items.length) % items.length];
+      next.focus();
+      next.click();
+    };
+    window.addEventListener("keydown", cycle, true);
+    return () => window.removeEventListener("keydown", cycle, true);
+  }, []);
   useEffect(() => {
     if (activeId) {
       lastFocused.current = [
@@ -81,6 +135,82 @@ export default function TitleBar({
   const txActive = transfers.filter((t) => !t.done).length;
   const txDone = transfers.some((t) => t.done);
 
+  // Keep failures, cancellations and skipped paths visible for review.
+  const recent = [...transfers].reverse();
+  const completed = (t: typeof transfers[number]) => t.done && !t.error && !t.skippedTotal;
+  const finished = recent.filter(completed);
+  const transferRow = (t: typeof transfers[number]) => {
+    const pct = t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0;
+    return (
+      <div className="tx-item" key={t.taskId}>
+        <span className={`tx-kind ${t.kind}`}>{t.kind === "upload" ? "↑" : "↓"}</span>
+        <div className="tx-body">
+          <div className="tx-name" title={t.name}>
+            {t.name}
+          </div>
+          {!t.done && (
+            <div className="tx-bar">
+              <div className="tx-bar-fill" style={{ width: t.total ? `${pct}%` : "30%" }} />
+            </div>
+          )}
+          <div className="tx-meta">
+            <span>
+              {fmtSize(t.transferred)}
+              {t.total ? ` / ${fmtSize(t.total)}` : ""}
+            </span>
+            {t.done ? (
+              t.error ? (
+                t.errorKind === "cancelled" ? (
+                  <span className="tx-cancelled">Cancelled</span>
+                ) : (
+                  <span className="tx-err" title={t.error}>
+                    Failed
+                  </span>
+                )
+              ) : (
+                <span className="tx-ok">
+                  Completed
+                  {!!t.skippedTotal && (
+                    <span className="tx-skip" title={(t.skipped ?? []).join("\n")}>
+                      {" "}
+                      · {t.skippedTotal} skipped
+                    </span>
+                  )}
+                </span>
+              )
+            ) : (
+              <span className="tx-pct">
+                {t.speed > 0 && <span className="tx-speed">{fmtSize(t.speed)}/s · </span>}
+                {t.total ? `${pct.toFixed(0)}%` : "In progress"}
+              </span>
+            )}
+          </div>
+          {t.done && t.error && t.errorKind !== "cancelled" && (
+            <div className="tx-errmsg">{t.error}</div>
+          )}
+          <TransferDetails transfer={t} close={() => setTxOpen(false)} />
+        </div>
+        {!t.done && (
+          <AppButton quiet
+            className="icon-btn tx-cancel"
+            title="Cancel transfer"
+            onClick={() => api.transferCancel(t.taskId).catch(() => {})}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            >
+              <path d="M3 3l10 10M13 3L3 13" />
+            </svg>
+          </AppButton>
+        )}
+      </div>
+    );
+  };
 
   const actions = <>
       <div className="tb-switch glass-ui">
@@ -100,78 +230,13 @@ export default function TitleBar({
             </div>
             <div className="tx-list">
               {transfers.length === 0 && <div className="tx-empty">No transfers yet</div>}
-              {[...transfers].reverse().map((t) => {
-                const pct = t.total ? Math.min(100, (t.transferred / t.total) * 100) : 0;
-                return (
-                  <div className="tx-item" key={t.taskId}>
-                    <span className={`tx-kind ${t.kind}`}>{t.kind === "upload" ? "↑" : "↓"}</span>
-                    <div className="tx-body">
-                      <div className="tx-name" title={t.name}>
-                        {t.name}
-                      </div>
-                      {!t.done && (
-                        <div className="tx-bar">
-                          <div className="tx-bar-fill" style={{ width: t.total ? `${pct}%` : "30%" }} />
-                        </div>
-                      )}
-                      <div className="tx-meta">
-                        <span>
-                          {fmtSize(t.transferred)}
-                          {t.total ? ` / ${fmtSize(t.total)}` : ""}
-                        </span>
-                        {t.done ? (
-                          t.error ? (
-                            t.errorKind === "cancelled" ? (
-                              <span className="tx-cancelled">Cancelled</span>
-                            ) : (
-                              <span className="tx-err" title={t.error}>
-                                Failed
-                              </span>
-                            )
-                          ) : (
-                            <span className="tx-ok">
-                              Completed
-                              {!!t.skippedTotal && (
-                                <span className="tx-skip" title={(t.skipped ?? []).join("\n")}>
-                                  {" "}
-                                  · {t.skippedTotal} skipped
-                                </span>
-                              )}
-                            </span>
-                          )
-                        ) : (
-                          <span className="tx-pct">
-                            {t.speed > 0 && <span className="tx-speed">{fmtSize(t.speed)}/s · </span>}
-                            {t.total ? `${pct.toFixed(0)}%` : "In progress"}
-                          </span>
-                        )}
-                      </div>
-                      {t.done && t.error && t.errorKind !== "cancelled" && (
-                        <div className="tx-errmsg">{t.error}</div>
-                      )}
-                      <TransferDetails transfer={t} close={() => setTxOpen(false)} />
-                    </div>
-                    {!t.done && (
-                      <AppButton quiet
-                        className="icon-btn tx-cancel"
-                        title="Cancel transfer"
-                        onClick={() => api.transferCancel(t.taskId).catch(() => {})}
-                      >
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                        >
-                          <path d="M3 3l10 10M13 3L3 13" />
-                        </svg>
-                      </AppButton>
-                    )}
-                  </div>
-                );
-              })}
+              {recent.filter(t => !completed(t)).map(transferRow)}
+              {finished.length > 0 && (
+                <details className="tx-finished">
+                  <summary>Completed ({finished.length})</summary>
+                  {finished.map(transferRow)}
+                </details>
+              )}
             </div>
           </GlassPopoverContent>
         </GlassPopover>
@@ -187,7 +252,8 @@ export default function TitleBar({
 
   return (
     <div className="titlebar" data-tauri-drag-region>
-      <div className="tb-brand" data-tauri-drag-region>
+      {/* Mount the title bar spacer with the drawer so only a sidebar toggle animates its width. */}
+      <div key={active || library ? "drawer" : "welcome"} className="tb-brand" data-tauri-drag-region>
         {(active || library) && (
           <AppButton className="tb-switch-btn" title="Toggle sidebar" onClick={toggleSidebar}>
             <PanelLeft size={21} />
@@ -200,12 +266,14 @@ export default function TitleBar({
         onClick={() => library && !active ? useStore.getState().setView("terminal") : showLibrary(libraryPage)}>
         <Layers size={16} /><span>{library && !active ? "Back to welcome" : libraryLabels[libraryPage]}</span>
       </AppButton>
-      <div className="tb-tabs" ref={tabRef}>
-        {tabs.map((t) => {
+      <div className="tb-tabs" ref={tabRef} role={sessions.length ? "tablist" : undefined} aria-label={sessions.length ? "Sessions" : undefined}>
+        {tabs.map((t, index) => {
           const ids = leaves(t);
           const selected = !library && view !== "sftp" && !!activeId && ids.includes(activeId);
           const focused = selected ? activeId : (lastFocused.current.find((id) => ids.includes(id)) ?? ids[0]);
           const s = sessions.find((x) => x.id === focused)!;
+          const closeLabel = detached[s.id] ? "Bring tab back" : ids.length > 1 ? "Close focused pane" : "Close terminal";
+          const activate = () => detached[s.id] ? focusWindow(s.id) : setActive(s.id);
           return (
             <div
               key={ids[0]}
@@ -213,22 +281,26 @@ export default function TitleBar({
               onPointerDown={e => !detached[s.id] && startPaneDrag(e, s.id, true)}
               className={`tb-tab ${selected ? "active" : ""} ${detached[s.id] ? "away" : ""}`}
               title={sessionTitle(sessions, s)}
-              onClick={() => detached[s.id] ? focusWindow(s.id) : setActive(s.id)}
+              onClick={activate}
             >
-              {detached[s.id] ? <AppWindow size={16} /> : <span className={`dot ${s.connected ? "on" : ""}`} />}
-              {(s.temporary ?? hosts.find(h => h.id === s.hostId))?.production && <strong className="prod-badge">PROD</strong>}
-              <span className="tb-tab-name">
-                {sessionTitle(sessions, s)}
-                {ids.some((id) => sessions.find((x) => x.id === id)?.editing) ? " •" : ""}
+              <span className="session-select" {...tabProps(selected, index === 0, activate)}>
+                {detached[s.id] ? <AppWindow size={16} /> : <span className={`dot ${s.connected ? "on" : ""}`} />}
+                {(s.temporary ?? hosts.find(h => h.id === s.hostId))?.production && <strong className="prod-badge">PROD</strong>}
+                <span className="tb-tab-name">
+                  {sessionTitle(sessions, s)}
+                  {ids.some((id) => sessions.find((x) => x.id === id)?.editing) ? " •" : ""}
+                </span>
+                {ids.length > 1 && <small title="Panes">{ids.length}</small>}
               </span>
-              {ids.length > 1 && <small title="Panes">{ids.length}</small>}
               <AppButton quiet
                 className="tb-tab-close"
-                title={detached[s.id] ? "Bring tab back" : ids.length > 1 ? "Close focused pane" : "Close terminal"}
+                aria-label={`${closeLabel} · ${sessionTitle(sessions, s)}`}
+                title={closeLabel}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (detached[s.id]) dockTab(s.id);
-                  else closeSession(s.id);
+                  else if (e.detail === 0) void closeSession(s.id).then(restoreTabFocus);
+                  else void closeSession(s.id);
                 }}
               >
                 {detached[s.id] ? <PanelsTopLeft size={16}/> : <X size={16} />}
@@ -245,15 +317,19 @@ export default function TitleBar({
               title={"SFTP · " + sessionTitle(sessions, s)}
               onClick={() => setActive(s.id, "sftp")}
             >
-              <Folder size={15} />
-              {(s.temporary ?? hosts.find(h => h.id === s.hostId))?.production && <strong className="prod-badge">PROD</strong>}
-              <span className="tb-tab-name">SFTP · {sessionTitle(sessions, s)}</span>
+              <span className="session-select" {...tabProps(view === "sftp" && s.id === activeId, false, () => setActive(s.id, "sftp"))}>
+                <Folder size={15} />
+                {(s.temporary ?? hosts.find(h => h.id === s.hostId))?.production && <strong className="prod-badge">PROD</strong>}
+                <span className="tb-tab-name">SFTP · {sessionTitle(sessions, s)}</span>
+              </span>
               <AppButton quiet
                 className="tb-tab-close"
+                aria-label={`Close SFTP tab · ${sessionTitle(sessions, s)}`}
                 title="Close SFTP tab"
                 onClick={(e) => {
                   e.stopPropagation();
                   setFilesMode("hidden", s.id);
+                  if (e.detail === 0) restoreTabFocus();
                 }}
               >
                 <X size={16} />
@@ -303,7 +379,7 @@ export default function TitleBar({
 
       <div className="tb-fill" data-tauri-drag-region />
 
-      {active && view === "terminal" && <AppButton className="tb-switch-btn" aria-pressed={terminalFocus}
+      {active && view === "terminal" && <AppButton quiet className="tb-switch-btn" aria-pressed={terminalFocus}
         title={terminalFocus ? "Restore layout" : "Focus terminal"}
         onClick={() => useStore.setState({ terminalFocus: !terminalFocus })}>
         {terminalFocus ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}
@@ -343,7 +419,7 @@ export default function TitleBar({
           </AppButton>}
         </>
       )}
-      {active && view === "terminal" && <AppButton className="tb-switch-btn" data-float
+      {active && view === "terminal" && <AppButton quiet className="tb-switch-btn" data-float
         title={detached[active.id] ? "Return tab to main window" : "Move tab to new window"}
         onClick={() => detached[active.id] ? dockTab(active.id) : void floatTab(active.id)}>
         {detached[active.id] ? <PanelsTopLeft size={19} /> : <AppWindow size={19} />}

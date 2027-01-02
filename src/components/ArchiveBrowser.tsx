@@ -180,7 +180,7 @@ export function ArchiveBrowser({
           </>
         ) : (
           <>
-            <div className="fs-bar">
+            <div className="fs-bar archive-path" role="navigation" aria-label="Archive path">
               <button onClick={() => navigate("")}>Archive</button>
               {crumbs.map((part, i) => (
                 <button key={i} onClick={() => navigate(crumbs.slice(0, i + 1).join("/") + "/")}>

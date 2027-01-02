@@ -908,7 +908,7 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     renderer.clear()
     document.body.appendChild(canvas)
     unname(unnamed)
-    root.setAttribute('data-sweep', '')
+    root.setAttribute('data-sweep', from)
     // What a ring comes out from under is a layer of its own, over the wave.
     if (over) keep?.setAttribute('data-sweep-kept', '')
     let changed: Promise<unknown> = Promise.resolve()
@@ -1429,7 +1429,7 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
     // The page under the lean is about to be another page: its picture stays as it is.
     lean?.still()
     unname(unnamed)
-    root.setAttribute('data-sweep', '')
+    root.setAttribute('data-sweep', from)
     // What a ring comes out from under is a layer of its own, over the band.
     if (over) keep?.setAttribute('data-sweep-kept', '')
     let changed: Promise<unknown> = Promise.resolve()

@@ -8,7 +8,7 @@ import { errorMessage } from "../errors";
 import { readRecent } from "./Sidebar";
 import { AppButton } from "./AppButton";
 import { EditConnectionButton } from "./Library";
-import { connectionFrom } from "./connectionSweep";
+import { rowLaunch } from "./connectionSweep";
 import { GlassSelect } from "./liquid-glass/glass-select";
 import { GlassTabs } from "./liquid-glass/glass-tabs";
 
@@ -154,7 +154,7 @@ export default function Hosts() {
           const address = h.username + "@" + h.host + (h.port === 22 ? "" : ":" + h.port);
           return <article className="host-tile" key={h.id} data-color={style?.color ?? colors.get(h.id)}>
             <button type="button" className="host-connect"
-              onClick={event => connect(h.id, undefined, connectionFrom(event.currentTarget))}>
+              onClick={() => connect(h.id, undefined, rowLaunch)}>
               <span className="host-symbol"><Icon size={21} />{connected.has(h.id) && <i role="img" aria-label="Connected" />}</span>
               <span><b>{h.name}</b>{h.production && <strong className="prod-badge">PROD</strong>}<small>{address}</small></span>
               {layout === "list" && <small>{h.group}</small>}

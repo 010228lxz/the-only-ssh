@@ -1,14 +1,20 @@
-import { ArrowUp, Eye, EyeOff, FolderOpen, Link2, Monitor, RefreshCw, Server } from "lucide-react";
+import { ArrowUp, Ellipsis, Eye, FolderOpen, Link2, Monitor, RefreshCw, Server } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { useStore } from "../store";
 import { errorMessage } from "../errors";
+import { useDesktopMenu } from "./useDesktopMenu";
+import {
+  GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuItem, GlassMenuTrigger,
+} from "./liquid-glass/glass-menu";
 import { AppButton } from "./AppButton";
 import { GlassSelect } from "./liquid-glass/glass-select";
+import { label } from "../paneFiles";
 import type { Pane } from "./useFilePane";
 
 export function PaneToolbar({ pane, side, busy }: { pane: Pane; side: string; busy: boolean }) {
   const sessions = useStore((s) => s.sessions);
+  const { menuProps } = useDesktopMenu<"options" | null>(null);
   const local = pane.source === null;
   const options = [
     { value: "local", label: "Local" },
@@ -16,9 +22,7 @@ export function PaneToolbar({ pane, side, busy }: { pane: Pane; side: string; bu
       .filter((s) => !s.local && s.connected)
       .map((s) => ({
         value: s.id,
-        label:
-          s.title +
-          (sessions.filter((t) => t.connected && t.title === s.title).length > 1 ? " · " + s.id.slice(0, 6) : ""),
+        label: label(s.id),
       })),
   ];
   const [draft, setDraft] = useState<string>();
@@ -33,7 +37,7 @@ export function PaneToolbar({ pane, side, busy }: { pane: Pane; side: string; bu
   };
   return (
     <header className="pane-toolbar">
-      <div>
+      <div className="pane-source">
         {local ? <Monitor size={17} /> : <Server size={17} />}
         <GlassSelect
           label={side + " source"}
@@ -50,35 +54,6 @@ export function PaneToolbar({ pane, side, busy }: { pane: Pane; side: string; bu
             }
           }}
         />
-        {local ? (
-          <AppButton className="icon-btn" title="Choose local folder" onClick={pick}>
-            <FolderOpen size={16} />
-          </AppButton>
-        ) : (
-          <AppButton
-            className="icon-btn"
-            title="Follow Shell"
-            aria-pressed={pane.follow}
-            disabled={!pane.connected}
-            onClick={pane.toggleFollow}
-          >
-            <Link2 size={16} />
-          </AppButton>
-        )}
-        <AppButton
-          className="icon-btn"
-          title={pane.hidden ? "Hide hidden files" : "Show hidden files"}
-          aria-pressed={pane.hidden}
-          onClick={() => {
-            pane.select([]);
-            pane.showHidden(!pane.hidden);
-          }}
-        >
-          {pane.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
-        </AppButton>
-        <AppButton className="icon-btn" title="Refresh folder" disabled={!pane.connected} onClick={pane.refresh}>
-          <RefreshCw size={15} />
-        </AppButton>
       </div>
       <form
         onSubmit={(e) => {
@@ -88,7 +63,7 @@ export function PaneToolbar({ pane, side, busy }: { pane: Pane; side: string; bu
           e.currentTarget.querySelector("input")?.blur();
         }}
       >
-        <AppButton
+        <AppButton quiet
           className="icon-btn"
           type="button"
           title="Parent folder"
@@ -111,6 +86,33 @@ export function PaneToolbar({ pane, side, busy }: { pane: Pane; side: string; bu
           }}
         />
       </form>
+      <div className="pane-options glass-ui">
+        <AppButton quiet className="icon-btn" title="Refresh folder" disabled={!pane.connected} onClick={pane.refresh}>
+          <RefreshCw size={15} />
+        </AppButton>
+        <GlassMenu {...menuProps("options")}>
+          <GlassMenuTrigger className="pane-more" aria-label={side + " pane options"}
+            title={["Pane options", pane.hidden && "Hidden files shown", pane.follow && "Following shell"].filter(Boolean).join(" · ")}>
+            {pane.follow && <Link2 />}
+            {pane.hidden && <Eye />}
+            <Ellipsis />
+          </GlassMenuTrigger>
+          <GlassMenuContent className="file-menu" aria-label={side + " pane options"} align="end">
+            {local ? (
+              <GlassMenuItem onSelect={pick}><FolderOpen /> Choose local folder…</GlassMenuItem>
+            ) : (
+              <GlassMenuCheckboxItem value="follow" checked={pane.follow} disabled={!pane.connected}
+                onCheckedChange={pane.toggleFollow} closeOnSelect>
+                <Link2 /> Follow Shell
+              </GlassMenuCheckboxItem>
+            )}
+            <GlassMenuCheckboxItem value="hidden" checked={pane.hidden} closeOnSelect
+              onCheckedChange={(shown) => { pane.select([]); pane.showHidden(shown); }}>
+              <Eye /> Show hidden files
+            </GlassMenuCheckboxItem>
+          </GlassMenuContent>
+        </GlassMenu>
+      </div>
     </header>
   );
 }

@@ -4,13 +4,14 @@ import { PanelsTopLeft, Search } from "lucide-react";
 import { useStore } from "../store";
 import { startDetached, toMain } from "../floating";
 import { actionFor } from "../shortcuts";
-import TerminalArea from "./TerminalArea";
+import TerminalArea, { FindBar } from "./TerminalArea";
 import { findTerminal } from "./Commands";
 import "./floating.css";
 
 export default function FloatingTerminal() {
   useEffect(startDetached, []);
 
+  const finding = useStore(s => s.finding);
   const session = useStore(s => s.sessions.find(x => x.id === s.activeId));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -28,10 +29,16 @@ export default function FloatingTerminal() {
   }, []);
   return <div className="app floating-terminal">
     <header>
-      <span className="dot on" />
+      <span className="dot on" title={session?.title} />
       <strong>{session?.title ?? "Opening terminal…"}</strong>
-      <AppButton title="Find in terminal" onClick={findTerminal} disabled={!session}><Search size={16}/></AppButton>
-      <AppButton onClick={() => toMain({type:"dock"})}><PanelsTopLeft size={17}/> Return to main window</AppButton>
+      {finding && session ? <FindBar key={session.id} sid={session.id} /> : (
+        <AppButton title="Find in terminal" aria-label="Find in terminal" onClick={findTerminal} disabled={!session}>
+          <Search size={17}/>
+        </AppButton>
+      )}
+      <AppButton title="Return to main window" aria-label="Return to main window" onClick={() => toMain({type:"dock"})}>
+        <PanelsTopLeft size={17}/><span>Return to main window</span>
+      </AppButton>
     </header>
     <TerminalArea />
 

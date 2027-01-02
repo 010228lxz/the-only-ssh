@@ -95,9 +95,13 @@ export async function recoveryWindows(page, preview) {
     await page.waitForFunction(() => localStorage.getItem("linuxssh.fontSize") === "16");
     if (preview) await child.screenshot({path:process.env.TESTROOT+"/floating.png",scale:"css"});
     await page.locator(".tb-tab").filter({hasText:"SFTP · Build server"}).click();
+    const terminalBounds = await child.locator(".terminal-card").boundingBox();
     await page.keyboard.press(mod === "Meta" ? "Meta+f" : "Control+Shift+f");
     await child.getByPlaceholder("Find in terminal").fill("detached");
     await child.locator(".term-find [role=status]").getByText("1 of 1").waitFor();
+    const findBounds = await child.locator("header .term-find").boundingBox();
+    assert(findBounds.y + findBounds.height <= terminalBounds.y);
+    assert.deepEqual(await child.locator(".terminal-card").boundingBox(), terminalBounds);
     await child.keyboard.press("Escape");
     await title("Path options").filter({visible:true}).click();
     await page.getByRole("menuitem", {name:"Insert cd in Terminal", exact:true}).click();
@@ -113,7 +117,7 @@ export async function recoveryWindows(page, preview) {
     await child.locator("header").getByText("Build runner").waitFor();
     await button("Done").click();
     await child.getByRole("button", {name:"Return to main window"}).click();
-    await page.locator(".terminal-pane.focused").getByText("Output while detached",{exact:false}).waitFor();
+    await page.locator(".terminal-pane.focused .xterm-rows").getByText("Output while detached",{exact:false}).waitFor();
     assert.equal((await calls("terminal_window")).at(-1).action, "close");
     assert.equal((await calls("disconnect")).length, 0);
     assert.deepEqual(errors, []);

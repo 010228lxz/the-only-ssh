@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"build":"esbuild main.jsx --bundle --minify --jsx=automatic --outfile=../docs/effects.js"},"dependencies":{"esbuild":"0.28.2","motion":"15.1.0","react":"19.3.1","react-dom":"19.3.1"}}

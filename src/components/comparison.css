@@ -238,3 +238,9 @@
 }
 .cmp .cmp-arrows button:has(> svg) { padding: 0; }
 .cmp .cmp-roots:has(+ .cmp-strip strong) small { overflow-wrap: anywhere; white-space: normal; }
+
+.cmp .scan-options { flex-basis: 100%; padding-block: 4px; }
+.cmp .sync-actions { flex: none; border-top: 1px solid var(--cmp-divider); }
+.cmp .sync-actions .cmp-strip { margin: 0; border: 0; padding-bottom: 2px; }
+.cmp .sync-actions .cmp-bottom { border: 0; }
+.cmp-display { display: flex; align-items: center; gap: 4px; padding-inline: 8px; border-inline: 1px solid var(--cmp-divider); }

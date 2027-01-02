@@ -1,3 +1,4 @@
+import { seedHighlights } from "./highlights.mjs";
 import assert from "node:assert/strict";
 import { panelLayout } from "./navigation.mjs";
 
@@ -9,6 +10,7 @@ export async function logs(page, preview) {
   const search = page.getByLabel("Search logs", { exact: true });
   const level = page.getByRole("combobox", { name: "Filter log level" });
   const atEnd = () => output.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop < 3);
+  await seedHighlights(page);
   await page.reload();
   await page.locator(".welcome-host").filter({ hasText: "Web server" }).click();
   await radio("Server Tools").click();
@@ -50,6 +52,7 @@ export async function logs(page, preview) {
 
   await title("View logs for atlas").click();
   await output.getByText(/connection restored/).waitFor();
+  await page.locator(".log-row [data-highlight]").first().waitFor();
   assert.deepEqual(await panelLayout(ops), layout);
   assert.deepEqual(await page.evaluate(() => window.adminReads[0]),
     { scope: "docker", operation: "logs", id: "abc012345678" });
@@ -126,4 +129,5 @@ export async function logs(page, preview) {
   assert.equal(await output.count(), 0);
   assert.ok(await page.evaluate(() => window.adminReads.every(a => ["list", "logs"].includes(a.operation))));
   await title("Close server tools").click();
+  await page.evaluate(() => localStorage.removeItem("linuxssh.highlights.v1"));
 }

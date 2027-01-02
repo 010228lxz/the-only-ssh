@@ -2,7 +2,6 @@ import {ArchiveBrowser,archiveFile,type Archive} from "./ArchiveBrowser";
 import FolderCompare from "./FolderCompare";
 import type { Pair } from "../compare";
 import {provider,type Location} from "../paneFiles";
-import DualPane from "./DualPane";
 import { startUploads } from "./fileUploads";
 import { AppButton } from "./AppButton";
 import { useDesktopMenu } from "./useDesktopMenu";
@@ -17,7 +16,7 @@ import {
   GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger, GlassMenuTrigger,
 } from "./liquid-glass/glass-menu";
 import "./fileMenus.css";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useStore } from "../store";
@@ -33,6 +32,7 @@ import Inspector, { type Inspect } from "./Inspector";
 import { terminals } from "../util";
 import { actionFor, useShortcutLabel } from "../shortcuts";
 import {
+  PanelLeft,
   Columns2,
   Search,
   ArchiveRestore,
@@ -87,6 +87,8 @@ const FolderIcon = () => (
 
 const FileIcon = () => <File size={16} />;
 
+const DualPane = lazy(() => import("./DualPane"));
+
 export default function FilePanel({ ask, session: active }: { ask: Ask; session: SessionInfo }) {
   const { sessions, activeId, files, listFiles, showToast, terminalFocus, view, setFilesMode, patchSession } = useStore();
   const sid = active.id;
@@ -139,7 +141,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
   const startTreeDrag = (e: React.MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startW = treeW;
+    const handle = e.currentTarget;
+    handle.classList.add("dragging");
+    const startW = handle.previousElementSibling?.getBoundingClientRect().width ?? treeW;
     const move = (ev: MouseEvent) => {
       const w = Math.min(420, Math.max(150, startW + ev.clientX - startX));
       setTreeW(w);
@@ -148,6 +152,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
       document.body.classList.remove("resizing-h");
+      handle.classList.remove("dragging");
       localStorage.setItem("linuxssh.filetreeW", String(treeWRef.current));
     };
     document.body.classList.add("resizing-h");
@@ -625,9 +630,6 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
           )}
           <GlassMenuItem onSelect={()=>stage("tar")}><FileArchive/> Compress to TAR</GlassMenuItem>
           <GlassMenuItem onSelect={() => stage("zip")}><FileArchive /> Compress to ZIP</GlassMenuItem>
-          <GlassMenuItem destructive disabled={active.editing} onSelect={() => void deleteSelection()}>
-            <Trash2 /> Delete…
-          </GlassMenuItem>
           <GlassMenuSeparator />
         </>
       )}
@@ -647,6 +649,14 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
       <GlassMenuCheckboxItem value="edit" checked={editDefault} onCheckedChange={setEditDefault} closeOnSelect>
         <MousePointerClick /> Edit on Double-Click
       </GlassMenuCheckboxItem>
+      {chosen.length > 0 && (
+        <>
+          <GlassMenuSeparator />
+          <GlassMenuItem destructive disabled={active.editing} onSelect={() => void deleteSelection()}>
+            <Trash2 /> Delete…
+          </GlassMenuItem>
+        </>
+      )}
     </>
   );
 
@@ -654,7 +664,9 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     <>
     {archive&&<ArchiveBrowser archive={archive} close={()=>browse(undefined)} refresh={refresh}/>}
     {folders&&<FolderCompare roots={folders} close={()=>compareFolders(undefined)} refresh={refresh}/>}
-    {dual && <DualPane sid={sid} ask={ask} visible={shown} full={full} close={() => setDual(false)} />}
+    {dual && <Suspense fallback={shown && <div className="files-empty" role="status">Opening dual pane…</div>}>
+      <DualPane sid={sid} ask={ask} visible={shown} full={full} close={() => setDual(false)} />
+    </Suspense>}
     <div
       ref={panel}
       hidden={dual || sid !== activeId}
@@ -664,53 +676,58 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
     >
       <div className="files-toolbar">
         {!full && (
-          <AppButton
+          <AppButton quiet
             className="file-label"
             aria-pressed={treeOpen}
+            aria-label={treeOpen ? "Hide folder tree" : "Show folder tree"}
             title={treeOpen ? "Hide folder tree" : "Show folder tree"}
             onClick={() => {
               localStorage.setItem("linuxssh.filetree", treeOpen ? "0" : "1");
               setTreeOpen(!treeOpen);
             }}
           >
-            <Folder size={17} />
-            <span>SFTP</span>
+            <PanelLeft size={17} />
+            <span>Folders</span>
           </AppButton>
         )}
         <div className="path-wrap">
-          <AppButton
-            className="icon-btn"
-            title="Back"
-            disabled={!fs.back?.length || fs.loading}
-            onClick={() => goto(fs.back![fs.back!.length - 1], "back")}
-          >
-            <ChevronLeft size={17} />
-          </AppButton>
-          <AppButton
-            className="icon-btn"
-            title="Forward"
-            disabled={!fs.forward?.length || fs.loading}
-            onClick={() => goto(fs.forward![fs.forward!.length - 1], "forward")}
-          >
-            <ChevronRight size={17} />
-          </AppButton>
+          <div className="folder-history" role="group" aria-label="Folder history">
+            <AppButton quiet
+              className="icon-btn"
+              title="Back"
+              disabled={!fs.back?.length || fs.loading}
+              onClick={() => goto(fs.back![fs.back!.length - 1], "back")}
+            >
+              <ChevronLeft size={17} />
+            </AppButton>
+            <AppButton quiet
+              className="icon-btn"
+              title="Forward"
+              disabled={!fs.forward?.length || fs.loading}
+              onClick={() => goto(fs.forward![fs.forward!.length - 1], "forward")}
+            >
+              <ChevronRight size={17} />
+            </AppButton>
+          </div>
           <div ref={crumbsRef} className="crumbs">
-            <AppButton quiet className="crumb" title="Root folder" data-folder="/" onClick={() => goto("/")}>
+            <button type="button" className="crumb" title="Root folder" data-folder="/" onClick={() => goto("/")}>
               <FolderIcon />
               {!crumbs.length && "/"}
-            </AppButton>
+            </button>
             {crumbs.map((c, i) => {
               const path = "/" + crumbs.slice(0, i + 1).join("/");
               return (
                 <span key={path} className="crumb-wrap">
                   {i > 0 && <ChevronRight size={13} />}
-                  <AppButton quiet
+                  <button type="button"
                     className={`crumb ${i === crumbs.length - 1 ? "current" : ""}`}
+                    title={path}
+                    aria-current={i === crumbs.length - 1 ? "location" : undefined}
                     data-folder={path}
                     onClick={() => goto(path)}
                   >
                     {c}
-                  </AppButton>
+                  </button>
                 </span>
               );
             })}
@@ -754,7 +771,7 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             setInspector({ file: draft.file, mode: "edit", recovery: draft });
             setExpanded(true);
           }} />
-          <AppButton
+          <AppButton quiet
             className="follow"
             title="Follow Shell"
             aria-pressed={!!active.follow}
@@ -763,12 +780,12 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
             <Link2 size={16} />
             <span>Follow Shell</span>
           </AppButton>
-          <AppButton className="icon-btn optional" title="Search remote files" disabled={!active.connected}
+          <AppButton quiet className="icon-btn optional" title="Search remote files" disabled={!active.connected}
             onClick={() => useStore.getState().openTool({ kind:"remoteSearch", sid })}><Search size={16}/></AppButton>
-          <AppButton className="icon-btn optional" title="Refresh" onClick={() => refresh()}>
+          <AppButton quiet className="icon-btn optional" title="Refresh" onClick={() => refresh()}>
             <RefreshCw size={15} />
           </AppButton>
-          <AppButton className="icon-btn optional" title="New folder" onClick={() => setMkdirOpen(true)}>
+          <AppButton quiet className="icon-btn optional" title="New folder" onClick={() => setMkdirOpen(true)}>
             <FolderPlus size={16} />
           </AppButton>
           <div className="glass-ui upload-group">
@@ -808,18 +825,20 @@ export default function FilePanel({ ask, session: active }: { ask: Ask; session:
               </GlassMenuSubContent>
             </Menu>
           </div>
-          <AppButton className="icon-btn" title="Dual pane" aria-pressed={false}
-            onClick={() => setDual(true)}><Columns2 size={17}/></AppButton>
-          <AppButton
-            className="icon-btn"
-            title={full ? "Dock SFTP" : "Open in SFTP tab"}
-            onClick={() => setFilesMode(full ? "dock" : "tab")}
-          >
-            {full ? <PanelBottom size={17} /> : <SquareArrowOutUpRight size={16} />}
-          </AppButton>
-          <AppButton className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
-            <X size={17} />
-          </AppButton>
+          <div className="file-layout" role="group" aria-label="SFTP layout">
+            <AppButton quiet className="icon-btn" title="Dual pane" aria-pressed={false}
+              onClick={() => setDual(true)}><Columns2 size={17}/></AppButton>
+            <AppButton quiet
+              className={full ? "icon-btn" : "icon-btn expand-files"}
+              title={full ? "Dock SFTP" : "Open in SFTP tab"}
+              onClick={() => setFilesMode(full ? "dock" : "tab")}
+            >
+              {full ? <PanelBottom size={17} /> : <SquareArrowOutUpRight size={16} />}
+            </AppButton>
+            <AppButton quiet className="icon-btn" title="Hide SFTP" onClick={() => setFilesMode("hidden")}>
+              <X size={17} />
+            </AppButton>
+          </div>
         </div>
       </div>
       {pathInput !== null && (

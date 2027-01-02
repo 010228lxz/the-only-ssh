@@ -1,7 +1,9 @@
+import { seedHighlights } from "./highlights.mjs";
 import assert from "node:assert/strict";
 
 export async function versionSix(page, preview) {
   const press = key => page.keyboard.press(key);
+  await seedHighlights(page);
   await page.reload();
   const mac = await page.evaluate(()=>/Macintosh/.test(navigator.userAgent));
   const toggle = mac ? "Meta+Shift+b" : "Control+Shift+b";
@@ -71,12 +73,17 @@ export async function versionSix(page, preview) {
   await search.waitFor();
   await search.getByRole("combobox", {name:"Search by"}).click();
   await page.getByRole("option",{name:"Content",exact:true}).click();
+  const filters = search.getByRole("button", { name: /Filters/ });
+  await filters.click();
+  await search.getByLabel("Include glob").fill("*.py");
+  assert.match(await filters.innerText(), /1/);
+  await filters.click();
   await search.getByLabel("Remote pattern").fill("pending");
-  await button("Search").click();
+  await search.getByRole("button", {name:"Search", exact:true}).click();
   await button("Stop").click();
   assert.equal((await calls("stop_stream")).length,1);
   await search.getByLabel("Remote pattern").fill("Flask");
-  await button("Search").click();
+  await search.getByRole("button", {name:"Search", exact:true}).click();
   await search.getByText("Finished",{exact:false}).waitFor();
   await shot("remote-search");
   await search.getByText("app = Flask(__name__)").click();
@@ -88,6 +95,7 @@ export async function versionSix(page, preview) {
   const mode = page.getByLabel("Mode",{exact:true});
   await mode.waitFor();
   await check("Owner execute").check();
+  await page.locator(".perm-details summary").filter({hasText:"Special permissions"}).click();
   await check("Setuid").check();
   assert.equal(await mode.inputValue(),"4744");
   await page.getByText("-rwsr--r--",{exact:true}).waitFor();
@@ -121,6 +129,7 @@ export async function versionSix(page, preview) {
   await press("Space");
   await button("Live Tail").click();
   await page.locator(".tail-line[data-level=error]").waitFor();
+  await page.locator(".tail-line [data-highlight]").first().waitFor();
   await title("Pause tail").click();
   await page.evaluate(()=>{
     const {id,sessionId}=window.calls.filter(c=>c.cmd==="exec_stream").at(-1);
@@ -131,6 +140,7 @@ export async function versionSix(page, preview) {
   await title("Resume tail").click();
   await page.locator(".tail-line[data-level=warn]").waitFor();
   await shot("tail");
+  await page.locator(".tail-tools").getByRole("button", {name:/Filters/}).click();
   await page.getByLabel("Include regex").fill("error|warn");
   await page.waitForFunction(()=>document.querySelectorAll(".tail-line").length===2);
   await button("Stop Tail").click();
@@ -145,4 +155,5 @@ export async function versionSix(page, preview) {
   await button("Stop Tail").click();
   assert.equal((await calls("stop_stream")).length,4);
   await title("Close preview").click();
+  await page.evaluate(() => localStorage.removeItem("linuxssh.highlights.v1"));
 }

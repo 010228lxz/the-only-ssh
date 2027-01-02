@@ -12,7 +12,7 @@ choices.forEach((button,index) => button.onclick = () => {
   screen.firstElementChild.alt = document.querySelector("#description").textContent = descriptions[index];
   if (screen.getBoundingClientRect().top < 0) screen.scrollIntoView({block:"center"});
 });
-const dialog = document.querySelector("dialog");
+const dialog = document.querySelector("body > dialog");
 const video = dialog.querySelector("video");
 document.querySelector(".play").onclick = event => {
   event.preventDefault();

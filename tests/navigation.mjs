@@ -63,6 +63,24 @@ export async function navigation(page, preview) {
 
   await page.reload();
   await page.locator(".welcome-host").filter({hasText:"Web server"}).click();
+  await page.locator(".recent-hosts").waitFor();
+  const viewport = page.viewportSize();
+  const positions = () => page.locator(".tb-brand button, .sidebar-search, .library-nav [role=radio]").evaluateAll(
+    controls => controls.map(control => {
+      const { x, y, width, height } = control.getBoundingClientRect();
+      return [x, y, width, height];
+    }));
+  for (const height of [890, 810, 620]) {
+    await page.setViewportSize({ width: viewport.width, height });
+    const terminal = await positions();
+    await page.locator(".library-tab").click();
+    await page.locator(".library-view").waitFor();
+    assert.deepEqual(await positions(), terminal, `Sidebar shifted opening Hosts at height ${height}`);
+    await page.locator(".tb-tab").first().click();
+    await page.locator(".recent-hosts").waitFor();
+    assert.deepEqual(await positions(), terminal, `Sidebar shifted returning to Terminal at height ${height}`);
+  }
+  await page.setViewportSize(viewport);
   await item(sidebar, "Hosts").click();
   await selected(sidebar, "Hosts");
   const side = page.locator(".sidebar");

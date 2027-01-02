@@ -1,6 +1,6 @@
 [package]
 name = "the-only-ssh"
-version = "0.9.6"
+version = "0.9.7"
 description = "The Only SSH, a desktop SSH and SFTP client for macOS and Windows"
 edition = "2021"
 

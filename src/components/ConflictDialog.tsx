@@ -37,6 +37,7 @@ export function useConflictQueue() {
 export default function ConflictDialog({ prompt }: { prompt: ConflictPrompt }) {
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    cancel.current?.closest(".confirm-modal")?.querySelector("details")?.removeAttribute("open");
     cancel.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") prompt.resolve("cancel");
@@ -50,14 +51,19 @@ export default function ConflictDialog({ prompt }: { prompt: ConflictPrompt }) {
 
   return createPortal(
     <div className="modal-mask" onMouseDown={(e) => e.target === e.currentTarget && prompt.resolve("cancel")}>
-      <div className="modal confirm-modal">
-        <div className="modal-title">{prompt.title}</div>
-        <div className="modal-sub">{prompt.message}</div>
+      <div className="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="conflict-title" aria-describedby="conflict-message">
+        <div id="conflict-title" className="modal-title">{prompt.title}</div>
+        <div id="conflict-message" className="modal-sub">{prompt.message}</div>
         <ul className="conflict-list">
           {shown.map((n, i) => (
             <li key={i} title={n}>{n}</li>
           ))}
-          {more > 0 && <li className="conflict-more">…and {more} more</li>}
+          {more > 0 && <li className="conflict-more">
+            <details>
+              <summary>Show {more} more</summary>
+              <ul>{prompt.names.slice(shown.length).map((name, i) => <li key={i}>{name}</li>)}</ul>
+            </details>
+          </li>}
         </ul>
         <div className="modal-btns">
           <AppButton className="btn-ghost" ref={cancel} onClick={() => prompt.resolve("cancel")}>Cancel</AppButton>

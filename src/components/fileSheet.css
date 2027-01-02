@@ -161,16 +161,18 @@
   background: rgba(240, 171, 28, 0.34);
   border-radius: 3px;
 }
-.dual-files .dual-actions {
-  overflow-x: auto;
-  flex-shrink: 0;
-}
-.dual-files .pane-action {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
 
 .modal.fs-sheet[aria-label="Item properties"] {
   height: auto;
   width: min(560px, 94vw);
 }
+
+.fs-sheet .archive-path { gap: 0; }
+.fs-sheet .archive-path button, .fs-sheet .fs-members button.spacer {
+  background: transparent; padding: 6px 8px;
+}
+.fs-sheet .archive-path button:last-child { color: var(--accent); font-weight: 600; }
+.fs-sheet .archive-path button:hover, .fs-sheet .fs-members button.spacer:hover { background: var(--accent-soft); }
+.confirm-modal .conflict-list li { white-space: normal; overflow-wrap: anywhere; }
+.conflict-more summary { cursor: pointer; color: var(--accent); padding-block: 6px; }
+.conflict-more ul { color: var(--text); padding-left: 18px; }
